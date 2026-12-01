@@ -399,12 +399,12 @@ import AdminShell from '../layouts/AdminShell.astro';
     const now = new Date().toISOString();
     const queue = {
       photos: [
-        { source: 'dz_photos', id: '1', location: 'Skydive Hohenems', photo_path: '/img/landing/feed.jpg', created_at: now, submitter: 'Lena Frei' },
+        { source: 'dz_photos', id: '1', location: 'Skydive Hohenems', photo_path: '/img/landing/post.jpg', created_at: now, submitter: 'Lena Frei' },
         { source: 'tunnel_photos', id: '2', location: 'Windwerk Winterthur', photo_path: '/img/landing/post.jpg', created_at: now, submitter: 'Tom Berger' },
       ],
       creates: [{ source: 'dz_create_submissions', id: '3', kind: 'dz', name: 'Skydive Ticino', country: 'CH', lat: 46.16, lng: 8.88,
         fields: { altitude_ft: 13000, aircraft: 'Pilatus Porter', website: 'skydive-ticino.ch', avatar_path: '/img/landing/map.jpg' },
-        note: 'Opened this season, weekends only.', photo_paths: ['/img/landing/events.jpg', '/img/landing/dz-weather.jpg'], created_at: now, submitter: 'Marco Rossi' }],
+        note: 'Opened this season, weekends only.', photo_paths: ['/img/landing/events.jpg', '/img/landing/dz-day.jpg'], created_at: now, submitter: 'Marco Rossi' }],
       edits: [{ source: 'dz_edit_submissions', id: '4', location: 'Skydive Zürich', note: 'New prices since September',
         changes: { altitude_ft: { from: 12000, to: 13000 }, facilities: { from: ['Bar'], to: ['Bar', 'Packing area'] } }, created_at: now, submitter: 'Sara K.' }],
       reports: [

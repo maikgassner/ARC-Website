@@ -3,6 +3,8 @@
 // Own nav/footer instead of the Base layout; the legal + support pages keep Base.
 import '../styles/landing.css';
 import { SITE } from '../data/site';
+import PhoneScreens from '../components/PhoneScreens.astro';
+const L = (name: string) => `/img/landing/${name}`;
 const year = new Date().getFullYear();
 ---
 <!doctype html>
@@ -132,7 +134,10 @@ const year = new Date().getFullYear();
     <!-- 01 Logbook -->
     <div class="feature" data-tabs>
       <div class="stage">
-        <div class="phone"><img data-tab-target src="/img/landing/logbook.jpg" alt="Skydive logbook" width="640" height="1385" loading="lazy"></div>
+        <PhoneScreens screens={[
+          { id: 'logbook', alt: 'Skydive logbook', src: L('logbook.jpg') },
+          { id: 'import', alt: 'Import and export your logbook', src: L('import-export.jpg') },
+        ]} />
       </div>
       <div class="feature-text">
         <div class="kicker">01 — Logbook</div>
@@ -142,8 +147,8 @@ const year = new Date().getFullYear();
         <p class="lede">Using another logbook app or a spreadsheet? Import your whole log as an Excel or CSV file in seconds.</p>
         <p class="lede">Need a signature? With Sign a jump, licensed skydivers from the Arc community sign your jumps right in the app, in a couple of taps.</p>
         <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-src="/img/landing/logbook.jpg">Logbook</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/import-export.jpg">Import &amp; export</button>
+          <button role="tab" aria-selected="true" data-screen="logbook">Logbook</button>
+          <button role="tab" aria-selected="false" data-screen="import">Import &amp; export</button>
         </div>
       </div>
     </div>
@@ -155,12 +160,15 @@ const year = new Date().getFullYear();
         <h3>Logged before your canopy's packed.</h3>
         <p class="lede">Date, dropzone, gear, discipline, exit altitude, freefall time and much more. Tunnel sessions with flight time, coach and wind speed.</p>
         <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-src="/img/landing/log-skydive.jpg">Skydive</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/log-tunnel.jpg">Tunnel</button>
+          <button role="tab" aria-selected="true" data-screen="logjump">Skydive</button>
+          <button role="tab" aria-selected="false" data-screen="logtun">Tunnel</button>
         </div>
       </div>
       <div class="stage left-glow">
-        <div class="phone"><img data-tab-target src="/img/landing/log-skydive.jpg" alt="Log a jump" width="640" height="1385" loading="lazy"></div>
+        <PhoneScreens screens={[
+          { id: 'logjump', alt: 'Log a jump', page: 'logjump' },
+          { id: 'logtun', alt: 'Log tunnel time', page: 'logtun' },
+        ]} />
       </div>
     </div>
 
@@ -185,22 +193,30 @@ const year = new Date().getFullYear();
         <p class="lede">Jumps per month next to the same time last year, the disciplines you fly most, your freefall time, dropzones and every jump day on a calendar. Pick a range, from this month to a whole season, and tap a discipline or dropzone to see just those jumps.</p>
         <p class="lede">Tunnel time gets the same treatment: flight time, what you flew, sessions and coaching. Share it as a story or a post in one tap.</p>
         <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-src="/img/landing/stats-overview.jpg">Overview</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/stats-activity.jpg">Activity</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/stats-dropzones.jpg">Dropzones</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/stats-gear.jpg">Gear</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/stats-tunnel.jpg">Tunnel</button>
+          <button role="tab" aria-selected="true" data-screen="stats" data-y="0">Overview</button>
+          <button role="tab" aria-selected="false" data-screen="stats" data-y="3575">Activity</button>
+          <button role="tab" aria-selected="false" data-screen="stats" data-y="5382">Dropzones</button>
+          <button role="tab" aria-selected="false" data-screen="stats" data-y="7429">Gear</button>
+          <button role="tab" aria-selected="false" data-screen="stats-tunnel">Tunnel</button>
         </div>
       </div>
       <div class="stage left-glow">
-        <div class="phone"><img data-tab-target src="/img/landing/stats-overview.jpg" alt="Statistics" width="640" height="1385" loading="lazy"></div>
+        <PhoneScreens screens={[
+          { id: 'stats', alt: 'Statistics', page: 'stats' },
+          { id: 'stats-tunnel', alt: 'Tunnel statistics', src: L('stats-tunnel.jpg') },
+        ]} />
       </div>
     </div>
 
     <!-- 05 Skill profile -->
     <div class="feature" data-tabs>
       <div class="stage">
-        <div class="phone"><img data-tab-target src="/img/landing/skill-sky.jpg" alt="Skill profile" width="640" height="1385" loading="lazy"></div>
+        <PhoneScreens screens={[
+          { id: 'profile', alt: 'Profile with the skill profile', page: 'profile' },
+          { id: 'skill-indoor', alt: 'Skill profile: Bodyfly Indoor', src: L('skill-indoor.jpg') },
+          { id: 'skill-canopy', alt: 'Skill profile: Canopy', src: L('skill-canopy.jpg') },
+          { id: 'skill-match', alt: 'Skill match with a friend', src: L('skill-match.jpg') },
+        ]} />
       </div>
       <div class="feature-text">
         <div class="kicker">05 — Skill profile</div>
@@ -208,9 +224,10 @@ const year = new Date().getFullYear();
         <p class="lede">Your skills as radar charts for the sky and the tunnel, plus your air time in freefall and indoors.</p>
         <p class="lede">See how your skills line up with friends and jumpers around you. Because what's better than a great 2-way with a friend who flies at your level?</p>
         <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-src="/img/landing/skill-sky.jpg">Bodyfly Sky</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/skill-indoor.jpg">Bodyfly Indoor</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/skill-match.jpg">Skill match</button>
+          <button role="tab" aria-selected="true" data-screen="profile" data-y="1386">Bodyfly Sky</button>
+          <button role="tab" aria-selected="false" data-screen="skill-indoor">Bodyfly Indoor</button>
+          <button role="tab" aria-selected="false" data-screen="skill-canopy">Canopy</button>
+          <button role="tab" aria-selected="false" data-screen="skill-match">Skill match</button>
         </div>
       </div>
     </div>
@@ -223,29 +240,37 @@ const year = new Date().getFullYear();
         <p class="lede">320+ dropzones and 80+ wind tunnels on the map, with more added all the time. Filter by type and save your favourites for the next trip.</p>
         <p class="lede">Every dropzone at a glance: exit altitude, fleet, guest ticket price and today's jumping hours.</p>
         <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-src="/img/landing/map.jpg">Map</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/dz-detail.jpg">Dropzone page</button>
+          <button role="tab" aria-selected="true" data-screen="map">Map</button>
+          <button role="tab" aria-selected="false" data-screen="dz-preview">Dropzone preview</button>
+          <button role="tab" aria-selected="false" data-screen="dz" data-y="0">Dropzone page</button>
         </div>
       </div>
       <div class="stage left-glow">
-        <div class="phone"><img data-tab-target src="/img/landing/map.jpg" alt="Map" width="640" height="1385" loading="lazy"></div>
+        <PhoneScreens screens={[
+          { id: 'map', alt: 'Map', src: L('map.jpg') },
+          { id: 'dz-preview', alt: 'Dropzone preview on the map', src: L('dz-preview.jpg') },
+          { id: 'dz', alt: 'Dropzone page', page: 'dz' },
+        ]} />
       </div>
     </div>
 
     <!-- 07 Dropzone details -->
     <div class="feature" data-tabs>
       <div class="stage">
-        <div class="phone"><img data-tab-target src="/img/landing/dz-weather.jpg" alt="Dropzone details" width="640" height="1385" loading="lazy"></div>
+        <PhoneScreens screens={[
+          { id: 'dz', alt: 'Dropzone weather', page: 'dz' },
+          { id: 'dz-day', alt: 'Hour by hour forecast', src: L('dz-day.jpg') },
+        ]} />
       </div>
       <div class="feature-text">
         <div class="kicker">07 — Dropzone details</div>
         <h3>The weather, before you drive out.</h3>
         <p class="lede">Every dropzone has its own page: 5-day forecast with hour-by-hour ground wind, winds aloft and temperatures by altitude, a cloud profile showing cloud base against your exit altitude and, for Alpine dropzones, the Föhn trend. Plus the facilities on site.</p>
         <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-src="/img/landing/dz-weather.jpg">Weather &amp; winds aloft</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/dz-clouds.jpg">Clouds</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/dz-day.jpg">Hour by hour</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/dz-foehn.jpg">Föhn</button>
+          <button role="tab" aria-selected="true" data-screen="dz" data-y="4161">Weather &amp; winds aloft</button>
+          <button role="tab" aria-selected="false" data-screen="dz" data-y="6114">Clouds</button>
+          <button role="tab" aria-selected="false" data-screen="dz-day">Hour by hour</button>
+          <button role="tab" aria-selected="false" data-screen="dz" data-y="7107">Föhn</button>
         </div>
       </div>
     </div>
@@ -257,20 +282,28 @@ const year = new Date().getFullYear();
         <h3>Together in the sky.</h3>
         <p class="lede">Your home feed shows your friends' posts with photos, likes and comments. Events nearby and at your favourite dropzones show up right on your home screen, and you can post your own public or private events.</p>
         <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-src="/img/landing/feed.jpg">Feed</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/post.jpg">Post</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/events.jpg">Events &amp; friends</button>
+          <button role="tab" aria-selected="true" data-screen="feed">Home</button>
+          <button role="tab" aria-selected="false" data-screen="post">Post</button>
+          <button role="tab" aria-selected="false" data-screen="events">Events</button>
         </div>
       </div>
       <div class="stage left-glow">
-        <div class="phone"><img data-tab-target src="/img/landing/feed.jpg" alt="Community" width="640" height="1385" loading="lazy"></div>
+        <PhoneScreens screens={[
+          { id: 'feed', alt: 'Home with to-dos, events and your friends\' posts', page: 'feed' },
+          { id: 'post', alt: 'Post', src: L('post.jpg') },
+          { id: 'events', alt: 'Events', src: L('events.jpg') },
+        ]} />
       </div>
     </div>
 
     <!-- 09 Documents -->
     <div class="feature" data-tabs>
       <div class="stage">
-        <div class="phone"><img data-tab-target src="/img/landing/documents.jpg" alt="Documents" width="640" height="1385" loading="lazy"></div>
+        <PhoneScreens screens={[
+          { id: 'profile', alt: 'Profile with your documents', page: 'profile' },
+          { id: 'license', alt: 'Licence and ratings', src: L('license.jpg') },
+          { id: 'rigs', alt: 'My rigs', src: L('rigs.jpg') },
+        ]} />
       </div>
       <div class="feature-text">
         <div class="kicker">09 — Documents</div>
@@ -278,9 +311,9 @@ const year = new Date().getFullYear();
         <p class="lede">Licence and ratings, your rigs, liability and medical insurance in one place. Take a photo and Arc reads the details for you.</p>
         <p class="lede">Arc shows you when a reserve repack or AAD service is coming up, so you're never grounded at the manifest.</p>
         <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-src="/img/landing/documents.jpg">Documents</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/license.jpg">Licence</button>
-          <button role="tab" aria-selected="false" data-src="/img/landing/rigs.jpg">My rigs</button>
+          <button role="tab" aria-selected="true" data-screen="profile" data-y="2570">Documents</button>
+          <button role="tab" aria-selected="false" data-screen="license">Licence</button>
+          <button role="tab" aria-selected="false" data-screen="rigs">My rigs</button>
         </div>
       </div>
     </div>
@@ -411,35 +444,81 @@ if (preview && playBtn) {
   setInterval(() => { if (visible && preview.paused && preview.readyState >= 2 && playBtn.hidden && !userPaused) tryPlay(); }, 1500);
 }
 
-// Feature tabs: each [data-tabs] block swaps its [data-tab-target] image.
+// App screens (components/PhoneScreens.astro). A page scrolls inside the
+// phone; tab positions (data-y) are in screenshot px, 1170 wide.
+const SHOT_W = 1170;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const scrollerOf = (screen) => screen.querySelector('.screen-scroll');
+const toPx = (scroller, y) => (y * scroller.clientWidth) / SHOT_W;
+
+document.querySelectorAll('.screen[data-scrollable]').forEach((screen) => {
+  const scroller = scrollerOf(screen);
+  scroller.addEventListener('scroll', () => screen.classList.add('scrolled'), { passive: true, once: true });
+  // Touch: tap the phone to scroll its screen; it lets go once out of view.
+  screen.addEventListener('click', () => screen.classList.add('live'));
+  new IntersectionObserver(([e]) => { if (!e.isIntersecting) screen.classList.remove('live'); }).observe(screen);
+});
+
+// Feature tabs: each [data-tabs] block shows a screen and scrolls it to the tab's spot.
 document.querySelectorAll('[data-tabs]').forEach((block) => {
-  const img = block.querySelector('[data-tab-target]');
-  const buttons = block.querySelectorAll('[role="tab"]');
-  const select = (btn) => {
-    buttons.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
-    img.src = btn.dataset.src;
+  const screens = [...block.querySelectorAll('.screen')];
+  const buttons = [...block.querySelectorAll('[role="tab"]')];
+  const mark = (btn) => buttons.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+  let autoScrolling = false, autoTimer;
+  const select = (btn, smooth = true) => {
+    mark(btn);
+    const screen = screens.find((s) => s.dataset.screen === btn.dataset.screen);
+    if (!screen) return;
+    const wasHidden = screen.hidden;
+    screens.forEach((s) => { s.hidden = s !== screen; });
+    const scroller = scrollerOf(screen);
+    autoScrolling = true;
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(() => { autoScrolling = false; }, 900);
+    scroller.scrollTo({ top: toPx(scroller, Number(btn.dataset.y || 0)), behavior: smooth && !wasHidden && !reduceMotion ? 'smooth' : 'auto' });
   };
   buttons.forEach((btn) => btn.addEventListener('click', () => select(btn)));
-  // Swipe the phone left / right to go through the tabs (e.g. Statistics).
+  // The first tab may start part-way down a page (e.g. Documents on the profile).
+  const first = buttons.find((b) => b.getAttribute('aria-selected') === 'true');
+  if (first?.dataset.y) {
+    const s = screens.find((x) => x.dataset.screen === first.dataset.screen);
+    const apply = () => { const sc = scrollerOf(s); sc.scrollTop = toPx(sc, Number(first.dataset.y)); };
+    apply();
+    s.querySelector('.screen-body')?.addEventListener('load', apply, { once: true });
+    new ResizeObserver(() => { if (!s.classList.contains('scrolled')) apply(); }).observe(s);
+  }
+  // Scrolling a page by hand moves the highlight to the section in view.
+  screens.forEach((screen) => {
+    const own = buttons.filter((b) => b.dataset.screen === screen.dataset.screen && b.dataset.y);
+    if (own.length < 2) return;
+    const scroller = scrollerOf(screen);
+    scroller.addEventListener('scroll', () => {
+      if (autoScrolling) return;
+      const y = (scroller.scrollTop * SHOT_W) / scroller.clientWidth + 40;
+      const max = scroller.scrollHeight - scroller.clientHeight - 2;
+      let current = own[0];
+      own.forEach((b) => { if (Number(b.dataset.y) <= y || (scroller.scrollTop >= max && Number(b.dataset.y) >= Number(current.dataset.y))) current = b; });
+      if (current.getAttribute('aria-selected') !== 'true') mark(current);
+    }, { passive: true });
+  });
+  // Swipe the phone left / right to go through the tabs.
+  const phone = block.querySelector('.phone');
   let x0 = null, y0 = null;
-  img.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-  img.addEventListener('touchend', (e) => {
+  phone?.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  phone?.addEventListener('touchend', (e) => {
     if (x0 === null) return;
     const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
     x0 = null;
     if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
-    const list = [...buttons];
-    const i = list.findIndex((b) => b.getAttribute('aria-selected') === 'true');
-    const next = list[i + (dx < 0 ? 1 : -1)];
+    const i = buttons.findIndex((b) => b.getAttribute('aria-selected') === 'true');
+    const next = buttons[i + (dx < 0 ? 1 : -1)];
     if (next) select(next);
   }, { passive: true });
 });
 
-// Preload the alternate tab screenshots so switching is instant.
+// Load the other tabs' screens once the page is in, so switching is instant.
 window.addEventListener('load', () => {
-  document.querySelectorAll('[role="tab"][data-src]').forEach((btn) => {
-    new Image().src = btn.dataset.src;
-  });
+  document.querySelectorAll('.screen img[loading="lazy"]').forEach((img) => { img.loading = 'eager'; });
 });
 
 // Waitlist — stored in Supabase (PROD) via the join_waitlist RPC

@@ -97,6 +97,41 @@ h1, h2, h3, p { margin: 0; }
 /* % margins resolve against the phone's width (% padding on .phone would
    resolve against its parent), so the bezel is always 2.9% of the phone. */
 .phone img, .phone video { display: block; width: 94.2%; height: auto; margin: 2.9%; border-radius: 13.6% / 6.3%; }
+
+/* App screens (components/PhoneScreens.astro): a page scrolls inside the
+   phone under its fixed header and tab bar, like in the app. */
+.screen {
+  position: relative; width: 94.2%; margin: 2.9%; aspect-ratio: 1170 / 2532;
+  border-radius: 13.6% / 6.3%; overflow: hidden; isolation: isolate; background: #fafafa;
+}
+.screen[hidden] { display: none; }
+.screen-scroll {
+  position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.screen-scroll::-webkit-scrollbar { display: none; }
+.screen-scroll:focus-visible { outline: 3px solid var(--coral-ink); outline-offset: -3px; }
+.phone .screen img { width: 100%; margin: 0; border-radius: 0; }
+.screen-head, .screen-foot { position: absolute; left: 0; pointer-events: none; }
+.screen-head { top: 0; }
+.screen-foot { bottom: 0; }
+/* Small hint until the visitor has scrolled the screen once. */
+.screen-hint {
+  position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%);
+  padding: 6px 12px; border-radius: 999px; white-space: nowrap; pointer-events: none;
+  background: rgba(41, 43, 44, .82); color: #fff; font-size: 12px; font-weight: 600;
+  transition: opacity .3s;
+}
+.screen.scrolled .screen-hint { opacity: 0; }
+.hint-touch { display: none; }
+/* On touch screens the page keeps scrolling past the phone; a tap lets the
+   phone screen scroll instead (until it leaves the view). */
+@media (pointer: coarse) {
+  .screen[data-scrollable]:not(.live) .screen-scroll { overflow-y: hidden; }
+  .hint-fine { display: none; }
+  .hint-touch { display: inline; }
+  .screen.live .screen-hint { opacity: 0; }
+}
 .preview { padding-top: clamp(72px, 9vw, 128px); }
 
 /* ---------- Pill tabs (separate chips, active one filled dark) ---------- */

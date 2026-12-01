@@ -1,0 +1,25 @@
+---
+// A phone that holds one or more app screens; feature tabs switch between
+// them (data-screen) and can scroll a page to a section (data-y).
+import { PAGES, type Screen } from '../data/screens';
+
+interface Props { screens: Screen[] }
+const { screens } = Astro.props;
+const img = (name: string) => `/img/landing/${name}`;
+---
+<div class="phone">
+  {screens.map((s, i) => {
+    const page = s.page ? PAGES[s.page] : undefined;
+    return (
+      <div class="screen" data-screen={s.id} data-scrollable={page ? '' : undefined} hidden={i > 0}>
+        <div class="screen-scroll" tabindex={page ? 0 : undefined} aria-label={page ? `${s.alt}, scrollable` : undefined}>
+          <img class="screen-body" src={page ? img(`${s.page}-body.jpg`) : s.src} alt={s.alt}
+               width="640" height={page ? page.body : 1385} loading="lazy" decoding="async" />
+        </div>
+        {page && <img class="screen-head" src={img(`${s.page}-head.jpg`)} alt="" aria-hidden="true" loading="lazy" />}
+        {page?.foot && <img class="screen-foot" src={img(`${s.page}-foot.${page.foot}`)} alt="" aria-hidden="true" loading="lazy" />}
+        {page && <span class="screen-hint" aria-hidden="true"><span class="hint-fine">Scroll the screen</span><span class="hint-touch">Tap to scroll</span></span>}
+      </div>
+    );
+  })}
+</div>
