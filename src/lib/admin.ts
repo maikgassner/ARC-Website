@@ -27,12 +27,21 @@ export const photoUrl = (env: Env, path: string) =>
 
 type Child = Node | string | null | undefined | false | 0;
 
+export const safeHref = (v: unknown): string => {
+  const url = String(v ?? '').trim();
+  return /^(https?:|mailto:|blob:|\/|#)/i.test(url) ? url : '#';
+};
+
 // Tiny element builder — user content always goes in as text, never as HTML.
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, any> = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (v === undefined) continue;
     if (k === 'class') node.className = v;
+    // Links from data (imports, suggestions, a page Claude read) only as web,
+    // mail, blob or in-site links: a "javascript:" href would run on the admin
+    // site when clicked (review 2026-12-02).
+    else if (k === 'href') (node as any).href = safeHref(v);
     else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
     else if (k.includes('-')) node.setAttribute(k, String(v));
     else (node as any)[k] = v;
