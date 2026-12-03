@@ -525,6 +525,7 @@ window.addEventListener('load', () => {
   document.querySelectorAll('.screen img[loading="lazy"]').forEach((img) => { img.loading = 'eager'; });
 });
 
+// EARLY-ACCESS-ONLY: remove at launch, with the admin push (ARC migration 0200).
 // Waitlist — stored in Supabase (PROD) via the join_waitlist RPC
 // (supabase/migrations/0086_waitlist.sql). The publishable key is public
 // by design; the table is only writable through that function.
