@@ -14,7 +14,7 @@ export const PRIVACY: LegalSection[] = [
   {
     heading: 'What we store and why',
     bullets: [
-      'Account: your email address and password (stored hashed), or your Apple / Google sign-in (we receive your name and email from them), and when you accepted the Terms (version and time).',
+      'Account: your email address and password (stored hashed), or your Apple / Google sign-in (we receive your name and email from them), and when you accepted the Terms (version and time). When you create an account, we get a push notification with your email address on our phone (sent through Expo, USA).',
       'Profile: name, legal name, photo, weight, home dropzone, jump and tunnel totals, skill self-assessment, social links and app settings.',
       'Logbook: your jumps and tunnel sessions, including signatures (the signer\'s name, role and licence number) and pages you import by scan or file.',
       'Documents: licence, ratings, AAD, reserve repacks and insurance details, including the photos and PDFs you add.',
