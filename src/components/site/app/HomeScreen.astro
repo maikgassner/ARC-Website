@@ -7,6 +7,9 @@
 // floating tab bar (app/(tabs)/_layout.tsx FloatingTabBar). The suggestions
 // row sits where the app puts it when the feed has no post yet, so the mock
 // shows all parts of Home on one screen. Sample content, not live data.
+// view="feed": the same screen scrolled down to the feed. The header stays
+// (it sits outside the FlatList), the list starts at "Friends" with the
+// posts (postRow px 16, FeedSeparator 8 between them), tab bar on top.
 import { Image } from 'astro:assets';
 import PhoneFrame from './PhoneFrame.astro';
 import PostCard from './PostCard.astro';
@@ -14,7 +17,13 @@ import Icon from '../Icon.astro';
 import avatar from '../../../assets/site/post-avatar.jpg';
 import posterSpain from '../../../assets/site/events/poster-spain.jpg';
 import posterSardegna from '../../../assets/site/events/poster-sardegna.jpg';
-import { HOME_GREETING, HOME_UPCOMING_COUNT, HOME_EVENTS, HOME_SUGGESTIONS } from '../../../data/landing';
+import { HOME_GREETING, HOME_UPCOMING_COUNT, HOME_EVENTS, HOME_SUGGESTIONS, FEED_POSTS } from '../../../data/landing';
+
+interface Props { view?: 'top' | 'feed' }
+const { view = 'top' } = Astro.props;
+const label = view === 'feed'
+  ? "Home screen scrolled to the Friends feed: Michael Gassner's post about the yearly heli jump with a group photo, and Jana Meier's head down 4-way"
+  : "Home screen: upcoming events at your dropzones with the XMAS Boogie at Skydive Spain, jumpers you may know, and your friends' posts";
 
 const posters = [posterSpain, posterSardegna];
 const tabs = [
@@ -25,7 +34,7 @@ const tabs = [
   { icon: 'user', label: 'You' },
 ] as const;
 ---
-<PhoneFrame label="Home screen: upcoming events at your dropzones with the XMAS Boogie at Skydive Spain, jumpers you may know, and your friends' posts">
+<PhoneFrame label={label}>
   <div class="home">
     <div class="header">
       <p class="greeting">{HOME_GREETING}</p>
@@ -38,6 +47,7 @@ const tabs = [
     </div>
 
     <div class="content">
+      {view === 'top' && <>
       <div class="app-card compose">
         <Image src={avatar} alt="" width={68} height={68} class="compose-avatar" loading="lazy" />
         <span class="compose-field">Share something…</span>
@@ -85,10 +95,14 @@ const tabs = [
         </div>
       </div>
 
+      </>}
+
       <div class="section">
         <p class="app-card-title">Friends</p>
       </div>
-      <div class="post-row"><PostCard /></div>
+      {view === 'top'
+        ? <div class="post-row"><PostCard /></div>
+        : <div class="post-row feed">{FEED_POSTS.map(p => <PostCard post={p} />)}</div>}
     </div>
 
     <div class="tabbar">
@@ -158,6 +172,7 @@ const tabs = [
   .invite-btn { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 6); align-self: stretch; margin-top: calc(var(--u) * 13); background: var(--coral50); border-radius: 999px; padding: calc(var(--u) * 9) calc(var(--u) * 20); font-size: calc(var(--u) * 13); font-weight: 700; color: var(--action); }
 
   .post-row { padding: 0 calc(var(--u) * 16); }
+  .feed { display: flex; flex-direction: column; gap: calc(var(--u) * 8); }
 
   /* FloatingTabBar: bottom 28, sides 16, 72 high, radius 28, white 95 %. */
   .tabbar { position: absolute; left: calc(var(--u) * 16); right: calc(var(--u) * 16); bottom: calc(var(--u) * 28); height: calc(var(--u) * 72); display: flex; align-items: center; padding: 0 calc(var(--u) * 4); border-radius: calc(var(--u) * 28); background: rgba(255, 255, 255, 0.95); border: calc(var(--u) * 1) solid rgba(0, 0, 0, 0.07); box-shadow: 0 calc(var(--u) * 12) calc(var(--u) * 32) rgba(11, 15, 23, 0.1); }

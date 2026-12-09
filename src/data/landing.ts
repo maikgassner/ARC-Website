@@ -116,12 +116,41 @@ export const FOEHN_PAIR = 'Lugano–Rheintal';
 
 // ---------- Community (app/(tabs)/index.tsx PostCard) ----------
 
-export const POST = {
+// `photo` and `avatar` pick the image in PostCard. Without an avatar photo
+// the app shows initials on an AvatarPalette colour (components/Avatar.tsx).
+export type FeedPost = {
+  author: string;
+  when: string;
+  body: string;
+  comments: number;
+  photo: 'heli' | 'freefly';
+  avatar?: 'michael';
+  init?: string;
+  color?: string;
+};
+
+export const POST: FeedPost = {
   author: 'Michael Gassner',
   when: '5 weeks ago · Edited',
   body: 'We just did our yearly home town heli jump! what a great start into the day! 😎🚁',
   comments: 2,
+  photo: 'heli',
+  avatar: 'michael',
 };
+
+// The Home feed scrolled to "Friends" (Posts column): the heli jump first.
+export const FEED_POSTS: FeedPost[] = [
+  POST,
+  {
+    author: 'Jana Meier',
+    when: '2 days ago',
+    body: 'Head down 4-way on a bluebird day. All the points, finally! 🙌',
+    comments: 4,
+    photo: 'freefly',
+    init: 'JM',
+    color: '#8A4FA0',
+  },
+];
 
 // ---------- Community: Home and Events phone mocks ----------
 // Sample content for the Home screen (app/(tabs)/index.tsx) and the Events

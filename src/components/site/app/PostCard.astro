@@ -1,41 +1,60 @@
 ---
-// Mirrors ARC app/(tabs)/index.tsx PostCard (home feed): avatar 38, name and
-// time, text, photo (components/PostPhotoGrid.tsx frame), Like, comments and
-// share. A sample post, not live data.
+// Mirrors ARC app/(tabs)/index.tsx PostCard (home feed): avatar 38 (a photo,
+// or initials as in components/Avatar.tsx), name and time, text, photo in
+// the components/PostPhotoGrid.tsx frame (portrait 4:5, square 1:1,
+// landscape 4:3, cropped to fill), Like, comments and share. Sample posts
+// (src/data/landing.ts), not live data.
 import { Image } from 'astro:assets';
 import Icon from '../Icon.astro';
-import avatar from '../../../assets/site/post-avatar.jpg';
-import photo from '../../../assets/site/post-photo.jpg';
-import { POST } from '../../../data/landing';
+import michael from '../../../assets/site/post-avatar.jpg';
+import heli from '../../../assets/site/post-photo.jpg';
+import freefly from '../../../assets/site/hero.png';
+import { POST, type FeedPost } from '../../../data/landing';
+
+interface Props { post?: FeedPost }
+const { post = POST } = Astro.props;
+
+const photos = {
+  heli: { src: heli, alt: 'A group of wingsuit and freefly jumpers in a green field after a heli jump, mountains behind' },
+  freefly: { src: freefly, alt: 'Four freeflyers head down in a blue sky, fields and a lake far below' },
+} as const;
+const photo = photos[post.photo];
+
+// PostPhotoGrid frameRatio(): the first photo's aspect sets the frame.
+const aspect = photo.src.width / photo.src.height;
+const ratio = aspect < 0.9 ? '4 / 5' : aspect <= 1.1 ? '1 / 1' : '4 / 3';
 ---
 <div class="app-card post">
   <div class="top">
-    <Image src={avatar} alt="" width={76} height={76} class="avatar" loading="lazy" />
+    {post.avatar === 'michael'
+      ? <Image src={michael} alt="" width={76} height={76} class="avatar" loading="lazy" />
+      : <span class="avatar initials" style={`background:${post.color}`}>{post.init}</span>}
     <div class="who">
-      <p class="name">{POST.author}</p>
-      <p class="when">{POST.when}</p>
+      <p class="name">{post.author}</p>
+      <p class="when">{post.when}</p>
     </div>
   </div>
-  <p class="text">{POST.body}</p>
-  <Image src={photo} alt="A group of wingsuit and freefly jumpers in a green field after a heli jump, mountains behind" widths={[320, 524]} sizes="(max-width: 640px) 90vw, 320px" class="photo" loading="lazy" />
+  <p class="text">{post.body}</p>
+  <Image src={photo.src} alt={photo.alt} widths={[320, 524]} sizes="(max-width: 640px) 90vw, 320px" class="photo" style={`aspect-ratio:${ratio}`} loading="lazy" />
   <div class="actions" aria-hidden="true">
     <span class="act"><Icon name="heart" size={17} strokeWidth={1.8} color="var(--fg2)" class="ico" />Like</span>
-    <span class="act"><Icon name="message-circle" size={17} strokeWidth={1.8} color="var(--fg2)" class="ico" />{POST.comments}</span>
+    <span class="act"><Icon name="message-circle" size={17} strokeWidth={1.8} color="var(--fg2)" class="ico" />{post.comments}</span>
     <span class="spacer"></span>
     <span class="act"><Icon name="share-2" size={17} strokeWidth={1.8} color="var(--fg2)" class="ico" /></span>
   </div>
-  <p class="sr-only">0 likes, {POST.comments} comments.</p>
+  <p class="sr-only">0 likes, {post.comments} comments.</p>
 </div>
 
 <style>
   .post { padding: calc(var(--u) * 16); }
   .top { display: flex; gap: calc(var(--u) * 12); align-items: flex-start; margin-bottom: calc(var(--u) * 12); }
   .top :global(.avatar) { width: calc(var(--u) * 38); height: calc(var(--u) * 38); border-radius: 50%; flex-shrink: 0; }
+  .initials { display: flex; align-items: center; justify-content: center; color: var(--onAction); font-size: calc(var(--u) * 13.7); font-weight: 700; }
   .who { flex: 1; min-width: 0; }
   .name { font-size: calc(var(--u) * 14); line-height: calc(var(--u) * 21); font-weight: 700; color: var(--fg); }
   .when { font-size: calc(var(--u) * 12); color: var(--fg3); margin-top: calc(var(--u) * 1); }
   .text { font-size: calc(var(--u) * 14); line-height: calc(var(--u) * 21); color: var(--fg); margin: calc(var(--u) * 8) 0 calc(var(--u) * 4); }
-  .post :global(.photo) { width: 100%; height: auto; border-radius: calc(var(--u) * 20); margin-top: calc(var(--u) * 8); background: var(--ink100); }
+  .post :global(.photo) { display: block; width: 100%; height: auto; object-fit: cover; border-radius: calc(var(--u) * 20); margin-top: calc(var(--u) * 8); background: var(--ink100); }
   .actions { display: flex; gap: calc(var(--u) * 8); padding-top: calc(var(--u) * 12); }
   .act { display: inline-flex; align-items: center; gap: calc(var(--u) * 5); min-height: calc(var(--u) * 32); padding-right: calc(var(--u) * 12); font-size: calc(var(--u) * 13); font-weight: 600; color: var(--fg2); }
   .act :global(.ico) { width: calc(var(--u) * 17); height: calc(var(--u) * 17); }

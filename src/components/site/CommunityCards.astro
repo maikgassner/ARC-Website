@@ -1,12 +1,11 @@
 ---
-// Three community columns: Home (the whole Home screen in the phone frame),
-// Posts (the real feed post card) and Events (the whole Events list in the
-// phone frame, grouped by month). Title and text first, then the picture,
-// except on wide screens (three columns) where the picture sits on top as
-// in the design. The two phones and the post card are centred on one line.
+// Three community columns, each a whole app screen in the phone frame: Home
+// (top of the Home screen), Posts (the same screen scrolled to the Friends
+// feed) and Events (the Events list, grouped by month). Title and text
+// first, then the phone, except on wide screens (three columns) where the
+// phones sit on top as in the design, all three on one line.
 import HomeScreen from './app/HomeScreen.astro';
 import EventsScreen from './app/EventsScreen.astro';
-import PostCard from './app/PostCard.astro';
 ---
 <ul class="cards">
   <li class="card">
@@ -15,7 +14,7 @@ import PostCard from './app/PostCard.astro';
   </li>
   <li class="card">
     <div class="text"><h3 class="title">Posts</h3><p class="desc">Photos and stories after the jump, with likes and comments.</p></div>
-    <div class="media"><div class="app-scope post-scope"><PostCard /></div></div>
+    <div class="media"><HomeScreen view="feed" /></div>
   </li>
   <li class="card">
     <div class="text"><h3 class="title">Events</h3><p class="desc">Boogies, camps and competitions at your dropzones, and who's going.</p></div>
@@ -29,9 +28,8 @@ import PostCard from './app/PostCard.astro';
   .title { font-size: 20px; font-weight: 600; letter-spacing: -0.3px; line-height: 1.3; }
   .desc { margin-top: 4px; font-size: 15px; line-height: 1.5; color: var(--fg2); }
   .media { display: flex; justify-content: center; }
-  .post-scope { width: 100%; max-width: 340px; }
   @media (min-width: 1000px) {
-    /* One shared row for the pictures (centred on one line), one for the text. */
+    /* One shared row for the phones (on one line), one for the text. */
     .cards { grid-template-rows: auto auto; row-gap: 0; }
     .card { display: grid; grid-template-rows: subgrid; grid-row: span 2; gap: 24px; }
     .media { order: -1; align-items: center; }
