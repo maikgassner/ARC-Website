@@ -32,8 +32,16 @@ The old names (`--fg-2`, `--fg-3`, `--ink-100`, `--accent-text`, `--no`, `--ok`,
 `--amber`, `--shadow`, `--font` and others) are aliases at the bottom of the
 tokens file. Pages still use them. Remove each alias once no page needs it.
 
-Analytics keeps its own chart colours as `--cat1` to `--cat4` on `.an`
-(they were `--s1` to `--s4`, which now mean spacing).
+Charts (`src/lib/charts.ts`, styles in `admin-ui.css` under "Charts") take
+their colours from the `--chart*` tokens: `--chartSingle` for one series
+(bars, funnels, histograms), `--chartFocus1` to `--chartFocus4` for up to four
+series (coral, ink, slate, mist), `--chartSeries1` to `--chartSeries8` in
+fixed order when there are more (friction parts), `--chartSeq1` to
+`--chartSeq6` for amounts (retention heatmap, `--chartSeq3` skipped for cells
+with text because neither dark nor white text reaches 4.5:1 on it),
+`--chartNone` for none / too few, `--chartGrid` for grid lines. Text in a
+chart is always in text colours. Pass the drawing `width` close to the card's
+real width so axis text stays about 11 px.
 
 ## Shell
 
@@ -46,8 +54,8 @@ Analytics keeps its own chart colours as `--cat1` to `--cat4` on `.an`
   Active item: coral50 fill, coral text. Inbox items have a count badge
   (`data-nav-badge`), hidden until a cheap count source exists.
 - Pages without their own item light up their parent: Import and the place
-  editor under Places, the event editor and Import events under Events,
-  Reports under Analytics.
+  editor under Places, the event editor and Import events under Events.
+  `/admin/reports` only forwards to `/admin/analytics#content` (stage 8).
 - **Page header** with title, sub line and the Refresh button.
 - Login card, status line, lightbox, toast. `initAdmin()` wires all of it.
 - Under 900 px: a top bar (menu button, "Arc ADMIN", PROD / TEST tag) and the
@@ -63,7 +71,13 @@ accepts HTML.
 |---|---|---|---|
 | `pageHeader({ title, sub, back, lead, actions })` | Back link, title, sub line, actions right | with or without back / lead avatar | Pages that build their header in the browser (edit views). The shell renders the static one |
 | `card({ title, sub, aside, flush }, ...kids)` | White card, radius 20 | `flush` = no padding (tables, lists) | Every group of content |
-| `statTile({ label, value, unit, note, active, onSelect, tone, meter })` | Uppercase label, big number (small grey `unit` after it), note, optional thin bar against a limit | static, selectable, active (coral ring), tone `coral` (something to act on), tone `warn` (amber, close to a limit) | Top row of a page. With `onSelect` it filters the list below |
+| `statTile({ label, value, unit, note, active, onSelect, tone, meter, delta, info })` | Uppercase label, big number (small grey `unit` after it), note, optional thin bar against a limit. `delta` = change against an earlier period ("↑ +86 new in this period", arrow and text in ink, never red / green). `info` = (i) with how it is counted | static, selectable, active (coral ring), tone `coral` (something to act on), tone `warn` (amber, close to a limit) | Top row of a page. With `onSelect` it filters the list below. Only show a delta when the data has both periods |
+| `asyncTile({ label, info }, load)` | A stat tile that loads its own number | bone, tile, or "Could not load" with Try again | Dashboard KPI rows where tiles come from different queries |
+| `asyncCard({ title, sub, wide, aside }, load)` | A card that loads its own content. `load()` returns `{ body, sub?, aside? }` | bones, content, inline error with "Try again" | Dashboards: one slow or failing query never blanks the other cards |
+| `inlineEmpty(title, text)`, `inlineError({ message, onRetry })`, `inlineLoading(rows)` | The three states, small, inside a card | | Card bodies |
+| `infoDot(text)` | Small (i), the text as tooltip and for screen readers | focus ring | How a number is counted |
+| `sampleBadge(n, unit, min)` | "n = 86 people" pill, amber "small sample" below `min` (default 20) | | Next to a card title on anything that rests on a count |
+| `tabs({ label, options, value, onChange })` | Underlined tabs, arrow keys move | selected: bold, coral underline | Views of one page (Analytics) |
 | `tileRow(...)` | Responsive grid of tiles | | |
 | `segmented({ label, options, value, onChange })` | Grey track, white thumb | | 2 to 4 exclusive views (All / Dropzones / Tunnels) |
 | `pillSelect({ label, options, value, onChange })` | "Country: All" pill on a native select | focus ring | Filters with many values |
@@ -103,7 +117,9 @@ accepts HTML.
 | `errorState({ message, onRetry })` | Coral tint, "Try again" | | A load failed. Never show an empty list instead |
 | `toast(msg)` (in `admin.ts`) | Dark pill at the bottom | | Short confirmation after an action |
 
-Formatting: `formatNumber(1284)` gives `1'284`. `formatBytes(n)` gives
+Formatting: `formatNumber(1284)` gives `1'284`. `formatPercent(48)` gives
+`48 %` (a space before the sign, everywhere in the admin; charts use the same
+via `nf()` in `charts.ts`). `formatBytes(n)` gives
 `212 MB` / `1.4 GB` (binary units, `MB` and `GB` constants exported).
 `timeAgo(iso)` gives "Just now", "35 min ago", "5 h ago", "Yesterday",
 "3 days ago", then a date.
@@ -152,8 +168,15 @@ Under 700 px tiles go two per row and decision buttons stretch.
    the title opens the same form. Event types come from one list,
    `EVENT_TYPES` in `src/lib/events.ts`. Old `/admin/event-import` forwards
    to the list. Form styles: `src/styles/admin-events.css`.
-5. **Dashboard** (Analytics): header with period segments and pill filters,
-   stat tiles, cards with charts.
+5. **Dashboard** (Analytics, `/admin/analytics`): period segments (7 / 30 / 90
+   days, no 12 months until the nightly aggregates exist) and pill filters
+   (Platform, Version, People, Plan) next to Refresh, the date range in the sub
+   line, tabs (Overview, Onboarding, Flows, Screens, Friction, Releases &
+   notes, Users & content), a row of `asyncTile`s, then `asyncCard`s in two
+   columns (`wide` spans both). Each card says n and has an (i). Cards whose
+   data ignores the filters say so. One request per RPC, period and filters,
+   shared by the cards and kept across tabs until Refresh. Preview:
+   `/admin/analytics?demo` (`src/lib/analyticsDemo.ts`, dev only).
 
 ## Copy
 

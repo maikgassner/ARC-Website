@@ -1,10 +1,14 @@
-// Small SVG charts for the admin analytics (no library): line with crosshair,
-// columns (histograms), horizontal bars, funnel, heatmap, scatter matrix and a
-// step-flow diagram. Built to the data-viz rules: thin marks, 4 px rounded
-// data ends, 2 px lines, recessive hairline grid, text in text colours (never
-// the series colour), a hover tooltip on every mark, one y-axis only.
-// Colours come from CSS variables on .an (analytics.astro): --cat1…--cat4 (validated
-// categorical: coral, blue, green, violet), --seq-* (coral ramp), --grid, --muted.
+// Small SVG / DOM charts for the admin analytics (no library): line with
+// crosshair, columns (histograms), paired columns, horizontal bars, funnel,
+// heatmap, scatter matrix and a step-flow diagram. Built to the data-viz
+// rules: thin marks, 4 px rounded data ends, 2 px lines, recessive hairline
+// grid, text in text colours (never the series colour), a hover tooltip on
+// every mark, one y-axis only.
+// Colours: the --chart* tokens (styles/admin-tokens.css). One series:
+// --chartSingle. Up to 4: --chartFocus1..4. More: --chartSeries1..8 in order.
+// Amounts: --chartSeq1..6. None / too few: --chartNone. Styles: admin-ui.css.
+// Security: every label (screen names, notes, steps) goes in as a text node.
+import { formatNumber } from './adminUi';
 
 const NS = 'http://www.w3.org/2000/svg';
 type Attrs = Record<string, string | number | undefined>;
@@ -15,8 +19,9 @@ function s<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Attrs = {}, ...k
   return n;
 }
 
+// 1'284 (the admin's number format), '–' when there is no number.
 export const nf = (v: number | null | undefined, digits = 0) =>
-  v == null || Number.isNaN(v) ? '–' : v.toLocaleString('de-CH', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+  v == null || Number.isNaN(Number(v)) ? '–' : formatNumber(Number(v), digits);
 export const compact = (v: number) => (Math.abs(v) >= 1000 ? `${nf(v / 1000, 1)}K` : nf(v));
 export const dur = (sec: number | null | undefined) => {
   if (sec == null) return '–';
@@ -64,8 +69,8 @@ const niceMax = (v: number) => {
 // ── line chart (time series) ─────────────────────────────────────────
 export type Series = { name: string; color: string; values: number[]; area?: boolean };
 export type Marker = { at: string; label: string; kind?: string };
-export function lineChart(opts: { labels: string[]; iso?: string[]; series: Series[]; markers?: Marker[]; height?: number; fmt?: (v: number) => string; tipLabel?: (i: number) => string }): SVGSVGElement {
-  const W = 760, H = opts.height ?? 220, L = 36, R = 16, T = 14, B = 26;
+export function lineChart(opts: { labels: string[]; iso?: string[]; series: Series[]; markers?: Marker[]; height?: number; width?: number; fmt?: (v: number) => string; tipLabel?: (i: number) => string }): SVGSVGElement {
+  const W = opts.width ?? 760, H = opts.height ?? 220, L = 36, R = 16, T = 14, B = 26;
   const n = opts.labels.length;
   const max = niceMax(Math.max(1, ...opts.series.flatMap((x) => x.values)));
   const x = (i: number) => L + (n <= 1 ? 0 : (i / (n - 1)) * (W - L - R));
@@ -74,10 +79,10 @@ export function lineChart(opts: { labels: string[]; iso?: string[]; series: Seri
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'an-chart', role: 'img' });
   for (let k = 0; k <= 4; k++) {
     const v = (max / 4) * k;
-    svg.append(s('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'an-grid' }), s('text', { x: L - 6, y: y(v) + 4, class: 'an-axis', 'text-anchor': 'end' }, fmt(v)));
+    svg.append(s('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: k === 0 ? 'an-base' : 'an-grid' }), s('text', { x: L - 6, y: y(v) + 4, class: 'an-axis', 'text-anchor': 'end' }, fmt(v)));
   }
-  const step = Math.max(1, Math.ceil(n / 8));
-  opts.labels.forEach((l, i) => { if (i % step === 0 || i === n - 1) svg.append(s('text', { x: x(i), y: H - 6, class: 'an-axis', 'text-anchor': i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle' }, l)); });
+  const step = Math.max(1, Math.ceil(n / Math.max(3, Math.min(8, Math.floor(W / 100)))));
+  opts.labels.forEach((l, i) => { if ((i % step === 0 && n - 1 - i >= step * 0.6) || i === n - 1) svg.append(s('text', { x: x(i), y: H - 6, class: 'an-axis', 'text-anchor': i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle' }, l)); });
   // Release markers and notes: a hairline and a small flag.
   for (const m of opts.markers ?? []) {
     const idx = opts.iso?.indexOf(m.at.slice(0, 10)) ?? -1;
@@ -111,24 +116,52 @@ export function lineChart(opts: { labels: string[]; iso?: string[]; series: Seri
 }
 
 // ── columns (histogram / ordered buckets) ────────────────────────────
-export function columns(opts: { items: { label: string; value: number; note?: string }[]; color?: string; height?: number; fmt?: (v: number) => string; highlight?: (i: number) => boolean }): SVGSVGElement {
-  const W = 760, H = opts.height ?? 200, L = 8, R = 8, T = 22, B = 26;
+// tip: the tooltip lines of a column (defaults to label + value + note).
+export function columns(opts: { items: { label: string; value: number; note?: string; tip?: (string | [string, string])[] }[]; color?: string; height?: number; width?: number; fmt?: (v: number) => string; highlight?: (i: number) => boolean }): SVGSVGElement {
+  const W = opts.width ?? 760, H = opts.height ?? 200, L = 8, R = 8, T = 22, B = 26;
   const n = Math.max(1, opts.items.length);
   const max = niceMax(Math.max(1, ...opts.items.map((i) => i.value)));
   const band = (W - L - R) / n, bw = Math.min(56, band * 0.6);
-  const fmt = opts.fmt ?? nf;
+  const fmt = opts.fmt ?? ((v: number) => nf(v));
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'an-chart', role: 'img' });
-  svg.append(s('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'an-grid' }));
+  svg.append(s('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'an-base' }));
   opts.items.forEach((it, i) => {
     const h = (it.value / max) * (H - T - B), cx = L + band * i + band / 2, top = H - B - h;
-    const color = opts.highlight && !opts.highlight(i) ? 'var(--seq-2)' : (opts.color ?? 'var(--cat1)');
+    const color = opts.highlight && !opts.highlight(i) ? 'var(--chartNone)' : (opts.color ?? 'var(--chartSingle)');
     const r = Math.min(4, h / 2);
     const g = s('g', {},
       s('path', { d: `M${cx - bw / 2},${H - B} V${top + r} q0,-${r} ${r},-${r} H${cx + bw / 2 - r} q${r},0 ${r},${r} V${H - B} Z`, fill: color }),
       s('text', { x: cx, y: top - 6, class: 'an-val', 'text-anchor': 'middle' }, fmt(it.value)),
       s('text', { x: cx, y: H - 8, class: 'an-axis', 'text-anchor': 'middle' }, it.label),
       s('rect', { x: cx - band / 2, y: T, width: band, height: H - T - B, fill: 'transparent' }));
-    hover(g, () => [it.label, ['Count', fmt(it.value)], ...(it.note ? [it.note] : [])]);
+    hover(g, () => it.tip ?? [it.label, ['Count', fmt(it.value)], ...(it.note ? [it.note] : [])]);
+    svg.append(g);
+  });
+  return svg;
+}
+
+// ── paired columns (two measures per period, e.g. new and active users) ──
+export function pairColumns(opts: { items: { label: string; sub?: string; a: number; b: number }[]; names: [string, string]; colors?: [string, string]; height?: number; width?: number }): SVGSVGElement {
+  const W = opts.width ?? 760, H = opts.height ?? 220, L = 8, R = 8, T = 22, B = 34;
+  const n = Math.max(1, opts.items.length);
+  const max = niceMax(Math.max(1, ...opts.items.flatMap((i) => [i.a, i.b])));
+  const band = (W - L - R) / n, bw = Math.min(22, band * 0.3);
+  const [ca, cb] = opts.colors ?? ['var(--chartFocus1)', 'var(--chartFocus2)'];
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'an-chart', role: 'img' });
+  svg.append(s('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'an-base' }));
+  const bar = (x: number, v: number, color: string) => {
+    const h = (v / max) * (H - T - B), top = H - B - h, r = Math.min(4, h / 2);
+    return s('g', {},
+      s('path', { d: `M${x},${H - B} V${top + r} q0,-${r} ${r},-${r} H${x + bw - r} q${r},0 ${r},${r} V${H - B} Z`, fill: color }),
+      v > 0 ? s('text', { x: x + bw / 2, y: top - 5, class: 'an-val', 'text-anchor': 'middle' }, nf(v)) : null);
+  };
+  opts.items.forEach((it, i) => {
+    const cx = L + band * i + band / 2;
+    const g = s('g', {}, bar(cx - bw - 1, it.a, ca), bar(cx + 1, it.b, cb),
+      s('text', { x: cx, y: H - 18, class: 'an-axis', 'text-anchor': 'middle' }, it.label),
+      it.sub ? s('text', { x: cx, y: H - 4, class: 'an-axis', 'text-anchor': 'middle' }, it.sub) : null,
+      s('rect', { x: cx - band / 2, y: T, width: band, height: H - T - B, fill: 'transparent' }));
+    hover(g, () => [`${it.label}${it.sub ? ` ${it.sub}` : ''}`, [opts.names[0], nf(it.a)], [opts.names[1], nf(it.b)]]);
     svg.append(g);
   });
   return svg;
@@ -138,7 +171,7 @@ export function columns(opts: { items: { label: string; value: number; note?: st
 export function hbars(items: { label: string; value: number; of?: number; sub?: string; color?: string; tip?: (string | [string, string])[]; onClick?: () => void }[], opts: { fmt?: (v: number) => string; pct?: boolean } = {}): HTMLDivElement {
   const box = document.createElement('div'); box.className = 'an-hbars';
   const max = Math.max(1, ...items.map((i) => i.of ?? i.value));
-  const fmt = opts.fmt ?? nf;
+  const fmt = opts.fmt ?? ((v: number) => nf(v));
   for (const it of items) {
     const row = document.createElement(it.onClick ? 'button' : 'div');
     row.className = 'an-hrow';
@@ -153,6 +186,7 @@ export function hbars(items: { label: string; value: number; of?: number; sub?: 
     const val = document.createElement('b');
     val.textContent = fmt(it.value);
     if (opts.pct && it.of) { const p = document.createElement('small'); p.textContent = ` ${nf((it.value / it.of) * 100)} %`; val.append(p); }
+    if (it.onClick) row.setAttribute('aria-label', `${it.label}: ${val.textContent}`);
     row.append(lab, track, val);
     if (it.tip) hover(row, () => it.tip!);
     box.append(row);
@@ -161,7 +195,10 @@ export function hbars(items: { label: string; value: number; of?: number; sub?: 
 }
 
 // ── funnel (steps with drop between them) ────────────────────────────
-export function funnel(steps: { label: string; value: number; median?: string; left?: number; onClick?: () => void }[]): HTMLDivElement {
+// Each step: name, "86 100 %" (of the first step), a bar, and a grey line
+// with the drop from the step before and the typical time in it.
+// compact: no grey line under each bar (a short funnel on a dashboard).
+export function funnel(steps: { label: string; value: number; median?: string; left?: number; onClick?: () => void }[], compact = false): HTMLDivElement {
   const box = document.createElement('div'); box.className = 'an-funnel';
   const top = Math.max(1, steps[0]?.value ?? 1);
   steps.forEach((st, i) => {
@@ -169,17 +206,18 @@ export function funnel(steps: { label: string; value: number; median?: string; l
     const row = document.createElement(st.onClick ? 'button' : 'div');
     row.className = 'an-fstep';
     if (st.onClick) { (row as HTMLButtonElement).type = 'button'; row.addEventListener('click', st.onClick); }
+    const head = document.createElement('span'); head.className = 'an-ftop';
     const name = document.createElement('span'); name.className = 'an-fname'; name.textContent = st.label;
+    const num = document.createElement('span'); num.className = 'an-fnum';
+    const b = document.createElement('b'); b.textContent = nf(st.value);
+    const p = document.createElement('small'); p.textContent = ` ${nf((st.value / top) * 100)} %`;
+    num.append(b, p); head.append(name, num);
     const bar = document.createElement('span'); bar.className = 'an-fbar';
-    const fill = document.createElement('span'); fill.className = 'an-ffill'; fill.style.width = `${(st.value / top) * 100}%`;
+    const fill = document.createElement('span'); fill.className = 'an-ffill'; fill.style.width = `${Math.min(100, (st.value / top) * 100)}%`;
     bar.append(fill);
-    const val = document.createElement('b'); val.textContent = nf(st.value);
-    const conv = document.createElement('small');
-    conv.textContent = i ? `${nf(prev ? (st.value / prev) * 100 : 0)} % of previous` : 'start';
-    const drop = document.createElement('span'); drop.className = 'an-fdrop';
-    if (i && prev > st.value) drop.textContent = `−${nf(prev - st.value)}`;
-    const med = document.createElement('span'); med.className = 'an-fmed'; med.textContent = st.median ?? '';
-    row.append(name, bar, val, conv, drop, med);
+    row.append(head, bar);
+    const meta = [i && prev > st.value ? `−${nf(prev - st.value)} from the step before` : '', st.left ? `${nf(st.left)} left here` : '', st.median ? `typical ${st.median}` : ''].filter(Boolean).join(' · ');
+    if (meta && !compact) { const m = document.createElement('span'); m.className = 'an-fmeta'; m.textContent = meta; row.append(m); }
     hover(row, () => [st.label, ['Reached', nf(st.value)], ['Of start', `${nf((st.value / top) * 100)} %`], ...(i ? [['Of previous', `${nf(prev ? (st.value / prev) * 100 : 0)} %`] as [string, string]] : []),
       ...(st.left ? [['Left here', nf(st.left)] as [string, string]] : []), ...(st.median ? [['Typical time here', st.median] as [string, string]] : []), ...(st.onClick ? ['Click: sessions that left here'] : [])]);
     box.append(row);
@@ -187,40 +225,45 @@ export function funnel(steps: { label: string; value: number; median?: string; l
   return box;
 }
 
-// ── heatmap (cohort × day) ───────────────────────────────────────────
+// ── heatmap (cohort × period) ────────────────────────────────────────
 // counts: "1 of 2" under each share; a cell resting on fewer than minN people
 // stays grey (no colour that suggests a result), the numbers still show.
-export function heatmap(rows: { label: string; n: number; cells: (number | null)[]; ns: (number | null)[]; counts?: (string | null)[] }[], cols: string[], minN = 5): HTMLTableElement {
+// Steps of the coral ramp: 0 % grey, then 5 shades (see admin-ui.css).
+export function heatmap(rows: { label: string; n: number; cells: (number | null)[]; ns: (number | null)[]; counts?: (string | null)[] }[], cols: string[], minN = 5, firstCol = 'Sign-up week'): HTMLTableElement {
   const t = document.createElement('table'); t.className = 'an-heat';
+  const thead = document.createElement('thead');
   const head = document.createElement('tr');
-  for (const h of ['Signed up', 'People', ...cols]) { const th = document.createElement('th'); th.textContent = h; head.append(th); }
-  t.append(head);
+  for (const h of [firstCol, 'People', ...cols]) { const th = document.createElement('th'); th.scope = 'col'; th.textContent = h; head.append(th); }
+  thead.append(head); t.append(thead);
+  const body = document.createElement('tbody');
   for (const r of rows) {
     const tr = document.createElement('tr');
-    const a = document.createElement('th'); a.textContent = r.label; tr.append(a);
+    const a = document.createElement('th'); a.scope = 'row'; a.textContent = r.label; tr.append(a);
     const b = document.createElement('td'); b.textContent = nf(r.n); b.className = 'an-heat-n'; tr.append(b);
     r.cells.forEach((v, i) => {
       const td = document.createElement('td');
       if (v == null) { td.textContent = '·'; td.className = 'an-heat-na'; }
       else {
         const few = (r.ns[i] ?? 0) < minN;
-        const step = v === 0 ? 0 : v < 10 ? 1 : v < 25 ? 2 : v < 45 ? 3 : v < 65 ? 4 : 5;
+        const step = v === 0 ? 0 : v < 15 ? 1 : v < 30 ? 2 : v < 45 ? 3 : v < 60 ? 4 : 5;
         td.className = few ? 'an-heat-few' : `an-heat-${step}`;
         const pct = document.createElement('span'); pct.textContent = `${nf(v)} %`;
         td.append(pct);
-        if (r.counts?.[i]) { const c = document.createElement('small'); c.textContent = r.counts[i]!; td.append(c); }
-        hover(td, () => [`${r.label} · ${cols[i]}`, ['Came back', r.counts?.[i] ?? `${nf(v)} %`], ...(few ? [`Fewer than ${minN} people: a hint, not a result.`] : [])]);
+        const count = r.counts?.[i];
+        if (count) { const c = document.createElement('small'); c.textContent = count; td.append(c); }
+        hover(td, () => [`${r.label} · ${cols[i]}`, ['Came back', count ?? `${nf(v)} %`], ...(few ? [`Fewer than ${minN} people: a hint, not a result.`] : [])]);
       }
       tr.append(td);
     });
-    t.append(tr);
+    body.append(tr);
   }
+  t.append(body);
   return t;
 }
 
 // ── scatter (time on screen × exit rate), quadrants labelled ─────────
-export function scatter(points: { label: string; x: number; y: number; size: number; color?: string; onClick?: () => void }[], opts: { xLabel: string; yLabel: string; xMid: number; yMid: number; quads: [string, string, string, string]; xFmt?: (v: number) => string; yFmt?: (v: number) => string }): SVGSVGElement {
-  const W = 760, H = 360, L = 48, R = 16, T = 16, B = 40;
+export function scatter(points: { label: string; x: number; y: number; size: number; color?: string; onClick?: () => void }[], opts: { xLabel: string; yLabel: string; xMid: number; yMid: number; quads: [string, string, string, string]; xFmt?: (v: number) => string; yFmt?: (v: number) => string; width?: number }): SVGSVGElement {
+  const W = opts.width ?? 760, H = 360, L = 48, R = 16, T = 16, B = 40;
   const xMax = niceMax(Math.max(1, ...points.map((p) => p.x)) * 1.05), yMax = niceMax(Math.max(1, ...points.map((p) => p.y)) * 1.05);
   const x = (v: number) => L + (v / xMax) * (W - L - R), y = (v: number) => T + (1 - v / yMax) * (H - T - B);
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'an-chart', role: 'img' });
@@ -241,7 +284,7 @@ export function scatter(points: { label: string; x: number; y: number; size: num
   const maxSize = Math.max(1, ...points.map((p) => p.size));
   for (const p of [...points].sort((a, b) => b.size - a.size)) {
     const r = 4 + Math.sqrt(p.size / maxSize) * 14;
-    const c = s('circle', { cx: x(p.x), cy: y(p.y), r, fill: p.color ?? 'var(--cat2)', 'fill-opacity': 0.55, stroke: 'var(--surface)', 'stroke-width': 2, class: p.onClick ? 'an-click' : '' });
+    const c = s('circle', { cx: x(p.x), cy: y(p.y), r, fill: p.color ?? 'var(--chartFocus1)', 'fill-opacity': 0.55, stroke: 'var(--surface)', 'stroke-width': 2, class: p.onClick ? 'an-click' : '' });
     hover(c, () => [p.label, [opts.xLabel, (opts.xFmt ?? nf)(p.x)], [opts.yLabel, (opts.yFmt ?? nf)(p.y)], ['Views', nf(p.size)]]);
     if (p.onClick) c.addEventListener('click', p.onClick);
     svg.append(c);
@@ -253,10 +296,10 @@ export function scatter(points: { label: string; x: number; y: number; size: num
 // ── flow diagram: steps as columns by order, links as ribbons ────────
 // A light Sankey: each step is a node in the column of its typical position,
 // link width = how often people went from one step to the next. Links that go
-// back (to an earlier column) are drawn dashed-free in the second colour.
-export function stepFlow(steps: string[], links: { from_step: string; to_step: string; times: number }[]): SVGSVGElement {
+// back (to an earlier column) are drawn in violet (--chartSeries2).
+export function stepFlow(steps: string[], links: { from_step: string; to_step: string; times: number }[], width = 760): SVGSVGElement {
   const order = [...steps, ...(links.some((l) => l.to_step === '(end)') ? ['(end)'] : [])];
-  const W = 760, colW = (W - 40) / Math.max(1, order.length - 1 || 1), H = 260, top = 30, nodeH = 150;
+  const W = width, colW = (W - 40) / Math.max(1, order.length - 1 || 1), H = 260, top = 30, nodeH = 150;
   const x = (k: number) => 20 + (order.length === 1 ? (W - 40) / 2 : k * colW);
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'an-chart', role: 'img' });
   const maxT = Math.max(1, ...links.map((l) => l.times));
@@ -269,12 +312,12 @@ export function stepFlow(steps: string[], links: { from_step: string; to_step: s
     const d = back
       ? `M${x(a)},${y1} C${x(a)},${y1 + 90} ${x(b)},${y1 + 90} ${x(b)},${y1 + 6}`
       : `M${x(a)},${y1} C${(x(a) + x(b)) / 2},${y1 - 30 - (b - a - 1) * 18} ${(x(a) + x(b)) / 2},${y1 - 30 - (b - a - 1) * 18} ${x(b)},${y1}`;
-    const p = s('path', { d, fill: 'none', stroke: back ? 'var(--cat2)' : 'var(--cat1)', 'stroke-width': w, 'stroke-opacity': back ? 0.45 : 0.35, 'stroke-linecap': 'round' });
+    const p = s('path', { d, fill: 'none', stroke: back ? 'var(--chartSeries2)' : 'var(--chartFocus1)', 'stroke-width': w, 'stroke-opacity': back ? 0.45 : 0.35, 'stroke-linecap': 'round' });
     hover(p, () => [`${l.from_step} → ${l.to_step}`, ['Times', nf(l.times)], back ? 'Went back (loop)' : b === a + 1 ? 'Next step' : 'Skipped ahead']);
     svg.append(p);
   }
   order.forEach((st, k) => {
-    svg.append(s('rect', { x: x(k) - 5, y: top + nodeH / 2 - 14, width: 10, height: 28, rx: 4, fill: st === '(end)' ? 'var(--ok)' : 'var(--ink-700)' }),
+    svg.append(s('rect', { x: x(k) - 5, y: top + nodeH / 2 - 14, width: 10, height: 28, rx: 4, fill: st === '(end)' ? 'var(--green600)' : 'var(--chartFocus2)' }),
       s('text', { x: x(k), y: top + nodeH / 2 - 22, class: 'an-val', 'text-anchor': k === 0 ? 'start' : k === order.length - 1 ? 'end' : 'middle' }, st));
   });
   return svg;

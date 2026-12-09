@@ -1,595 +1,1163 @@
 ---
-// UX analytics dashboard (ARC/docs/analytics-concept.md §5): one question per
-// view, definitions in (i), n on everything, honest empty states. Data from the
-// admin_an_* RPCs (ARC migration 0160) over app_events (0121 / 0159).
+// Analytics (ARC/docs/analytics-concept.md §5): one question per card,
+// definitions behind (i), n on everything, honest empty states.
+// Data: the admin_an_* RPCs (ARC migration 0160) over app_events (0121 /
+// 0159), and for "Users & content" admin_report (0101), admin_ux_report
+// (0121) and admin_flow_report (0158). All of them leave the bot accounts
+// (…@arc-bots.dev) out. The old Reports page lives here now (stage 8).
 import AdminShell from '../../layouts/AdminShell.astro';
 ---
 <AdminShell title="Analytics" sub="Where people spend time, where they struggle, and what changed." active="analytics">
-  <div class="an">
-    <!-- Filters: one row, apply to every view. -->
-    <div class="an-filters" role="group" aria-label="Filters">
-      <div class="pills" role="radiogroup" aria-label="Period">
-        <button type="button" role="radio" data-days="7">7 days</button>
-        <button type="button" role="radio" data-days="30">30 days</button>
-        <button type="button" role="radio" data-days="90">90 days</button>
-      </div>
-      <label class="an-sel"><span>Platform</span>
-        <select data-f="platform"><option value="">All</option><option value="ios">iOS</option><option value="android">Android</option></select></label>
-      <label class="an-sel"><span>Version</span><select data-f="version"><option value="">All</option></select></label>
-      <label class="an-sel"><span>People</span>
-        <select data-f="audience"><option value="">Everyone</option><option value="new">New (first 7 days)</option><option value="returning">Returning</option></select></label>
-      <label class="an-sel"><span>Plan</span>
-        <select data-f="premium"><option value="">All</option><option value="true">Premium</option><option value="false">Free</option></select></label>
+  <div slot="actions" class="an-head" data-an-head hidden></div>
+  <div class="an" data-an></div>
+
+  <dialog class="an-drawer" data-drawer aria-labelledby="an-drawer-title">
+    <div class="an-drawer-head">
+      <h2 id="an-drawer-title" class="a-card-title" data-drawer-title>Sessions</h2>
+      <button type="button" class="a-btn secondary small" data-drawer-close>Close</button>
     </div>
-
-    <nav class="an-tabs" role="tablist" aria-label="Views">
-      <button type="button" role="tab" data-tab="overview">Overview</button>
-      <button type="button" role="tab" data-tab="onboarding">Onboarding</button>
-      <button type="button" role="tab" data-tab="flows">Flows</button>
-      <button type="button" role="tab" data-tab="screens">Screens</button>
-      <button type="button" role="tab" data-tab="friction">Friction</button>
-      <button type="button" role="tab" data-tab="compare">Releases &amp; notes</button>
-    </nav>
-
-    <p class="an-note" data-an-note></p>
-    <div data-an-view></div>
-  </div>
-
-  <dialog class="an-drawer" data-drawer>
-    <div class="an-drawer-head"><h3 data-drawer-title>Sessions</h3><button type="button" class="ghost-btn" data-drawer-close>Close</button></div>
-    <div data-drawer-body></div>
+    <div class="an-drawer-body" data-drawer-body></div>
   </dialog>
 </AdminShell>
 
 <style>
-  .an {
-    /* Chart roles. Categorical slots validated (dataviz validate_palette, light, on #fff):
-       coral #C64E2C · blue #2A78D6 · green #2F9E6E · violet #6250D6, all checks pass. */
-    --cat1: #c64e2c; --cat2: #2a78d6; --cat3: #2f9e6e; --cat4: #6250d6;
-    /* Sequential coral ramp (light → dark) for magnitude (heatmap). */
-    --seq-0: #f4f5f4; --seq-1: #fdeee8; --seq-2: #fbd3c6; --seq-3: #f8a98f; --seq-4: #e8704f; --seq-5: #b04524;
-    --grid: #eceeed; --muted: var(--fg-3);
-    --good: #2f7d5b; --warn: #b7791f; --bad: #b04524;
-    margin-top: 8px;
-  }
-  .an-filters { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 8px 0 14px; }
-  .an-sel { display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; color: var(--fg-3); }
-  .an-sel select { width: auto; min-width: 110px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font: inherit; color: var(--fg); }
-  .an-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; overflow-x: auto; }
-  .an-tabs button { border: 0; background: none; font: inherit; font-weight: 600; color: var(--fg-3); padding: 10px 14px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
-  .an-tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--action); }
-  .an-note { color: var(--fg-3); font-size: .85rem; margin: 0 0 12px; }
+  .an-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+  .an { display: flex; flex-direction: column; gap: var(--s4); }
+  .an :global(.an-note) { margin: calc(-1 * var(--s1)) 0 0; font: var(--text-helper); color: var(--fg3); }
+  .an :global(.an-view) { display: flex; flex-direction: column; gap: var(--s4); }
+  .an :global(.an-kpis) { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--s3); }
+  .an :global(.an-cards) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
+  .an :global(.an-cards > .a-wide) { grid-column: 1 / -1; }
+  @media (max-width: 1000px) { .an :global(.an-cards) { grid-template-columns: minmax(0, 1fr); } }
 
-  :global(.an-grid2) { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  :global(.an-grid3) { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  @media (max-width: 920px) { :global(.an-grid2), :global(.an-grid3) { grid-template-columns: 1fr; } }
-  :global(.an-card) { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; margin-bottom: 16px; min-width: 0; }
-  :global(.an-card h3) { font-size: 1.02rem; margin: 0 0 2px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  :global(.an-card .an-sub) { color: var(--fg-3); font-size: .82rem; margin: 0 0 12px; }
-  :global(.an-i) { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--fg-3); font: 600 11px/16px var(--font); cursor: help; padding: 0; }
-  :global(.an-n) { font-size: .72rem; font-weight: 600; color: var(--fg-3); background: var(--ink-100); border-radius: 999px; padding: 2px 8px; }
-  :global(.an-n.low) { color: #7a4b00; background: #faf0de; }
-  :global(.an-empty) { color: var(--fg-3); font-size: .9rem; padding: 10px 0; }
-  :global(.an-empty b) { color: var(--fg-2); }
+  /* Grey tiles inside a card (Actions made, aha numbers, import) */
+  .an :global(.an-minis) { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s2); }
+  .an :global(.an-mini) { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; padding: var(--s3); border-radius: var(--radius-sm); background: var(--surface2); box-shadow: inset 0 0 0 1px var(--hairline); }
+  .an :global(.an-mini-num) { font: 700 20px/1.3 var(--font-sans); letter-spacing: -0.4px; font-variant-numeric: tabular-nums; }
+  .an :global(.an-mini-note) { font-size: 12px; line-height: 1.4; font-weight: 600; color: var(--ink700); }
 
-  /* KPI tiles */
-  :global(.an-kpis) { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 16px; }
-  @media (max-width: 1000px) { :global(.an-kpis) { grid-template-columns: repeat(3, 1fr); } }
-  @media (max-width: 600px) { :global(.an-kpis) { grid-template-columns: repeat(2, 1fr); } }
-  :global(.an-kpi) { background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 16px; min-width: 0; }
-  :global(.an-kpi span) { display: flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--fg-3); }
-  :global(.an-kpi strong) { display: block; font-size: 1.7rem; font-weight: 700; letter-spacing: -0.02em; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
-  :global(.an-kpi small) { font-size: .78rem; font-weight: 600; }
-  :global(.an-up) { color: var(--good); } :global(.an-down) { color: var(--bad); } :global(.an-flat) { color: var(--fg-3); }
-  :global(.an-hero) { font-size: 3.2rem !important; }
-
-  /* Charts */
-  :global(.an-chart) { width: 100%; height: auto; overflow: visible; }
-  :global(.an-grid) { stroke: var(--grid); stroke-width: 1; }
-  :global(.an-axis) { fill: var(--fg-3); font: 500 11px var(--font); }
-  :global(.an-val) { fill: var(--fg-2); font: 600 11px var(--font); }
-  :global(.an-cross) { stroke: var(--ink-200); stroke-width: 1; }
-  :global(.an-marker line) { stroke: var(--fg-3); stroke-width: 1; }
-  :global(.an-marker circle) { fill: var(--fg-2); stroke: var(--surface); stroke-width: 2; cursor: help; }
-  :global(.an-marker.note circle) { fill: var(--cat4); }
-  :global(.an-quad) { fill: var(--fg-3); font: 600 11px var(--font); }
-  :global(.an-quad-bad) { fill: #fdeee8; opacity: .55; }
-  :global(.an-click) { cursor: pointer; }
-  :global(.an-legend) { display: flex; gap: 16px; flex-wrap: wrap; font-size: .8rem; color: var(--fg-2); margin: 6px 0 0; }
-  :global(.an-legend i) { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
-  :global(.an-tip) { position: absolute; z-index: 50; display: none; pointer-events: none; background: #292b2c; color: #fff; border-radius: 10px; padding: 8px 10px; font: 500 12px/1.45 var(--font); box-shadow: 0 6px 20px rgba(0,0,0,.18); max-width: 300px; }
-  :global(.an-tip-head) { font-weight: 700; margin-bottom: 2px; }
-  :global(.an-tip-row) { display: flex; justify-content: space-between; gap: 14px; }
-  :global(.an-tip-row b) { font-variant-numeric: tabular-nums; }
-
-  /* Horizontal bars */
-  :global(.an-hbars) { display: grid; gap: 2px; }
-  :global(.an-hrow) { display: grid; grid-template-columns: minmax(130px, 38%) 1fr auto; align-items: center; gap: 12px; padding: 6px 4px; font: inherit; font-size: .88rem; border: 0; background: none; text-align: left; color: var(--fg); border-radius: 8px; }
-  :global(button.an-hrow) { cursor: pointer; } :global(button.an-hrow:hover) { background: var(--ink-100); }
-  :global(.an-hlabel) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  :global(.an-hlabel small) { display: block; color: var(--fg-3); font-size: .75rem; }
-  :global(.an-htrack) { height: 8px; background: var(--ink-100); border-radius: 4px; overflow: hidden; }
-  :global(.an-hfill) { display: block; height: 100%; background: var(--cat1); border-radius: 0 4px 4px 0; }
-  :global(.an-hrow b) { font-variant-numeric: tabular-nums; font-size: .88rem; }
-  :global(.an-hrow b small) { color: var(--fg-3); font-weight: 500; }
-
-  /* Funnel */
-  :global(.an-funnel) { display: grid; gap: 4px; }
-  :global(.an-fstep) { display: grid; grid-template-columns: minmax(120px, 22%) 1fr 56px 120px 56px 70px; align-items: center; gap: 10px; padding: 5px 4px; border: 0; background: none; font: inherit; font-size: .86rem; text-align: left; color: var(--fg); border-radius: 8px; }
-  :global(button.an-fstep) { cursor: pointer; } :global(button.an-fstep:hover) { background: var(--ink-100); }
-  :global(.an-fname) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  :global(.an-fbar) { height: 14px; background: var(--ink-100); border-radius: 4px; overflow: hidden; }
-  :global(.an-ffill) { display: block; height: 100%; background: var(--cat1); border-radius: 0 4px 4px 0; }
-  :global(.an-fstep b) { text-align: right; font-variant-numeric: tabular-nums; }
-  :global(.an-fstep small) { color: var(--fg-3); font-size: .76rem; }
-  :global(.an-fdrop) { color: var(--bad); font-size: .78rem; font-weight: 600; text-align: right; }
-  :global(.an-fmed) { color: var(--fg-3); font-size: .78rem; text-align: right; }
-
-  /* Heatmap */
-  :global(.an-heat) { width: 100%; border-collapse: separate; border-spacing: 2px; font-size: .82rem; }
-  :global(.an-heat th) { color: var(--fg-3); font-weight: 600; text-align: left; padding: 4px 6px; white-space: nowrap; }
-  :global(.an-heat td) { text-align: center; padding: 8px 4px; border-radius: 6px; font-variant-numeric: tabular-nums; }
-  :global(.an-heat-n) { color: var(--fg-2); background: none; }
-  :global(.an-heat-na) { color: var(--ink-200); }
-  :global(.an-heat td small) { display: block; font-size: .72rem; opacity: .85; font-weight: 500; }
-  :global(.an-heat-few) { background: var(--seq-0); color: var(--fg-2); }
-  :global(.an-heat-0) { background: var(--seq-0); color: var(--fg-3); }
-  :global(.an-heat-1) { background: var(--seq-1); }
-  :global(.an-heat-2) { background: var(--seq-2); }
-  :global(.an-heat-3) { background: var(--seq-3); }
-  :global(.an-heat-4) { background: var(--seq-4); color: #fff; }
-  :global(.an-heat-5) { background: var(--seq-5); color: #fff; }
+  /* Plain tables (pages, screens, releases, month by month) */
+  .an :global(.an-scroll) { overflow-x: auto; }
+  .an :global(.an-table) { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .an :global(.an-table th) { padding: 0 var(--s2) var(--s2); font: var(--text-tile-label); letter-spacing: .8px; text-transform: uppercase; color: var(--fg3); text-align: right; white-space: nowrap; }
+  .an :global(.an-table td) { padding: 9px var(--s2); border-top: 1px solid var(--hairline); text-align: right; white-space: nowrap; color: var(--ink700); }
+  .an :global(.an-table th:first-child), .an :global(.an-table td:first-child) { text-align: left; padding-left: 0; }
+  .an :global(.an-table td:first-child) { font-weight: 600; color: var(--fg); white-space: normal; overflow-wrap: anywhere; }
+  .an :global(.an-table td small) { display: block; font-size: 12px; font-weight: 400; color: var(--fg3); }
+  .an :global(.an-table .zero) { color: var(--ink300); }
+  .an :global(.an-table th button) { all: unset; cursor: pointer; }
+  .an :global(.an-table th button:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .an :global(.an-table th[aria-sort="descending"]), .an :global(.an-table th[aria-sort="ascending"]) { color: var(--fg); }
+  .an :global(.an-share) { width: 30%; min-width: 90px; }
+  .an :global(.an-share .a-progress-track) { min-width: 60px; height: 8px; }
+  .an :global(.an-few) { margin-left: 6px; }
 
   /* Friction list */
-  :global(.an-issue) { display: grid; grid-template-columns: 44px 1fr auto; gap: 14px; align-items: center; padding: 12px 6px; border-top: 1px solid var(--ink-100); }
-  :global(.an-issue:first-child) { border-top: 0; }
-  :global(.an-score) { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 1rem; }
-  :global(.an-score.hi) { background: #fdeee8; color: var(--bad); } :global(.an-score.mid) { background: #faf0de; color: #7a4b00; } :global(.an-score.lo) { background: var(--ink-100); color: var(--fg-2); }
-  :global(.an-parts) { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; margin-top: 6px; max-width: 420px; }
-  :global(.an-parts span) { display: block; height: 100%; }
-  :global(.an-issue small) { color: var(--fg-3); }
+  .an :global(.an-issue) { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: var(--s3) 0; border-top: 1px solid var(--hairline); }
+  .an :global(.an-issue:first-child) { border-top: 0; padding-top: 0; }
+  .an :global(.an-score) { width: 44px; height: 44px; border-radius: var(--radius-sm); display: grid; place-items: center; font: 800 16px/1 var(--font-sans); background: var(--ink100); color: var(--fg2); }
+  .an :global(.an-score.hi) { background: var(--coral50); color: var(--accentText); }
+  .an :global(.an-score.mid) { background: var(--amber50); color: var(--warnFg); }
+  .an :global(.an-issue strong) { font-size: 14px; }
+  .an :global(.an-issue small) { font-size: 12px; color: var(--fg3); }
+  .an :global(.an-parts) { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; margin-top: 6px; max-width: 420px; }
+  .an :global(.an-parts span) { display: block; height: 100%; }
+  @media (max-width: 700px) { .an :global(.an-issue) { grid-template-columns: 44px minmax(0, 1fr); } .an :global(.an-issue > small) { grid-column: 2; } }
 
-  /* Tables */
-  :global(.an-table) { width: 100%; border-collapse: collapse; font-size: .85rem; }
-  :global(.an-table th) { text-align: left; color: var(--fg-3); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; cursor: pointer; }
-  :global(.an-table td) { padding: 8px 10px; border-bottom: 1px solid var(--ink-100); font-variant-numeric: tabular-nums; }
-  :global(.an-table td:first-child) { font-weight: 600; }
-  :global(.an-scroll) { overflow-x: auto; }
-  :global(.an-flag) { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; }
-  :global(.an-flag.bad) { background: #fdeee8; color: var(--bad); } :global(.an-flag.warn) { background: #faf0de; color: #7a4b00; }
+  /* Year switch (month by month) */
+  .an :global(.an-year) { display: flex; align-items: center; gap: var(--s2); }
+  .an :global(.an-year strong) { min-width: 44px; text-align: center; font-size: 15px; font-variant-numeric: tabular-nums; }
 
-  /* Drawer */
-  .an-drawer { border: 0; border-radius: 18px; padding: 0; width: min(760px, 94vw); max-height: 86vh; box-shadow: 0 24px 80px rgba(0,0,0,.25); }
-  .an-drawer::backdrop { background: rgba(0,0,0,.35); }
-  .an-drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); }
-  .an-drawer-head h3 { margin: 0; }
-  :global(.an-drawer [data-drawer-body]) { padding: 12px 20px 20px; }
-  :global(.an-tl) { display: grid; grid-template-columns: 70px 16px 1fr; gap: 0 10px; font-size: .84rem; }
-  :global(.an-tl time) { color: var(--fg-3); font-variant-numeric: tabular-nums; padding: 6px 0; }
-  :global(.an-tl i) { display: block; width: 10px; height: 10px; border-radius: 50%; margin: 10px auto 0; background: var(--ink-200); }
-  :global(.an-tl i.flow) { background: var(--cat2); } :global(.an-tl i.bad) { background: var(--bad); } :global(.an-tl i.done) { background: var(--good); }
-  :global(.an-tl div) { padding: 6px 0; border-bottom: 1px solid var(--ink-100); }
-  :global(.an-tl small) { color: var(--fg-3); }
-  :global(.an-notes form) { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-  :global(.an-notes input) { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); font: inherit; }
-  :global(.an-notes input[type="text"]) { flex: 1; min-width: 200px; }
+  /* Notes form */
+  .an :global(.an-noteform) { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: var(--s2); align-items: end; }
+  @media (max-width: 700px) { .an :global(.an-noteform) { grid-template-columns: minmax(0, 1fr); } }
+  .an :global(.an-noterow) { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: var(--s3); align-items: center; padding: var(--s2) 0; border-top: 1px solid var(--hairline); font-size: 13px; }
+  .an :global(.an-noterow:first-child) { border-top: 0; }
+  .an :global(.an-noterow span:first-child) { color: var(--fg3); }
+  .an :global(.an-noterow span:nth-child(2)) { overflow-wrap: anywhere; }
+
+  /* Sessions drawer */
+  .an-drawer { border: 0; border-radius: var(--radius-lg); padding: 0; width: min(760px, 94vw); max-height: 86vh; box-shadow: var(--shadow-lg); background: var(--surface); color: var(--fg); }
+  .an-drawer::backdrop { background: var(--scrim); }
+  .an-drawer-head { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding: var(--s4) var(--s5); border-bottom: 1px solid var(--hairline); background: var(--surface); }
+  .an-drawer-body { padding: var(--s3) var(--s5) var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
+  .an-drawer :global(.an-timeline) { display: grid; grid-template-columns: 70px 16px minmax(0, 1fr); gap: 0 10px; font-size: 13px; }
+  .an-drawer :global(.an-timeline time) { color: var(--fg3); font-variant-numeric: tabular-nums; padding: 6px 0; }
+  .an-drawer :global(.an-timeline i) { display: block; width: 10px; height: 10px; border-radius: 50%; margin: 10px auto 0; background: var(--chartNone); }
+  .an-drawer :global(.an-timeline i.flow) { background: var(--chartFocus2); }
+  .an-drawer :global(.an-timeline i.bad) { background: var(--chartFocus1); }
+  .an-drawer :global(.an-timeline i.done) { background: var(--green600); }
+  .an-drawer :global(.an-timeline div) { padding: 6px 0; border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
+  .an-drawer :global(.an-dsub) { margin: 0; font: var(--text-helper); color: var(--fg3); }
 </style>
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, initAdmin, showError } from '../../lib/admin';
-  import { lineChart, columns, hbars, funnel, heatmap, scatter, stepFlow, nf, dur, showTip, hideTip } from '../../lib/charts';
+  import { el, initAdmin, toast, errorText, type Child } from '../../lib/admin';
+  import {
+    tabs, segmented, pillSelect, statTile, asyncTile, asyncCard, infoDot, sampleBadge, inlineEmpty, inlineError, inlineLoading,
+    dataTable, progressBar, button, fieldTile, externalLink, formatNumber, formatPercent, setPageSub, type CardContent, type Delta, type TileData,
+  } from '../../lib/adminUi';
+  import { lineChart, columns, pairColumns, hbars, funnel, heatmap, scatter, stepFlow, nf, dur, hideTip } from '../../lib/charts';
+  import { analyticsDemoClient } from '../../lib/analyticsDemo';
 
-  const q = <T extends Element = HTMLElement>(s: string) => document.querySelector(s) as T;
+  // ── RPC shapes (ARC migrations 0160, 0101, 0121, 0158) ──────────────
+  type Num = number | null;
+  type Totals = { users: number; sessions: number; median_session_s: Num; p90_session_s: Num; sessions_per_user: Num; screens_per_session: Num; new_users: number };
+  type PrevTotals = { users: number; sessions: number; median_session_s: Num; sessions_per_user: Num; new_users: number };
+  type Day = { day: string; dau: number; wau: number; sessions: number; new_users: number; new_people: number; returning_people: number };
+  type Cohort = { cohort: string; n: number; e1: number; d1: number; e7: number; d7: number; e14: number; d14: number; e30: number; d30: number };
+  type Overview = {
+    totals: Totals; previous: PrevTotals; daily: Day[]; mau: number; session_hist: Record<string, number>; retention: Cohort[];
+    markers: { at: string; label: string | null; kind: string | null; note: string | null }[];
+    notes: { id: string; at: string; text: string; kind: string | null }[];
+    versions: string[];
+  };
+  type Ttv = { signups: number; chart_n: number; log_n: number; friend_n: number; chart_median_min: Num; log_median_h: Num; log_p90_h: Num };
+  type Onboarding = {
+    started: number | null; completed: number | null;
+    steps: { step: string; people: number; median_s: Num; p90_s: Num }[];
+    left: { step: string | null; to: string | null; people: number }[];
+    skips: { el: string; people: number }[];
+    ttv: Ttv | null; ttv_hist: Record<string, number>;
+    groups: { grp: string; n: number; e7: number; d7: number; e30: number; d30: number }[];
+  };
+  type Flows = {
+    summary: { flow: string; started: number; completed: number; left_: number; median_s: Num; p90_s: Num; people: number }[];
+    steps: { step: string; reached: number; median_s: Num; p90_s: Num; left: number }[];
+    exits: Record<string, number>;
+    resumed: { left_total: number; resumed: number; median_gap_h: Num } | null;
+    links: { from_step: string; to_step: string; times: number }[];
+    instances: number;
+  };
+  type ScreenRow = { screen: string; views: number; users: number; median_s: Num; p90_s: Num; exit_pct: Num; back_fast_pct: Num; load_p90_ms: Num; errors: number; crashes: number; rage: number };
+  type Screens = { screens: ScreenRow[]; ui: { el: string; times: number; users: number }[] };
+  type PartKey = 'drop' | 'errors' | 'rage' | 'back' | 'hesitate' | 'slow' | 'load';
+  type Friction = {
+    screens: { screen: string; views: number; score: number; parts: Record<PartKey, number>; reliable: boolean; errors: number; rage: number; hesitations: number }[];
+    fields: { field: string | null; flow: string | null; errors: number; people: number }[];
+    forms: { flow: string | null; last_field: string | null; times: number }[];
+    errors: { screen: string | null; title: string | null; times: number }[];
+    requests: { op: string | null; code: string | null; times: number }[];
+    crashes: { screen: string | null; name: string | null; times: number }[];
+    hesitations: { flow: string | null; step: string | null; times: number }[];
+    slow_load: { exit_pct_slow: Num; n_slow: number; exit_pct_fast: Num; n_fast: number } | null;
+  };
+  type Release = { release: string; version: string | null; update_id: string | null; first_seen: string | null; sessions: number; median_session_s: Num; errors_per_session: Num; crash_sessions: number; flow_completion_pct: Num };
+  type SessionRow = { session_id: string; who: string; started: string; ms: Num; events: number; friction: number; version: string | null; platform: string | null };
+  type SessionEvent = { at: string; name: string; screen: string | null; ms: Num; props: Record<string, unknown> | null };
+  type NoteRow = { id: string; at: string; text: string };
+  type Month = {
+    month: string; new_users: number; active_users: number; jumps: number; jumps_log: number; jumps_backfill: number; jumps_import: number;
+    jumpers_logging: number; tunnel_sessions: number; messages: number; chatters: number; sign_requests: number; jumps_signed: number;
+    friendships: number; posts: number; reviews: number;
+  };
+  type Report = {
+    totals: Record<string, number>; monthly: Month[];
+    countries: { month: string; code: string | null; dz_country: string | null; users: number }[];
+    setup: Record<string, number>; top_dzs: { dz: string; jumps: number; jumpers: number }[];
+  };
+  type Ux = {
+    totals: Record<string, number | null>;
+    actions: { name: string; times: number; users: number }[];
+    paywall: { viewed: number; selected: number; tapped: number; purchased: number; sources: Record<string, number>; plans: Record<string, number> };
+  };
+  type FlowReport = {
+    skill: {
+      contexts: { context: string; started: number; users: number; finished: number; median_min: Num; finish_later: number }[];
+      left_at: { at: string; context: string; times: number }[];
+      groups: { grp: string; opened: number; resumed: number; done: number; median_min: Num }[];
+      reassess_per_person: { n: number; people: number }[];
+    };
+    import: {
+      kinds: { kind: string; imports: number; users: number; median_min: Num; avg_reviewed: Num; saved: number; auto: number; quick: number; decisions: number; dropped: number; done: number; to_draft: number; discarded: number; left_open: number }[];
+      pages: { reads: number; pages: number; failed: number; turned: number; rows: number; reread: number; median_s_per_page: Num };
+      misc: { photos_camera: number; photos_album: number; drafts_opened: number; drafts_joined: number; imports_per_session: Num };
+    };
+  };
+
+  // ── state ──────────────────────────────────────────────────────────
+  const TABS = [
+    { value: 'overview', label: 'Overview' }, { value: 'onboarding', label: 'Onboarding' }, { value: 'flows', label: 'Flows' },
+    { value: 'screens', label: 'Screens' }, { value: 'friction', label: 'Friction' }, { value: 'compare', label: 'Releases & notes' },
+    { value: 'content', label: 'Users & content' },
+  ] as const;
+  type Tab = typeof TABS[number]['value'];
+  const isTab = (v: string): v is Tab => TABS.some((t) => t.value === v);
+  // 12 months is left out on purpose: admin_an_overview counts every day
+  // with its own subqueries, too slow for a year until the nightly
+  // aggregates exist (concept step 2).
+  type Period = '7' | '30' | '90';
+  type Filters = { platform: string; version: string; audience: string; premium: string };
+
   let sb: SupabaseClient;
-  let days = 30;
-  let tab = (location.hash.slice(1) || 'overview') as string;
+  let period: Period = '30';
+  let tab: Tab = isTab(location.hash.slice(1)) ? (location.hash.slice(1) as Tab) : 'overview';
   let flowPick = 'onboard';
-  const filter: Record<string, string> = {};
+  let sortKey: keyof ScreenRow = 'views';
+  let versions: string[] = [];
+  let reportMonths = 12;
+  const filter: Filters = { platform: '', version: '', audience: '', premium: '' };
   const MIN_N = 20;
+  const days = () => Number(period);
+  const root = document.querySelector('[data-an]') as HTMLElement;
+  const head = document.querySelector('[data-an-head]') as HTMLElement;
 
-  // ── definitions (concept §3), shown in (i) ──
-  const DEF: Record<string, string> = {
-    users: 'People with at least one session in the period (signed in; bots left out).',
-    sessions: 'Uninterrupted use: a session ends after 30 minutes away. Duration = time on screen, background not counted.',
-    spu: 'Sessions divided by people in the period.',
-    median_session: 'The typical session: half are shorter, half longer (median). p90 = 9 in 10 are shorter.',
-    new_users: 'Accounts created in the period.',
-    mau: 'People with a session in the last 30 days before the period ends. Stickiness = average daily active / monthly active.',
-    retention: 'Of the people who signed up in a week: who opened Arc again the next day, in their second week (days 7–13), in weeks 3–4 (days 14–29) and in their second month (days 30–59). Counted from the daily activity ping, so older app versions count too. "·" = that time hasn\'t come yet for this week.',
-    funnel: 'People (devices before sign-up) who reached each onboarding step in the period, in the order of the flow. The drop is how many fewer reached the next step.',
+  // ── definitions (concept §3), shown behind (i) ──
+  const DEF = {
+    users: 'People with at least one session in the period. Signed in only, bots left out.',
+    mau: 'People with a session in the 30 days before the period ends, of all accounts (bots left out).',
+    today: 'People with a session today so far, compared with the same weekday a week ago.',
+    stickiness: 'Average daily active people divided by monthly active people. 100 % would mean everyone opens Arc every day.',
+    total: 'All accounts, bots left out. The note counts the accounts created in this period.',
+    jumps: 'Jumps logged in the app in this period, from the usage events. People who switched off "Share usage data" are not counted. Platform, version, people and plan filters do not apply.',
+    median_session: 'The typical session: half are shorter, half longer (median). A session ends after 30 minutes away. Time on screen only, the background does not count.',
+    retention: 'Of the people who signed up in a week: who opened Arc again the next day, in their second week (days 7 to 13), in weeks 3 and 4 (days 14 to 29) and in their second month (days 30 to 59). Counted from the daily activity ping, so older app versions count too. "·" = that time has not come yet for this week.',
+    funnel: 'People (devices before sign-up) who reached each onboarding step in the period, in the order of the flow. Steps can be skipped, so a later step can have more people.',
     aha: 'Aha 1 "arrived": the skill chart was reached. Aha 2 "activated": the first jump or tunnel session in the logbook (logged or imported). Time from sign-up.',
-    groups: 'People who signed up in the period, grouped by the aha moments reached, and how many were active again in days 7–13 and 30–59.',
+    groups: 'People who signed up in the period, grouped by the aha moments reached, and how many were active again in days 7 to 13 and 30 to 59.',
     flow: 'A flow run starts with its first screen and ends completed (the goal was reached) or left (back, closed, app to the background, other). Conversion = completed / started.',
-    steps: 'Runs that reached each step, how many left there, and the time spent in it (median, p90).',
+    steps: 'Runs that reached each step, how many left there, and the time spent in it (median).',
     resumed: 'Runs that were left and then completed by the same person in another session within 7 days.',
-    paths: 'How people actually move between steps. Forward links in coral, loops back in blue. Width = how often.',
-    matrix: 'Each dot is a screen: typical time on it (median) vs. how often a session ended there (exit rate). Long + often the last = likely friction; long + rarely the last = engagement.',
-    screens: 'Views (screen opened and left), median and p90 time, exit rate (last screen of the session), quick back (left with Back in under 3 s: wrong expectation), load p90 (until the skeleton is gone).',
-    friction: 'Score 0–100 per screen from seven signals, each scaled to the worst screen: drop-off 25, errors 20, rage taps 15, quick back 15, hesitation 10, slow (p90 vs median time) 10, load time 5. Grey = fewer than 20 views, not reliable.',
+    paths: 'How people actually move between steps. Forward links in coral, loops back in violet. Width = how often.',
+    matrix: 'Each dot is a screen: typical time on it (median) against how often a session ended there (exit rate). Long and often the last = likely friction. Long and rarely the last = engagement.',
+    screens: 'Views (screen opened and left), median and p90 time, exit rate (last screen of the session), quick back (left with Back in under 3 s), load p90 (until the skeleton is gone).',
+    friction: 'Score 0 to 100 per screen from seven signals, each scaled to the worst screen: drop-off 25, errors 20, rage taps 15, quick back 15, hesitation 10, slow (p90 against median time) 10, load time 5. Grey = fewer than 20 views, not reliable.',
     ui: 'How often a named control was used. Compared with the views of its screen, rarely used controls are candidates to move, rename or drop.',
     compare: 'Sessions per release (OTA update or build): typical length, errors per session, sessions with a crash, flow completion.',
+    features: 'People who opened the screens of a feature at least once. A feature with several screens counts its busiest screen, so the number is a lower bound.',
+    pages: 'Screen views in the period, the typical (median) time on the screen, and its share of all views.',
+    hist: 'Sessions by time on screen. The typical one is in the middle, not the average.',
+    actions: 'What people did in the app in this period, from the usage events. Platform, version, people and plan filters do not apply.',
+  } as const;
+  type DefKey = keyof typeof DEF;
+
+  // ── helpers ────────────────────────────────────────────────────────
+  const range = () => {
+    const to = new Date();
+    const from = new Date(to.getTime() - days() * 86400000);
+    return { p_from: from.toISOString(), p_to: to.toISOString(), p_filter: filterJson() };
   };
-  const info = (k: string) => {
-    const b = el('button', { type: 'button', class: 'an-i', 'aria-label': `What is this? ${DEF[k] ?? ''}` }, 'i');
-    b.addEventListener('mouseenter', (e) => showTip(e, ['Definition', DEF[k] ?? '']));
-    b.addEventListener('focus', () => { const r = b.getBoundingClientRect(); showTip({ clientX: r.right, clientY: r.top }, ['Definition', DEF[k] ?? '']); });
-    b.addEventListener('mouseleave', hideTip); b.addEventListener('blur', hideTip);
-    return b;
-  };
-  // What the number in the badge counts, per view ("8 people", "120 runs").
-  const UNIT: Record<string, string> = {
-    users: 'people', retention: 'people', funnel: 'people', groups: 'people', aha: 'sign-ups', median_session: 'sessions', sessions: 'sessions',
-    flow: 'runs', steps: 'runs', resumed: 'interrupted runs', matrix: 'screen views', screens: 'screen views', friction: 'screen views', ui: 'uses', compare: 'sessions',
-  };
-  // "Based on 8 people · small sample": how much the view rests on.
-  const nBadge = (n: number, unit = 'cases') => el('span', { class: `an-n${n < MIN_N ? ' low' : ''}`, title: n < MIN_N ? `Fewer than ${MIN_N}: read it as a hint, not a result. One person more or less changes the picture.` : '' },
-    `Based on ${nf(n)} ${unit}${n < MIN_N ? ' · small sample' : ''}`);
-  function card(title: string, sub: string, def: string | null, n: number | null, ...body: (Node | null)[]) {
-    return el('section', { class: 'an-card' },
-      el('h3', {}, title, def ? info(def) : null, n == null ? null : nBadge(n, (def && UNIT[def]) || 'cases')),
-      sub ? el('p', { class: 'an-sub' }, sub) : null, ...body);
-  }
-  const empty = (what: string, why: string) => el('p', { class: 'an-empty' }, el('b', {}, what), ` ${why}`);
-  const range = () => { const to = new Date(); const from = new Date(to.getTime() - days * 86400000); return { p_from: from.toISOString(), p_to: to.toISOString(), p_filter: filterJson() }; };
   function filterJson() {
-    const f: Record<string, unknown> = {};
+    const f: Record<string, string | boolean> = {};
     if (filter.platform) f.platform = filter.platform;
     if (filter.version) f.version = filter.version;
     if (filter.audience) f.audience = filter.audience;
     if (filter.premium) f.premium = filter.premium === 'true';
     return f;
   }
-  const view = () => q('[data-an-view]');
-  const SCREEN: Record<string, string> = { '/': 'Home', '/map': 'Map', '/logbook': 'Logbook', '/profile': 'Profile', '/log-jump': 'Log a jump', '/settings': 'Settings' };
-  const screenName = (p: string) => {
+  const filtered = () => Object.values(filter).some(Boolean);
+
+  const MIGRATION: Record<string, string> = { admin_report: '0101', admin_ux_report: '0121', admin_flow_report: '0158' };
+  async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {
+    const { data, error } = await sb.rpc(name, args);
+    if (error) {
+      if (error.message.includes('Could not find the function')) throw new Error(`${name} is missing on this database. It needs migration ${MIGRATION[name] ?? '0160'}.`);
+      throw new Error(error.message);
+    }
+    if (data == null) throw new Error(`${name} returned nothing.`);
+    return data as T;
+  }
+  // One request per RPC, period and filters, shared by every card that needs
+  // it and kept while you switch tabs, sort or pick a month. Refresh, or a
+  // failed request, asks again.
+  const cache = new Map<string, Promise<unknown>>();
+  function cached<T>(name: string, args: () => Record<string, unknown>, extra = '') {
+    const key = `${name}|${period}|${JSON.stringify(filter)}|${extra}`;
+    return () => {
+      let p = cache.get(key) as Promise<T> | undefined;
+      if (!p) {
+        p = call<T>(name, args());
+        cache.set(key, p);
+        p.catch(() => cache.delete(key));
+      }
+      return p;
+    };
+  }
+
+  const SCREEN: Record<string, string> = {
+    '/': 'Home', '/map': 'Map', '/logbook': 'Logbook', '/profile': 'Profile', '/log-jump': 'Log a jump', '/settings': 'Settings',
+    '/location': 'Dropzone / tunnel page', '/premium': 'Premium page', '/jump-detail': 'Jump details',
+  };
+  const screenName = (p: string | null) => {
+    if (!p) return 'Unknown screen';
     const [base, ov] = p.split('#');
     const b = SCREEN[base] ?? base.replace(/^\//, '').replace(/[-/]/g, ' ').replace(/^./, (c) => c.toUpperCase());
     return ov ? `${b} › ${ov.replace(/_/g, ' ')}` : b;
   };
-  const stepName = (s: string) => s.replace(/^skill_/, 'skill · ').replace(/^about_/, 'about · ').replace(/_/g, ' ');
-  const delta = (now: number | null | undefined, before: number | null | undefined, goodUp = true) => {
-    if (now == null || before == null || before === 0) return el('small', { class: 'an-flat' }, 'no earlier period');
+  const stepName = (s: string | null) => (s ?? '(none)').replace(/^skill_/, 'skill · ').replace(/^about_/, 'about · ').replace(/_/g, ' ');
+  const pct = (a: number, b: number) => (b ? (a / b) * 100 : 0);
+  const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const mmss = (s: Num) => (s == null ? '–' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`);
+  const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((a, r) => a + (Number(f(r)) || 0), 0);
+  const deltaPct = (now: Num | undefined, before: Num | undefined): Delta | undefined => {
+    if (now == null || before == null || !before) return undefined;
     const d = ((now - before) / before) * 100;
-    if (Math.abs(d) < 1) return el('small', { class: 'an-flat' }, '±0 % vs before');
-    const up = d > 0;
-    return el('small', { class: up === goodUp ? 'an-up' : 'an-down' }, `${up ? '▲' : '▼'} ${nf(Math.abs(d))} % vs before`);
+    if (Math.abs(d) < 1) return { text: '±0 %', dir: 'flat' };
+    return { text: `${d > 0 ? '+' : '−'}${formatPercent(Math.abs(d))}`, dir: d > 0 ? 'up' : 'down' };
   };
-  const kpi = (label: string, value: string, def: string, d?: Node, hero = false) =>
-    el('div', { class: 'an-kpi' }, el('span', {}, label, info(def)), el('strong', { class: hero ? 'an-hero' : '' }, value), d ?? null);
+  const legend = (...items: [string, string][]) => el('div', { class: 'an-legend' }, ...items.map(([label, color]) => {
+    const i = el('i'); i.style.background = color;
+    return el('span', {}, i, label);
+  }));
+  const info = (k: DefKey) => infoDot(DEF[k]);
+  // Chart drawing width close to the card's real width, so axis text stays
+  // about 11 px on a phone and on a wide screen (half: a card in two columns).
+  const chartW = (half = false) => {
+    const w = Math.max(320, root.clientWidth - 40);
+    return Math.round(Math.min(half && !window.matchMedia('(max-width: 1000px)').matches ? (root.clientWidth - 16) / 2 - 40 : w, 1100));
+  };
+  const mini = (label: string, value: string, note?: string) =>
+    el('div', { class: 'an-mini' }, el('span', { class: 'a-tl', textContent: label }), el('span', { class: 'an-mini-num', textContent: value }), note && el('span', { class: 'an-mini-note', textContent: note }));
+  const empty = (title: string, text?: string): CardContent => ({ body: [inlineEmpty(title, text)] });
+  const UPDATE_NOTE = 'Usage events arrive from the app update of 12 Nov 2026 on.';
+  // Cards that read the server tables or admin_ux_report ignore the filters: say so.
+  const unfilteredSub = (sub: string) => (filtered() ? `${sub} Filters do not apply to this card.` : sub);
 
-  async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T | null> {
-    const { data, error } = await sb.rpc(name, args);
-    if (error) {
-      view().replaceChildren(el('section', { class: 'an-card' }, empty('Couldn\'t load this view.', error.message.includes(name) ? 'It needs migration 0160 on this database.' : error.message)));
-      return null;
-    }
-    return data as T;
-  }
-
-  // ── Overview ──────────────────────────────────────────────────────
-  async function overview() {
-    const d = await rpc<any>('admin_an_overview', range());
-    if (!d) return;
-    fillVersions(d.versions);
-    const t = d.totals, p = d.previous;
-    const daily = d.daily as any[];
-    const iso = daily.map((x) => String(x.day).slice(0, 10));
-    const labels = iso.map((s) => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }));
-    const markers = [...(d.markers ?? []).map((m: any) => ({ at: m.at, label: `${m.label}${m.note ? ` · ${m.note}` : ''}`, kind: m.kind })),
-      ...(d.notes ?? []).map((n: any) => ({ at: String(n.at), label: n.text, kind: 'note' }))];
-    const avgDau = daily.length ? daily.reduce((a, x) => a + x.dau, 0) / daily.length : 0;
-    const kpis = el('div', { class: 'an-kpis' },
-      kpi('Active people', nf(t.users), 'users', delta(t.users, p.users), true),
-      kpi('New accounts', nf(t.new_users), 'new_users', delta(t.new_users, p.new_users)),
-      kpi('Sessions', nf(t.sessions), 'sessions', delta(t.sessions, p.sessions)),
-      kpi('Sessions per person', nf(t.sessions_per_user, 1), 'spu', delta(t.sessions_per_user, p.sessions_per_user)),
-      kpi('Typical session', dur(t.median_session_s), 'median_session', el('small', { class: 'an-flat' }, `p90 ${dur(t.p90_session_s)}`)),
-      kpi('Monthly active', nf(d.mau), 'mau', el('small', { class: 'an-flat' }, `stickiness ${d.mau ? nf((avgDau / d.mau) * 100) : '–'} %`)));
-
-    // What changed most vs the period before (n ≥ 20 only).
-    const changes = [
-      ['Active people', t.users, p.users, true], ['Sessions', t.sessions, p.sessions, true], ['New accounts', t.new_users, p.new_users, true],
-      ['Sessions per person', t.sessions_per_user, p.sessions_per_user, true], ['Typical session', t.median_session_s, p.median_session_s, true],
-    ].filter(([, a, b]) => a != null && b && (b as number) >= 5)
-      .map(([l, a, b, g]) => ({ l: l as string, d: (((a as number) - (b as number)) / (b as number)) * 100, g: g as boolean, a: a as number, b: b as number }))
-      .sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 5);
-
-    const usage = card('Are people using Arc, and how many come back?', 'Daily active people, 7-day active people and new accounts. Flags = releases and your notes.', 'users', t.users,
-      daily.length ? lineChart({ labels, iso, markers, series: [
-        { name: '7-day active', color: 'var(--cat2)', values: daily.map((x) => x.wau) },
-        { name: 'Daily active', color: 'var(--cat1)', values: daily.map((x) => x.dau), area: true },
-        { name: 'New accounts', color: 'var(--cat3)', values: daily.map((x) => x.new_users) },
-      ], tipLabel: (i) => new Date(iso[i]).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) }) : empty('No days yet.', ''),
-      el('div', { class: 'an-legend' }, el('span', {}, el('i', { style: 'background:var(--cat1)' }), 'Daily active'), el('span', {}, el('i', { style: 'background:var(--cat2)' }), '7-day active'), el('span', {}, el('i', { style: 'background:var(--cat3)' }), 'New accounts')));
-
-    const mix = card('New or returning?', 'People per day: accounts younger than 7 days vs. older.', null, null,
-      lineChart({ labels, iso, height: 170, series: [
-        { name: 'Returning', color: 'var(--cat2)', values: daily.map((x) => x.returning_people) },
-        { name: 'New', color: 'var(--cat3)', values: daily.map((x) => x.new_people) },
-      ] }),
-      el('div', { class: 'an-legend' }, el('span', {}, el('i', { style: 'background:var(--cat2)' }), 'Returning'), el('span', {}, el('i', { style: 'background:var(--cat3)' }), 'New')));
-
-    const buckets = ['<30 s', '30–60 s', '1–3 min', '3–10 min', '10–30 min', '30+ min'];
-    const hist = card('How long is a session?', 'Sessions by time on screen. The typical one is in the middle, not the average.', 'median_session', t.sessions,
-      t.sessions ? columns({ items: buckets.map((b) => ({ label: b, value: d.session_hist?.[b] ?? 0 })) }) : empty('No sessions in this period.', 'Usage events arrive from the app update of 12 Nov 2026 on.'));
-
-    const cols = ['Next day', 'In week 2', 'In weeks 3–4', 'In month 2'];
-    const ret = (d.retention as any[]).filter((r) => r.n > 0);
-    const heat = card('Do new people come back?', 'One row per week of sign-ups: of those people, how many opened Arc again later. "1 of 2" = one of the two came back. Colour only from 5 people on, darker = more came back. "·" = that time hasn\'t come yet.', 'retention', ret.reduce((a, r) => a + r.n, 0),
-      ret.length ? el('div', { class: 'an-scroll' }, heatmap(ret.slice().reverse().map((r) => ({
-        label: `Week of ${new Date(r.cohort).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`, n: r.n,
-        counts: [[r.d1, r.e1], [r.d7, r.e7], [r.d14, r.e14], [r.d30, r.e30]].map(([v, e]) => (e ? `${v} of ${e}` : null)),
-        cells: [[r.d1, r.e1], [r.d7, r.e7], [r.d14, r.e14], [r.d30, r.e30]].map(([v, e]) => (e ? Math.round((v / e) * 100) : null)),
-        ns: [r.e1, r.e7, r.e14, r.e30],
-      })), cols)) : empty('No sign-ups in the last 12 weeks.', ''));
-
-    const anomalies = card('What changed most?', `This period vs. the ${days} days before. Only measures with at least 5 before.`, null, null,
-      changes.length ? hbars(changes.map((c) => ({ label: c.l, value: Math.abs(c.d), sub: `${nf(c.b, 1)} → ${nf(c.a, 1)}`, color: (c.d > 0) === c.g ? 'var(--good)' : 'var(--bad)',
-        tip: [c.l, ['Before', nf(c.b, 1)], ['Now', nf(c.a, 1)], ['Change', `${c.d > 0 ? '+' : '−'}${nf(Math.abs(c.d))} %`]] })), { fmt: (v) => `${nf(v)} %` })
-        : empty('Nothing to compare yet.', 'Needs at least 5 in the period before.'));
-
-    view().replaceChildren(kpis, usage, el('div', { class: 'an-grid2' }, hist, anomalies), el('div', { class: 'an-grid2' }, heat, mix));
-  }
-
-  // ── Onboarding ────────────────────────────────────────────────────
+  // ── Overview ───────────────────────────────────────────────────────
   const ONBOARD_ORDER = ['welcome', 'register', 'login', 'social', 'verify_email', 'terms', 'about_intro', 'about_name', 'about_licence', 'about_units', 'about_weight', 'about_jumps',
     'skill_intro', 'skill_interests', 'skill_overview', 'skill_chart', 'docs', 'done'];
-  async function onboarding() {
-    const d = await rpc<any>('admin_an_onboarding', range());
-    if (!d) return;
-    const steps = (d.steps as any[]);
-    const byStep = new Map(steps.map((s) => [s.step, s]));
-    const leftBy = new Map<string, number>();
-    for (const l of d.left as any[]) leftBy.set(l.step, (leftBy.get(l.step) ?? 0) + l.people);
-    const ordered = [...ONBOARD_ORDER.filter((s) => byStep.has(s)), ...steps.map((s) => s.step).filter((s) => !ONBOARD_ORDER.includes(s)).sort()];
-    const fun = card('Where do new people drop off before they arrive?', 'Onboarding steps in order. Click a step for the sessions that left there.', 'funnel', d.started ?? 0,
-      ordered.length ? funnel(ordered.map((s) => ({ label: stepName(s), value: byStep.get(s).people, median: dur(byStep.get(s).median_s), left: leftBy.get(s),
-        onClick: () => openSessions('onboard', s, `Left onboarding at "${stepName(s)}"`) })))
-        : empty('No onboarding runs yet.', 'They arrive from the app update of 12 Nov 2026 on (welcome and sign-up are counted anonymously until the account exists).'));
-    const tv = d.ttv ?? {};
-    const aha = card('How fast do they get value?', 'Aha 1: skill chart reached. Aha 2: first logbook entry. Of the people who signed up in the period.', 'aha', tv.signups ?? 0,
-      el('div', { class: 'an-kpis', style: 'grid-template-columns:repeat(3,1fr)' },
-        kpi('Reached the chart', tv.signups ? `${nf((tv.chart_n / tv.signups) * 100)} %` : '–', 'aha', el('small', { class: 'an-flat' }, `typical ${tv.chart_median_min != null ? dur(tv.chart_median_min * 60) : '–'}`)),
-        kpi('First log entry', tv.signups ? `${nf((tv.log_n / tv.signups) * 100)} %` : '–', 'aha', el('small', { class: 'an-flat' }, `typical ${tv.log_median_h != null ? dur(tv.log_median_h * 3600) : '–'} · p90 ${tv.log_p90_h != null ? dur(tv.log_p90_h * 3600) : '–'}`)),
-        kpi('First friend', tv.signups ? `${nf((tv.friend_n / tv.signups) * 100)} %` : '–', 'aha')),
-      columns({ items: ['< 1 h', '< 1 day', '1–7 days', '7–30 days', '30+ days', 'none yet'].map((b) => ({ label: b, value: d.ttv_hist?.[b] ?? 0 })), highlight: (i) => i < 5, height: 170 }),
-      el('p', { class: 'an-sub' }, 'Time from sign-up to the first logbook entry. Grey: nobody logged anything yet.'));
-    const order = ['both', 'chart only', 'log only', 'neither'];
-    const groups = (d.groups as any[]).sort((a, b) => order.indexOf(a.grp) - order.indexOf(b.grp));
-    const grp = card('Do people who reach the aha moments stay?', 'Active again in days 7–13 (D7) and 30–59 (D30), by what they reached.', 'groups', groups.reduce((a, g) => a + g.n, 0),
-      groups.length ? hbars(groups.flatMap((g) => [
-        { label: `${g.grp} · D7`, sub: `${nf(g.n)} people`, value: g.e7 ? Math.round((g.d7 / g.e7) * 100) : 0, color: 'var(--cat2)', tip: [`${g.grp}`, ['People', nf(g.n)], ['Back in days 7–13', `${nf(g.d7)} of ${nf(g.e7)}`]] },
-        { label: `${g.grp} · D30`, value: g.e30 ? Math.round((g.d30 / g.e30) * 100) : 0, color: 'var(--cat4)', tip: [`${g.grp}`, ['Back in days 30–59', `${nf(g.d30)} of ${nf(g.e30)}`]] },
-      ]), { fmt: (v) => `${nf(v)} %` }) : empty('No sign-ups in this period.', ''));
-    const skips = card('Which optional steps are skipped?', 'Skip / later buttons in onboarding, by people.', null, null,
-      (d.skips as any[]).length ? hbars((d.skips as any[]).sort((a, b) => b.people - a.people).map((k) => ({ label: k.el.replace('onboard.', '').replace(/_/g, ' '), value: k.people, of: d.started || undefined })), { pct: !!d.started })
-        : empty('Nothing skipped yet.', ''));
-    view().replaceChildren(fun, el('div', { class: 'an-grid2' }, aha, grp), skips);
+  // Screens per feature (app routes in ARC/app). The busiest screen counts.
+  const FEATURES: [string, string[]][] = [
+    ['Log a jump', ['/log-jump', '/log-action']],
+    ['Logbook', ['/logbook', '/jump-detail', '/edit-jumps']],
+    ['Home feed', ['/']],
+    ['Map & places', ['/map', '/location', '/places', '/place-locals']],
+    ['Statistics', ['/statistics', '/tunnel-statistics']],
+    ['Profile & documents', ['/profile', '/edit-profile', '/license', '/aad', '/insurance-medical', '/insurance-liability', '/emergency-medical']],
+    ['Gear & rigs', ['/gear', '/gear-jumps', '/suits', '/suit', '/suit-jumps', '/reserve-repack', '/canopy-history']],
+    ['Messages', ['/messages', '/chat', '/arc-chat']],
+    ['Friends', ['/friends-list', '/skydiver-profile']],
+    ['Events', ['/events', '/event-detail', '/create-event']],
+    ['Signatures', ['/sign-requests', '/sign-review', '/sign-by-hand']],
+    ['Import jumps', ['/import-jumps']],
+    ['Premium', ['/premium']],
+  ];
+  const ACTION_LABEL: Record<string, string> = {
+    jump_logged: 'Jumps logged', jumps_imported: 'Imports', tunnel_logged: 'Tunnel sessions', signature_requested: 'Signatures requested',
+    post_created: 'Posts', stats_filter_used: 'Statistics filtered', weather_day_opened: 'Weather days opened', paywall_viewed: 'Premium page seen',
+    plan_selected: 'Plans picked', purchase_tapped: 'Buy tapped', purchase_completed: 'Premium bought', restore_tapped: 'Restore tapped',
+  };
+  const HIST_BUCKETS = ['<30 s', '30–60 s', '1–3 min', '3–10 min', '10–30 min', '30+ min'];
+
+  function overview(): Node[] {
+    const ov = cached<Overview>('admin_an_overview', range);
+    const onb = cached<Onboarding>('admin_an_onboarding', range);
+    const scr = cached<Screens>('admin_an_screens', range);
+    const rep = cached<Report>('admin_report', () => ({ p_months: 1 }), '1');
+    const ux = cached<Ux>('admin_ux_report', () => ({ p_days: days() }));
+    void ov().then((d) => fillVersions(d.versions), () => undefined);
+
+    const kpis = el('section', { class: 'an-kpis', 'aria-label': 'Key numbers' },
+      asyncTile({ label: 'Total users', info: DEF.total }, async (): Promise<TileData> => {
+        const [r, o] = await Promise.all([rep(), ov()]);
+        return { value: r.totals.users ?? 0, delta: { text: `+${formatNumber(o.totals.new_users)}`, dir: o.totals.new_users ? 'up' : 'flat' }, note: 'new in this period' };
+      }),
+      asyncTile({ label: 'Active, last 30 days', info: DEF.mau }, async () => {
+        const [r, o] = await Promise.all([rep(), ov()]);
+        const all = r.totals.users ?? 0;
+        return { value: o.mau, note: all ? `${formatPercent(pct(o.mau, all))} of all users` : undefined };
+      }),
+      asyncTile({ label: 'Active today', info: DEF.today }, async () => {
+        const o = await ov();
+        const today = o.daily[o.daily.length - 1];
+        const week = o.daily[o.daily.length - 8];
+        if (!today) return { value: '–', note: 'No days yet' };
+        const wd = new Date(today.day).toLocaleDateString('en-GB', { weekday: 'short' });
+        const diff = week ? today.dau - week.dau : null;
+        return {
+          value: today.dau,
+          delta: diff == null ? undefined : { text: `${diff > 0 ? '+' : diff < 0 ? '−' : '±'}${formatNumber(Math.abs(diff))}`, dir: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat' },
+          note: diff == null ? 'so far today' : `vs. last ${wd}`,
+        };
+      }),
+      asyncTile({ label: 'Stickiness', info: DEF.stickiness }, async () => {
+        const o = await ov();
+        const avg = o.daily.length ? sum(o.daily, (x) => x.dau) / o.daily.length : 0;
+        return o.mau ? { value: formatNumber(pct(avg, o.mau)), unit: '%', note: 'daily / monthly' } : { value: '–', note: 'Nobody active yet' };
+      }),
+      asyncTile({ label: 'Typical session', info: DEF.median_session }, async () => {
+        const o = await ov();
+        return { value: dur(o.totals.median_session_s), delta: deltaPct(o.totals.median_session_s, o.previous.median_session_s), note: `p90 ${dur(o.totals.p90_session_s)}` };
+      }),
+      asyncTile({ label: 'Jumps logged', info: DEF.jumps }, async () => {
+        const u = await ux();
+        const a = u.actions.find((x) => x.name === 'jump_logged');
+        return { value: a?.times ?? 0, note: a ? `by ${formatNumber(a.users)} ${a.users === 1 ? 'person' : 'people'} in the app` : 'in the app' };
+      }),
+    );
+
+    const active = asyncCard({ title: 'Active users', sub: 'People who opened Arc, per day and over the past 7 days. Flags: releases and your notes.', wide: true, aside: info('users') }, async () => {
+      const d = await ov();
+      if (!d.daily.length) return empty('No days yet.', UPDATE_NOTE);
+      const iso = d.daily.map((x) => String(x.day).slice(0, 10));
+      const markers = [
+        ...d.markers.map((m) => ({ at: m.at, label: `${m.label ?? ''}${m.note ? ` · ${m.note}` : ''}`, kind: m.kind ?? undefined })),
+        ...d.notes.map((n) => ({ at: String(n.at), label: n.text, kind: 'note' })),
+      ];
+      return {
+        aside: legend(['Weekly active', 'var(--chartFocus1)'], ['Daily active', 'var(--chartFocus2)']),
+        body: [lineChart({ labels: iso.map(shortDate), iso, markers, width: chartW(), height: 240, series: [
+          { name: 'Weekly active', color: 'var(--chartFocus1)', values: d.daily.map((x) => x.wau) },
+          { name: 'Daily active', color: 'var(--chartFocus2)', values: d.daily.map((x) => x.dau) },
+        ], tipLabel: (i) => new Date(iso[i]).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) })],
+      };
+    });
+
+    const funnelCard = asyncCard({ title: 'Onboarding funnel', aside: info('funnel') }, async () => {
+      const d = await onb();
+      const steps = orderedSteps(d);
+      if (!steps.length) return { sub: 'No onboarding runs in this period.', body: [inlineEmpty('No onboarding runs yet.', UPDATE_NOTE)] };
+      let worst: { from: string; to: string; drop: number } | null = null;
+      for (let i = 1; i < steps.length; i++) {
+        const a = steps[i - 1].people, b = steps[i].people;
+        const drop = a ? ((a - b) / a) * 100 : 0;
+        if (drop > 0 && (!worst || drop > worst.drop)) worst = { from: stepName(steps[i - 1].step), to: stepName(steps[i].step), drop };
+      }
+      const started = d.started ?? steps[0].people;
+      return {
+        sub: `${formatNumber(started)} ${started === 1 ? 'person' : 'people'} started onboarding in this period`,
+        aside: sampleBadge(started, 'people', MIN_N),
+        body: [funnel(steps.map((s) => ({ label: stepName(s.step), value: s.people })), true),
+          worst && el('p', { class: 'a-card-sub', textContent: `Biggest drop: ${worst.from} to ${worst.to} (${formatPercent(worst.drop)})` })],
+      };
+    });
+
+    const mix = asyncCard({ title: 'New or returning?', sub: 'People per day: accounts younger than 7 days against older ones.' }, async () => {
+      const d = await ov();
+      if (!d.daily.length) return empty('No days yet.', UPDATE_NOTE);
+      const iso = d.daily.map((x) => String(x.day).slice(0, 10));
+      return {
+        aside: legend(['Returning', 'var(--chartFocus2)'], ['New', 'var(--chartFocus1)']),
+        body: [lineChart({ labels: iso.map(shortDate), iso, width: chartW(true), height: 240, series: [
+          { name: 'Returning', color: 'var(--chartFocus2)', values: d.daily.map((x) => x.returning_people) },
+          { name: 'New', color: 'var(--chartFocus1)', values: d.daily.map((x) => x.new_people) },
+        ] })],
+      };
+    });
+
+    const features = asyncCard({ title: 'Most used features', sub: 'People who used it at least once in this period', aside: info('features') }, async () => {
+      const [s, o] = await Promise.all([scr(), ov()]);
+      const byScreen = new Map<string, ScreenRow>();
+      for (const r of s.screens) {
+        const base = r.screen.split('#')[0];
+        const cur = byScreen.get(base);
+        byScreen.set(base, { ...(cur && cur.users >= r.users ? cur : r), views: r.views + (cur?.views ?? 0) });
+      }
+      const rows = FEATURES.map(([label, paths]) => {
+        const hits = paths.map((p) => byScreen.get(p)).filter((r): r is ScreenRow => !!r);
+        return { label, people: Math.max(0, ...hits.map((h) => h.users)), views: sum(hits, (h) => h.views) };
+      }).filter((r) => r.views > 0).sort((a, b) => b.people - a.people);
+      if (!rows.length) return empty('No screen views yet.', UPDATE_NOTE);
+      const active = o.totals.users;
+      return {
+        aside: sampleBadge(active, 'people', MIN_N),
+        body: [hbars(rows.map((r) => ({
+          label: r.label, value: r.people, of: undefined,
+          tip: [r.label, ['People, at least', nf(r.people)], ['Views', nf(r.views)], ...(active ? [['Of active people', formatPercent(pct(r.people, active))] as [string, string]] : [])],
+        })), { fmt: (v) => `${nf(v)}${active ? `  ${formatPercent(pct(v, active))}` : ''}` })],
+      };
+    });
+
+    const pages = asyncCard({ title: 'Most used pages', sub: 'Views and the median time people stay', aside: info('pages') }, async () => {
+      const s = await scr();
+      if (!s.screens.length) return empty('No screen views yet.', UPDATE_NOTE);
+      const all = sum(s.screens, (r) => r.views);
+      const top = [...s.screens].sort((a, b) => b.views - a.views).slice(0, 10);
+      const max = top[0].views;
+      return {
+        aside: sampleBadge(all, 'views', MIN_N),
+        body: [el('div', { class: 'an-scroll' }, el('table', { class: 'an-table' },
+          el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'Page' }), el('th', { scope: 'col', textContent: 'Views' }), el('th', { scope: 'col', textContent: 'Time' }), el('th', { scope: 'col', class: 'an-share', textContent: 'Share' }))),
+          el('tbody', {}, ...top.map((r) => el('tr', { title: `${formatPercent(pct(r.views, all), 1)} of all views` },
+            el('td', { textContent: screenName(r.screen) }), el('td', { textContent: nf(r.views) }), el('td', { textContent: mmss(r.median_s) }),
+            el('td', { class: 'an-share' }, progressBar({ value: r.views, max, label: `${screenName(r.screen)}: ${formatPercent(pct(r.views, all), 1)} of all views`, showCount: false })))))))],
+      };
+    });
+
+    const actions = asyncCard({ title: 'Actions made', sub: unfilteredSub('Key actions in this period.'), wide: true, aside: info('actions') }, async () => {
+      const u = await ux();
+      const list = u.actions.filter((a) => a.name !== 'notification_opened').slice(0, 12);
+      if (!list.length) return empty('Nothing done in this period yet.', UPDATE_NOTE);
+      return { body: [el('div', { class: 'an-minis' }, ...list.map((a) => mini(ACTION_LABEL[a.name] ?? a.name.replace(/_/g, ' '), formatNumber(a.times), `${formatNumber(a.users)} ${a.users === 1 ? 'person' : 'people'}`)))] };
+    });
+
+    const hist = asyncCard({ title: 'Time spent per session', aside: info('hist') }, async () => {
+      const d = await ov();
+      const total = d.totals.sessions;
+      if (!total) return { sub: 'No sessions in this period.', body: [inlineEmpty('No sessions yet.', UPDATE_NOTE)] };
+      const counted = sum(HIST_BUCKETS, (b) => d.session_hist[b] ?? 0);
+      return {
+        sub: `${formatNumber(total)} sessions · median ${dur(d.totals.median_session_s)}`,
+        aside: sampleBadge(total, 'sessions', MIN_N),
+        body: [columns({ width: chartW(true), height: 240, fmt: (v) => formatPercent(v), items: HIST_BUCKETS.map((b) => {
+          const n = d.session_hist[b] ?? 0;
+          return { label: b, value: pct(n, counted), tip: [b, ['Sessions', nf(n)], ['Share', formatPercent(pct(n, counted))]] };
+        }) })],
+      };
+    });
+
+    const changes = asyncCard({ title: 'What changed most?', sub: `This period against the ${days()} days before. Only measures with at least 5 before.` }, async () => {
+      const d = await ov();
+      const t = d.totals, p = d.previous;
+      const list = ([
+        ['Active people', t.users, p.users], ['Sessions', t.sessions, p.sessions], ['New accounts', t.new_users, p.new_users],
+        ['Sessions per person', t.sessions_per_user, p.sessions_per_user], ['Typical session (s)', t.median_session_s, p.median_session_s],
+      ] as [string, Num, Num][])
+        .filter(([, a, b]) => a != null && b != null && b >= 5)
+        .map(([l, a, b]) => ({ l, a: a as number, b: b as number, d: (((a as number) - (b as number)) / (b as number)) * 100 }))
+        .sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
+      if (!list.length) return empty('Nothing to compare yet.', 'Needs at least 5 in the period before.');
+      return {
+        body: [hbars(list.map((c) => ({
+          label: c.l, value: Math.abs(c.d), sub: `${nf(c.b, 1)} to ${nf(c.a, 1)}`, color: c.d > 0 ? 'var(--chartFocus1)' : 'var(--chartFocus3)',
+          tip: [c.l, ['Before', nf(c.b, 1)], ['Now', nf(c.a, 1)], ['Change', `${c.d > 0 ? '+' : '−'}${formatPercent(Math.abs(c.d))}`]],
+        })), { fmt: (v) => formatPercent(v) }),
+          legend(['Went up', 'var(--chartFocus1)'], ['Went down', 'var(--chartFocus3)'])],
+      };
+    });
+
+    const retention = asyncCard({ title: 'Retention by sign-up week', sub: 'Share of each week\'s new people who came back later. "1 of 2" = one of the two came back. Colour from 5 people on.', wide: true, aside: info('retention') }, async () => {
+      const d = await ov();
+      const ret = d.retention.filter((r) => r.n > 0);
+      if (!ret.length) return empty('No sign-ups in the last 12 weeks.');
+      const cols = ['Next day', 'In week 2', 'In weeks 3 and 4', 'In month 2'];
+      const pairs = (r: Cohort): [number, number][] => [[r.d1, r.e1], [r.d7, r.e7], [r.d14, r.e14], [r.d30, r.e30]];
+      return {
+        aside: sampleBadge(sum(ret, (r) => r.n), 'people', MIN_N),
+        body: [el('div', { class: 'an-scroll' }, heatmap(ret.slice().reverse().map((r) => ({
+          label: shortDate(r.cohort), n: r.n,
+          counts: pairs(r).map(([v, e]) => (e ? `${v} of ${e}` : null)),
+          cells: pairs(r).map(([v, e]) => (e ? Math.round((v / e) * 100) : null)),
+          ns: [r.e1, r.e7, r.e14, r.e30],
+        })), cols))],
+      };
+    });
+
+    return [kpis, el('div', { class: 'an-cards' }, active, funnelCard, mix, features, pages, actions, hist, changes, retention)];
   }
 
-  // ── Flows ─────────────────────────────────────────────────────────
+  function orderedSteps(d: Onboarding) {
+    const byStep = new Map(d.steps.map((s) => [s.step, s]));
+    const order = [...ONBOARD_ORDER.filter((s) => byStep.has(s)), ...d.steps.map((s) => s.step).filter((s) => !ONBOARD_ORDER.includes(s)).sort()];
+    return order.map((s) => byStep.get(s)!).filter(Boolean);
+  }
+
+  // ── Onboarding ─────────────────────────────────────────────────────
+  function onboarding(): Node[] {
+    const onb = cached<Onboarding>('admin_an_onboarding', range);
+    const fun = asyncCard({ title: 'Where do new people drop off before they arrive?', sub: 'Onboarding steps in order. Click a step for the sessions that left there.', wide: true, aside: info('funnel') }, async () => {
+      const d = await onb();
+      const steps = orderedSteps(d);
+      if (!steps.length) return empty('No onboarding runs yet.', 'They arrive from the app update of 12 Nov 2026 on. Welcome and sign-up are counted per device until the account exists.');
+      const leftBy = new Map<string, number>();
+      for (const l of d.left) if (l.step) leftBy.set(l.step, (leftBy.get(l.step) ?? 0) + l.people);
+      return {
+        aside: sampleBadge(d.started ?? 0, 'people', MIN_N),
+        body: [funnel(steps.map((s) => ({ label: stepName(s.step), value: s.people, median: dur(s.median_s), left: leftBy.get(s.step),
+          onClick: () => openSessions('onboard', s.step, `Left onboarding at "${stepName(s.step)}"`) })))],
+      };
+    });
+    const aha = asyncCard({ title: 'How fast do they get value?', sub: 'Aha 1: skill chart reached. Aha 2: first logbook entry. Of the people who signed up in the period.', aside: info('aha') }, async () => {
+      const d = await onb();
+      const tv = d.ttv;
+      if (!tv || !tv.signups) return empty('No sign-ups in this period.');
+      return {
+        aside: sampleBadge(tv.signups, 'sign-ups', MIN_N),
+        body: [
+          el('div', { class: 'an-minis' },
+            mini('Reached the chart', formatPercent(pct(tv.chart_n, tv.signups)), `typical ${tv.chart_median_min != null ? dur(tv.chart_median_min * 60) : '–'}`),
+            mini('First log entry', formatPercent(pct(tv.log_n, tv.signups)), `typical ${tv.log_median_h != null ? dur(tv.log_median_h * 3600) : '–'} · p90 ${tv.log_p90_h != null ? dur(tv.log_p90_h * 3600) : '–'}`),
+            mini('First friend', formatPercent(pct(tv.friend_n, tv.signups)))),
+          columns({ width: chartW(true), items: ['< 1 h', '< 1 day', '1–7 days', '7–30 days', '30+ days', 'none yet'].map((b) => ({ label: b, value: d.ttv_hist[b] ?? 0 })), highlight: (i) => i < 5, height: 170 }),
+          el('p', { class: 'a-card-sub', textContent: 'Time from sign-up to the first logbook entry. Grey: nobody logged anything yet.' }),
+        ],
+      };
+    });
+    const ORDER = ['both', 'chart only', 'log only', 'neither'];
+    const groups = asyncCard({ title: 'Do people who reach the aha moments stay?', sub: 'Active again in days 7 to 13 (D7) and 30 to 59 (D30), by what they reached.', aside: info('groups') }, async () => {
+      const d = await onb();
+      const g = [...d.groups].sort((a, b) => ORDER.indexOf(a.grp) - ORDER.indexOf(b.grp));
+      if (!g.length) return empty('No sign-ups in this period.');
+      return {
+        aside: sampleBadge(sum(g, (x) => x.n), 'people', MIN_N),
+        body: [hbars(g.flatMap((x) => [
+          { label: `${x.grp} · D7`, sub: `${nf(x.n)} people`, value: x.e7 ? Math.round((x.d7 / x.e7) * 100) : 0, color: 'var(--chartFocus1)', tip: [x.grp, ['People', nf(x.n)], ['Back in days 7 to 13', `${nf(x.d7)} of ${nf(x.e7)}`]] },
+          { label: `${x.grp} · D30`, value: x.e30 ? Math.round((x.d30 / x.e30) * 100) : 0, color: 'var(--chartFocus2)', tip: [x.grp, ['Back in days 30 to 59', `${nf(x.d30)} of ${nf(x.e30)}`]] },
+        ]), { fmt: (v) => formatPercent(v) }), legend(['D7', 'var(--chartFocus1)'], ['D30', 'var(--chartFocus2)'])],
+      };
+    });
+    const skips = asyncCard({ title: 'Which optional steps are skipped?', sub: 'Skip and later buttons in onboarding, by people.', wide: true }, async () => {
+      const d = await onb();
+      if (!d.skips.length) return empty('Nothing skipped yet.');
+      return { body: [hbars([...d.skips].sort((a, b) => b.people - a.people).map((k) => ({ label: k.el.replace('onboard.', '').replace(/_/g, ' '), value: k.people, of: d.started || undefined })), { pct: !!d.started })] };
+    });
+    return [el('div', { class: 'an-cards' }, fun, aha, groups, skips)];
+  }
+
+  // ── Flows ──────────────────────────────────────────────────────────
   const FLOW_NAME: Record<string, string> = {
     onboard: 'Onboarding', skill_assess: 'Skill re-assessment', log_jump: 'Log a jump', log_tunnel: 'Log a tunnel session', backfill: 'Add an old jump',
     import_scan: 'Import: scan pages', import_file: 'Import: file', import_draft: 'Import: continue draft', sign_request: 'Request a signature', sign: 'Sign a friend\'s jump',
     sign_hand: 'Sign by hand', add_friend: 'Add a friend', post: 'Share a post', event_create: 'Create an event', event_join: 'Join an event', place_review: 'Review a place',
     place_edit: 'Suggest a place edit', gear_add: 'Add a rig', doc_scan: 'Scan a document', premium: 'Premium', export: 'Export logbook', delete_account: 'Delete account',
   };
-  async function flows() {
-    const d = await rpc<any>('admin_an_flows', { ...range(), p_flow: flowPick });
-    if (!d) return;
-    const summary = (d.summary as any[]);
-    const list = card('Which flows work, which don\'t?', 'Completion of every flow. Click one to see its steps.', 'flow', summary.reduce((a, s) => a + s.started, 0),
-      summary.length ? hbars(summary.map((s) => ({ label: FLOW_NAME[s.flow] ?? s.flow, sub: `${nf(s.started)} started · typical ${dur(s.median_s)}`,
-        value: s.started ? Math.round((s.completed / s.started) * 100) : 0, color: s.flow === flowPick ? 'var(--cat1)' : 'var(--cat2)',
-        tip: [FLOW_NAME[s.flow] ?? s.flow, ['Started', nf(s.started)], ['Completed', nf(s.completed)], ['Left', nf(s.left_)], ['Typical time', dur(s.median_s)], ['p90', dur(s.p90_s)], ['People', nf(s.people)]],
-        onClick: () => { flowPick = s.flow; flows(); } })), { fmt: (v) => `${nf(v)} %` })
-        : empty('No flow runs yet.', 'They arrive from the app update of 12 Nov 2026 on.'));
-    const steps = d.steps as any[];
-    const name = FLOW_NAME[flowPick] ?? flowPick;
-    const fun = card(`${name}: where does it break?`, 'Runs per step, the drop to the next, and typical time in the step. Click a step for the sessions that left there.', 'steps', d.instances ?? 0,
-      steps.length ? funnel(steps.map((s) => ({ label: stepName(s.step), value: s.reached, median: dur(s.median_s), left: s.left, onClick: () => openSessions(flowPick, s.step, `${name}: left at "${stepName(s.step)}"`) })))
-        : empty('No steps recorded for this flow yet.', ''));
-    const ex = d.exits ?? {};
-    const EXIT: Record<string, string> = { back: 'Went back', close: 'Closed it', background: 'Left the app', other: 'Opened something else', finish_later: 'Finish later / draft', skipped: 'Skipped' };
-    const exitTotal = Object.values(ex).reduce((a: number, v: any) => a + v, 0) as number;
-    const exits = card('Where do they go when they leave?', 'How the runs that were not completed ended.', 'flow', exitTotal,
-      exitTotal ? hbars(Object.entries(ex).sort((a: any, b: any) => b[1] - a[1]).map(([k, v]: any) => ({ label: EXIT[k] ?? k, value: v, of: exitTotal })), { pct: true }) : empty('Nobody left this flow.', ''));
-    const r = d.resumed ?? {};
-    const res = card('Do interrupted runs get finished later?', 'Left, then completed by the same person in another session (≤ 7 days).', 'resumed', r.left_total ?? 0,
-      el('div', { class: 'an-kpis', style: 'grid-template-columns:repeat(2,1fr)' },
-        kpi('Finished later', r.left_total ? `${nf((r.resumed / r.left_total) * 100)} %` : '–', 'resumed', el('small', { class: 'an-flat' }, `${nf(r.resumed)} of ${nf(r.left_total)}`)),
-        kpi('Typical gap', r.median_gap_h != null ? dur(r.median_gap_h * 3600) : '–', 'resumed')));
-    const paths = card(`${name}: the paths people really take`, 'Step to next step. Coral = forward, blue = back to an earlier step (loops).', 'paths', null,
-      (d.links as any[]).length ? stepFlow(steps.map((s) => s.step), d.links) : empty('No paths yet.', ''));
-    view().replaceChildren(list, fun, el('div', { class: 'an-grid2' }, exits, res), paths);
+  const flowName = (f: string | null) => (f ? FLOW_NAME[f] ?? f : 'Outside a flow');
+  const EXIT: Record<string, string> = { back: 'Went back', close: 'Closed it', background: 'Left the app', other: 'Opened something else', finish_later: 'Finish later / draft', skipped: 'Skipped' };
+
+  function flows(): Node[] {
+    const fl = cached<Flows>('admin_an_flows', () => ({ ...range(), p_flow: flowPick }), flowPick);
+    const name = flowName(flowPick);
+    const list = asyncCard({ title: 'Which flows work, which don\'t?', sub: 'Completion of every flow. Click one to see its steps.', wide: true, aside: info('flow') }, async () => {
+      const d = await fl();
+      if (!d.summary.length) return empty('No flow runs yet.', UPDATE_NOTE);
+      return {
+        aside: sampleBadge(sum(d.summary, (s) => s.started), 'runs', MIN_N),
+        body: [hbars(d.summary.map((s) => ({
+          label: flowName(s.flow), sub: `${nf(s.started)} started · typical ${dur(s.median_s)}`,
+          value: s.started ? Math.round((s.completed / s.started) * 100) : 0, of: 100, color: s.flow === flowPick ? 'var(--chartFocus1)' : 'var(--chartSingle)',
+          tip: [flowName(s.flow), ['Started', nf(s.started)], ['Completed', nf(s.completed)], ['Left', nf(s.left_)], ['Typical time', dur(s.median_s)], ['p90', dur(s.p90_s)], ['People', nf(s.people)]],
+          onClick: () => { flowPick = s.flow; render(); },
+        })), { fmt: (v) => formatPercent(v) })],
+      };
+    });
+    const steps = asyncCard({ title: `${name}: where does it break?`, sub: 'Runs per step, the drop to the next, and typical time in the step. Click a step for the sessions that left there.', wide: true, aside: info('steps') }, async () => {
+      const d = await fl();
+      if (!d.steps.length) return empty('No steps recorded for this flow yet.');
+      return {
+        aside: sampleBadge(d.instances, 'runs', MIN_N),
+        body: [funnel(d.steps.map((s) => ({ label: stepName(s.step), value: s.reached, median: dur(s.median_s), left: s.left,
+          onClick: () => openSessions(flowPick, s.step, `${name}: left at "${stepName(s.step)}"`) })))],
+      };
+    });
+    const exits = asyncCard({ title: 'Where do they go when they leave?', sub: 'How the runs that were not completed ended.', aside: info('flow') }, async () => {
+      const d = await fl();
+      const total = sum(Object.values(d.exits), (v) => v);
+      if (!total) return empty('Nobody left this flow.');
+      return {
+        aside: sampleBadge(total, 'runs', MIN_N),
+        body: [hbars(Object.entries(d.exits).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: EXIT[k] ?? k, value: v, of: total })), { pct: true })],
+      };
+    });
+    const resumed = asyncCard({ title: 'Do interrupted runs get finished later?', sub: 'Left, then completed by the same person in another session within 7 days.', aside: info('resumed') }, async () => {
+      const r = (await fl()).resumed;
+      if (!r || !r.left_total) return empty('No interrupted runs.');
+      return {
+        aside: sampleBadge(r.left_total, 'runs', MIN_N),
+        body: [el('div', { class: 'an-minis' },
+          mini('Finished later', formatPercent(pct(r.resumed, r.left_total)), `${nf(r.resumed)} of ${nf(r.left_total)}`),
+          mini('Typical gap', r.median_gap_h != null ? dur(r.median_gap_h * 3600) : '–'))],
+      };
+    });
+    const paths = asyncCard({ title: `${name}: the paths people really take`, sub: 'Step to next step. Coral = forward, violet = back to an earlier step (loops).', wide: true, aside: info('paths') }, async () => {
+      const d = await fl();
+      if (!d.links.length) return empty('No paths yet.');
+      return { body: [stepFlow(d.steps.map((s) => s.step), d.links, chartW())] };
+    });
+    return [el('div', { class: 'an-cards' }, list, steps, exits, resumed, paths)];
   }
 
-  // ── Screens ───────────────────────────────────────────────────────
-  let sortKey = 'views';
-  async function screens() {
-    const d = await rpc<any>('admin_an_screens', range());
-    if (!d) return;
-    const rows = (d.screens as any[]);
-    const views = rows.reduce((a, r) => a + r.views, 0);
-    const medTime = rows.length ? [...rows].sort((a, b) => a.median_s - b.median_s)[Math.floor(rows.length / 2)].median_s : 0;
-    const mat = card('Where is time well spent, where is it a struggle?', 'Each dot a screen (size = views). Top right: long and often the last screen of a session.', 'matrix', views,
-      rows.length ? scatter(rows.filter((r) => r.views >= 3).map((r) => ({ label: screenName(r.screen), x: Number(r.median_s), y: Number(r.exit_pct), size: r.views, color: r.views < MIN_N ? 'var(--ink-200)' : 'var(--cat2)', onClick: () => openScreen(r) })),
-        { xLabel: 'Typical time on screen (s)', yLabel: 'Exit rate (%)', xMid: medTime, yMid: 20, quads: ['Struggle?', 'Lost interest?', 'Quick tasks', 'Engagement'], xFmt: (v) => nf(v, 0), yFmt: (v) => `${nf(v)} %` })
-        : empty('No screen views yet.', ''));
-    const cols: [string, string, (r: any) => string][] = [
+  // ── Screens ────────────────────────────────────────────────────────
+  function screens(): Node[] {
+    const scr = cached<Screens>('admin_an_screens', range);
+    const matrix = asyncCard({ title: 'Where is time well spent, where is it a struggle?', sub: 'Each dot a screen (size = views). Top right: long and often the last screen of a session.', wide: true, aside: info('matrix') }, async () => {
+      const d = await scr();
+      if (!d.screens.length) return empty('No screen views yet.', UPDATE_NOTE);
+      const rows = d.screens;
+      const med = [...rows].sort((a, b) => (a.median_s ?? 0) - (b.median_s ?? 0))[Math.floor(rows.length / 2)].median_s ?? 0;
+      return {
+        aside: sampleBadge(sum(rows, (r) => r.views), 'views', MIN_N),
+        body: [scatter(rows.filter((r) => r.views >= 3).map((r) => ({ label: screenName(r.screen), x: Number(r.median_s ?? 0), y: Number(r.exit_pct ?? 0), size: r.views,
+          color: r.views < MIN_N ? 'var(--chartNone)' : 'var(--chartFocus1)', onClick: () => openScreen(r) })),
+        { xLabel: 'Typical time on screen (s)', yLabel: 'Exit rate (%)', xMid: med, yMid: 20, quads: ['Struggle?', 'Lost interest?', 'Quick tasks', 'Engagement'], width: chartW(), xFmt: (v) => nf(v), yFmt: (v) => formatPercent(v) })],
+      };
+    });
+    const COLS: [keyof ScreenRow, string, (r: ScreenRow) => string][] = [
       ['screen', 'Screen', (r) => screenName(r.screen)], ['views', 'Views', (r) => nf(r.views)], ['users', 'People', (r) => nf(r.users)],
-      ['median_s', 'Typical', (r) => dur(r.median_s)], ['p90_s', 'p90', (r) => dur(r.p90_s)], ['exit_pct', 'Exit', (r) => `${nf(r.exit_pct)} %`],
-      ['back_fast_pct', 'Quick back', (r) => `${nf(r.back_fast_pct)} %`], ['load_p90_ms', 'Load p90', (r) => (r.load_p90_ms != null ? `${nf(r.load_p90_ms / 1000, 1)} s` : '–')],
+      ['median_s', 'Typical', (r) => dur(r.median_s)], ['p90_s', 'p90', (r) => dur(r.p90_s)], ['exit_pct', 'Exit', (r) => formatPercent(Number(r.exit_pct ?? 0), 1)],
+      ['back_fast_pct', 'Quick back', (r) => formatPercent(Number(r.back_fast_pct ?? 0), 1)], ['load_p90_ms', 'Load p90', (r) => (r.load_p90_ms != null ? `${nf(r.load_p90_ms / 1000, 1)} s` : '–')],
       ['errors', 'Errors', (r) => nf(r.errors)], ['rage', 'Rage taps', (r) => nf(r.rage)],
     ];
-    const sorted = [...rows].sort((a, b) => (sortKey === 'screen' ? String(a.screen).localeCompare(b.screen) : (Number(b[sortKey]) || 0) - (Number(a[sortKey]) || 0)));
-    const table = el('table', { class: 'an-table' },
-      el('thead', {}, el('tr', {}, ...cols.map(([k, h]) => el('th', { onclick: () => { sortKey = k; screens(); }, 'aria-sort': sortKey === k ? 'descending' : 'none' }, h + (sortKey === k ? ' ↓' : ''))))),
-      el('tbody', {}, ...sorted.map((r) => el('tr', {}, ...cols.map(([, , f], i) => el('td', {}, f(r), i === 0 && r.views < MIN_N ? el('span', { class: 'an-n low', style: 'margin-left:6px' }, 'few') : null))))));
-    const tbl = card('All screens', 'Click a column to sort. Overlays (search, panels, pickers) appear as "Screen › overlay".', 'screens', views, rows.length ? el('div', { class: 'an-scroll' }, table) : empty('No screen views yet.', ''));
-    const ui = (d.ui as any[]);
-    const viewsOf = (prefix: string) => rows.filter((r) => screenName(r.screen).toLowerCase().replace(/ /g, '_').startsWith(prefix)).reduce((a, r) => a + r.views, 0);
-    const uiCard = card('What gets used, what doesn\'t?', 'Named controls by use. Rarely used ones are candidates to move, rename or drop.', 'ui', ui.reduce((a, u) => a + u.times, 0),
-      ui.length ? hbars(ui.slice(0, 30).map((u) => ({ label: u.el.replace('.', ' › ').replace(/_/g, ' '), value: u.times, sub: `${nf(u.users)} people`, tip: [u.el, ['Used', nf(u.times)], ['People', nf(u.users)], ['Views of its screen', nf(viewsOf(u.el.split('.')[0]))]] })))
-        : empty('No control usage yet.', 'It arrives from the app update of 12 Nov 2026 on.'));
-    view().replaceChildren(mat, tbl, uiCard);
+    const table = asyncCard({ title: 'All screens', sub: 'Click a column to sort. Overlays (search, panels, pickers) show as "Screen › overlay".', wide: true, aside: info('screens') }, async () => {
+      const d = await scr();
+      if (!d.screens.length) return empty('No screen views yet.', UPDATE_NOTE);
+      const sorted = [...d.screens].sort((a, b) => (sortKey === 'screen' ? a.screen.localeCompare(b.screen) : (Number(b[sortKey]) || 0) - (Number(a[sortKey]) || 0)));
+      return {
+        aside: sampleBadge(sum(d.screens, (r) => r.views), 'views', MIN_N),
+        body: [el('div', { class: 'an-scroll' }, el('table', { class: 'an-table' },
+          el('thead', {}, el('tr', {}, ...COLS.map(([k, h]) => el('th', { scope: 'col', 'aria-sort': sortKey === k ? (k === 'screen' ? 'ascending' : 'descending') : 'none' },
+            el('button', { type: 'button', textContent: h + (sortKey === k ? ' ↓' : ''), onclick: () => { sortKey = k; render(); } }))))),
+          el('tbody', {}, ...sorted.map((r) => el('tr', {}, ...COLS.map(([, , f], i) => el('td', {}, f(r), i === 0 && r.views < MIN_N ? el('span', { class: 'a-sample low an-few', textContent: 'few' }) : null)))))))],
+      };
+    });
+    const ui = asyncCard({ title: 'What gets used, what doesn\'t?', sub: 'Named controls by use. Rarely used ones are candidates to move, rename or drop.', wide: true, aside: info('ui') }, async () => {
+      const d = await scr();
+      if (!d.ui.length) return empty('No control usage yet.', UPDATE_NOTE);
+      const viewsOf = (prefix: string) => sum(d.screens.filter((r) => screenName(r.screen).toLowerCase().replace(/ /g, '_').startsWith(prefix)), (r) => r.views);
+      return {
+        aside: sampleBadge(sum(d.ui, (u) => u.times), 'uses', MIN_N),
+        body: [hbars(d.ui.slice(0, 30).map((u) => ({ label: u.el.replace('.', ' › ').replace(/_/g, ' '), value: u.times, sub: `${nf(u.users)} people`,
+          tip: [u.el, ['Used', nf(u.times)], ['People', nf(u.users)], ['Views of its screen', nf(viewsOf(u.el.split('.')[0]))]] })))],
+      };
+    });
+    return [el('div', { class: 'an-cards' }, matrix, table, ui)];
   }
-  function openScreen(r: any) {
-    openDrawer(screenName(r.screen), el('div', {},
+  function openScreen(r: ScreenRow) {
+    openDrawer(screenName(r.screen), [
       hbars([
         { label: 'Views', value: r.views }, { label: 'People', value: r.users },
-        { label: 'Exit rate', value: Number(r.exit_pct), of: 100 }, { label: 'Quick back', value: Number(r.back_fast_pct), of: 100 },
+        { label: 'Exit rate', value: Number(r.exit_pct ?? 0), of: 100 }, { label: 'Quick back', value: Number(r.back_fast_pct ?? 0), of: 100 },
         { label: 'Errors', value: r.errors }, { label: 'Rage taps', value: r.rage }, { label: 'Crashes', value: r.crashes },
       ], { fmt: (v) => nf(v, 1) }),
-      el('p', { class: 'an-sub' }, `Typical time ${dur(r.median_s)} · p90 ${dur(r.p90_s)} · load p90 ${r.load_p90_ms != null ? `${nf(r.load_p90_ms / 1000, 1)} s` : '–'}`)));
+      el('p', { class: 'an-dsub', textContent: `Typical time ${dur(r.median_s)} · p90 ${dur(r.p90_s)} · load p90 ${r.load_p90_ms != null ? `${nf(r.load_p90_ms / 1000, 1)} s` : '–'}` }),
+    ]);
   }
 
-  // ── Friction ──────────────────────────────────────────────────────
-  const PARTS: [string, string, string][] = [['drop', 'Drop-off', 'var(--cat1)'], ['errors', 'Errors', 'var(--bad)'], ['rage', 'Rage taps', 'var(--cat4)'], ['back', 'Quick back', 'var(--cat2)'],
-    ['hesitate', 'Hesitation', 'var(--warn)'], ['slow', 'Slow (p90)', 'var(--cat3)'], ['load', 'Load time', 'var(--ink-700)']];
-  async function friction() {
-    const d = await rpc<any>('admin_an_friction', range());
-    if (!d) return;
-    const rows = d.screens as any[];
-    const issues = card('Where is it worth working next?', 'Screens by friction score, worst first. The bar shows what the score is made of.', 'friction', rows.reduce((a, r) => a + r.views, 0),
-      rows.length ? el('div', {}, ...rows.slice(0, 12).map((r) => {
-        const parts = el('div', { class: 'an-parts' }, ...PARTS.map(([k, , c]) => { const v = Number(r.parts[k]); return v > 0 ? el('span', { style: `width:${v}%;background:${c}` }) : null; }));
-        const node = el('div', { class: 'an-issue' },
-          el('div', { class: `an-score ${!r.reliable ? 'lo' : r.score >= 50 ? 'hi' : r.score >= 25 ? 'mid' : 'lo'}` }, nf(r.score)),
-          el('div', {}, el('strong', {}, screenName(r.screen)), el('small', {}, `  ${nf(r.views)} views${r.reliable ? '' : ' · few, not reliable'}`), parts),
-          el('small', {}, PARTS.filter(([k]) => Number(r.parts[k]) >= 8).map(([, l]) => l).join(' · ') || 'nothing stands out'));
-        node.addEventListener('mousemove', (e) => showTip(e, [screenName(r.screen), ...PARTS.map(([k, l]): [string, string] => [l, `${nf(Number(r.parts[k]), 1)}`]), ['Errors', nf(r.errors)], ['Rage taps', nf(r.rage)], ['Hesitations', nf(r.hesitations)]]));
-        node.addEventListener('mouseleave', hideTip);
-        return node;
-      }), el('div', { class: 'an-legend' }, ...PARTS.map(([, l, c]) => el('span', {}, el('i', { style: `background:${c};height:8px;width:8px;border-radius:2px` }), l))))
-        : empty('Not enough screen views yet.', 'A screen needs at least 5 views to get a score, 20 to be reliable.'));
-    const list = (title: string, sub: string, rows: any[], label: (r: any) => string, value: (r: any) => number, extra?: (r: any) => string) =>
-      card(title, sub, null, rows.reduce((a, r) => a + value(r), 0), rows.length ? hbars(rows.map((r) => ({ label: label(r), value: value(r), sub: extra?.(r) }))) : empty('None so far.', 'Good, or the update isn\'t on enough phones yet.'));
-    const sl = d.slow_load ?? {};
-    const load = card('Do slow screens lose people?', 'Exit rate of screen views that loaded in more than 2 s vs. 2 s or less.', null, (sl.n_slow ?? 0) + (sl.n_fast ?? 0),
-      (sl.n_slow ?? 0) + (sl.n_fast ?? 0) ? hbars([{ label: 'Loaded in > 2 s', value: Number(sl.exit_pct_slow ?? 0), of: 100, sub: `${nf(sl.n_slow)} views`, color: 'var(--bad)' },
-        { label: 'Loaded in ≤ 2 s', value: Number(sl.exit_pct_fast ?? 0), of: 100, sub: `${nf(sl.n_fast)} views`, color: 'var(--cat2)' }], { fmt: (v) => `${nf(v, 1)} %` })
-        : empty('No load times yet.', ''));
-    view().replaceChildren(issues,
-      el('div', { class: 'an-grid2' },
-        list('Which fields cause errors?', 'Validation errors by field (and flow).', d.fields, (r) => r.field, (r) => r.errors, (r) => `${r.flow ?? 'outside a flow'} · ${nf(r.people)} people`),
-        list('Where are forms abandoned?', 'Forms left with input: the last field touched.', d.forms, (r) => `${r.last_field ?? '(none)'}`, (r) => r.times, (r) => FLOW_NAME[r.flow] ?? r.flow ?? '')),
-      el('div', { class: 'an-grid2' },
-        list('Which errors do people see?', 'Error messages shown, by screen.', d.errors, (r) => r.title.replace(/_/g, ' '), (r) => r.times, (r) => screenName(r.screen ?? '')),
-        list('Which requests fail?', 'Failed server calls by table / function and status.', d.requests, (r) => r.op, (r) => r.times, (r) => `status ${r.code ?? '?'}`)),
-      el('div', { class: 'an-grid2' },
-        list('Where do people hesitate?', '20 s or more without a touch in a flow step.', d.hesitations, (r) => `${FLOW_NAME[r.flow] ?? r.flow} › ${stepName(r.step ?? '')}`, (r) => r.times),
-        list('Where does Arc crash?', 'Crash screen shown, by screen. Details in Sentry.', d.crashes, (r) => screenName(r.screen ?? ''), (r) => r.times, (r) => r.name)),
-      el('div', { class: 'an-grid2' }, load,
-        card('Crash details', 'Stack traces, devices and versions.', null, null, el('p', {}, el('a', { href: 'https://arc-4v.sentry.io/issues/', target: '_blank', rel: 'noopener' }, 'Open Sentry →')))));
-  }
-
-  // ── Releases & notes ──────────────────────────────────────────────
-  async function compare() {
-    const [d, notes] = await Promise.all([rpc<any>('admin_an_compare', range()), sb.from('admin_notes').select('*').order('at', { ascending: false }).limit(50)]);
-    if (!d) return;
-    const rel = d.releases as any[];
-    const table = el('table', { class: 'an-table' },
-      el('thead', {}, el('tr', {}, ...['Release', 'First seen', 'Sessions', 'Typical session', 'Errors / session', 'Sessions with a crash', 'Flows completed'].map((h) => el('th', {}, h)))),
-      el('tbody', {}, ...rel.map((r, i) => {
-        const prev = rel[i - 1];
-        const cmp = (a: number | null, b: number | null, goodUp: boolean) => (a == null || b == null || !prev ? '' : a === b ? '' : (a > b) === goodUp ? ' ▲' : ' ▼');
-        return el('tr', {},
-          el('td', {}, r.version ?? '–', r.update_id ? el('small', { style: 'display:block;color:var(--fg-3);font-weight:500' }, `update ${String(r.update_id).slice(0, 8)}`) : null),
-          el('td', {}, r.first_seen ? new Date(r.first_seen).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '–'),
-          el('td', {}, nf(r.sessions), r.sessions < MIN_N ? el('span', { class: 'an-n low', style: 'margin-left:6px' }, 'few') : null),
-          el('td', {}, dur(r.median_session_s) + cmp(r.median_session_s, prev?.median_session_s, true)),
-          el('td', {}, nf(r.errors_per_session, 2) + cmp(r.errors_per_session, prev?.errors_per_session, false)),
-          el('td', {}, nf(r.crash_sessions)),
-          el('td', {}, r.flow_completion_pct != null ? `${nf(r.flow_completion_pct, 1)} %${cmp(r.flow_completion_pct, prev?.flow_completion_pct, true)}` : '–'));
-      })));
-    const relCard = card('What did each release change?', 'Every OTA update and build that sent events, oldest first. ▲▼ = better / worse than the one before.', 'compare', rel.reduce((a, r) => a + r.sessions, 0),
-      rel.length ? el('div', { class: 'an-scroll' }, table) : empty('No releases with events yet.', ''));
-    const form = el('form', {},
-      el('input', { type: 'date', name: 'at', required: true, value: new Date().toISOString().slice(0, 10) }),
-      el('input', { type: 'text', name: 'text', required: true, maxLength: 500, placeholder: 'e.g. Onboarding step 3 rebuilt' }),
-      el('button', { type: 'submit', class: 'primary-btn' }, 'Add note'));
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const f = new FormData(form);
-      const { error } = await sb.from('admin_notes').insert({ at: f.get('at'), text: String(f.get('text')).trim() });
-      if (error) showError(error.message); else compare();
+  // ── Friction ───────────────────────────────────────────────────────
+  const PARTS: [PartKey, string, string][] = [
+    ['drop', 'Drop-off', 'var(--chartSeries1)'], ['errors', 'Errors', 'var(--chartSeries2)'], ['rage', 'Rage taps', 'var(--chartSeries3)'], ['back', 'Quick back', 'var(--chartSeries4)'],
+    ['hesitate', 'Hesitation', 'var(--chartSeries5)'], ['slow', 'Slow (p90)', 'var(--chartSeries6)'], ['load', 'Load time', 'var(--chartSeries7)'],
+  ];
+  function friction(): Node[] {
+    const fr = cached<Friction>('admin_an_friction', range);
+    const issues = asyncCard({ title: 'Where is it worth working next?', sub: 'Screens by friction score, worst first. The bar shows what the score is made of.', wide: true, aside: info('friction') }, async () => {
+      const d = await fr();
+      if (!d.screens.length) return empty('Not enough screen views yet.', 'A screen needs at least 5 views to get a score, 20 to be reliable.');
+      return {
+        aside: sampleBadge(sum(d.screens, (r) => r.views), 'views', MIN_N),
+        body: [el('div', {}, ...d.screens.slice(0, 12).map((r) => {
+          const parts = el('div', { class: 'an-parts', 'aria-hidden': 'true' }, ...PARTS.map(([k, , c]) => {
+            const v = Number(r.parts[k]);
+            if (!(v > 0)) return null;
+            const span = el('span'); span.style.width = `${v}%`; span.style.background = c;
+            return span;
+          }));
+          const why = PARTS.filter(([k]) => Number(r.parts[k]) >= 8).map(([, l]) => l).join(' · ') || 'nothing stands out';
+          return el('div', { class: 'an-issue', title: PARTS.map(([k, l]) => `${l} ${nf(Number(r.parts[k]), 1)}`).join(' · ') },
+            el('div', { class: `an-score ${!r.reliable ? 'lo' : r.score >= 50 ? 'hi' : r.score >= 25 ? 'mid' : 'lo'}`, textContent: nf(r.score) }),
+            el('div', {}, el('strong', { textContent: screenName(r.screen) }), el('small', { textContent: `  ${nf(r.views)} views${r.reliable ? '' : ' · few, not reliable'}` }), parts),
+            el('small', { textContent: why }));
+        })), legend(...PARTS.map(([, l, c]): [string, string] => [l, c]))],
+      };
     });
-    const rows = (notes.data ?? []) as any[];
-    const notesCard = el('section', { class: 'an-card an-notes' }, el('h3', {}, 'Notes'), el('p', { class: 'an-sub' }, 'What you changed and when. Notes show as violet flags in the Overview time series.'),
-      rows.length ? el('div', {}, ...rows.map((n) => el('div', { class: 'an-hrow', style: 'grid-template-columns:110px 1fr auto' },
-        el('span', { class: 'an-hlabel' }, new Date(n.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })), el('span', {}, n.text),
-        el('button', { type: 'button', class: 'ghost-btn', onclick: async () => { await sb.from('admin_notes').delete().eq('id', n.id); compare(); } }, 'Remove'))))
-        : empty('No notes yet.', ''), form);
-    view().replaceChildren(relCard, notesCard);
+    const list = <T,>(title: string, sub: string, rows: (d: Friction) => T[], label: (r: T) => string, value: (r: T) => number, extra?: (r: T) => string) =>
+      asyncCard({ title, sub }, async () => {
+        const rs = rows(await fr());
+        if (!rs.length) return empty('None so far.', 'Good, or the update is not on enough phones yet.');
+        return { aside: sampleBadge(sum(rs, value), 'times', MIN_N), body: [hbars(rs.map((r) => ({ label: label(r), value: value(r), sub: extra?.(r) })))] };
+      });
+    const load = asyncCard({ title: 'Do slow screens lose people?', sub: 'Exit rate of screen views that loaded in more than 2 s against 2 s or less.' }, async () => {
+      const sl = (await fr()).slow_load;
+      const n = (sl?.n_slow ?? 0) + (sl?.n_fast ?? 0);
+      if (!sl || !n) return empty('No load times yet.');
+      return {
+        aside: sampleBadge(n, 'views', MIN_N),
+        body: [hbars([
+          { label: 'Loaded in more than 2 s', value: Number(sl.exit_pct_slow ?? 0), of: 100, sub: `${nf(sl.n_slow)} views`, color: 'var(--chartFocus1)' },
+          { label: 'Loaded in 2 s or less', value: Number(sl.exit_pct_fast ?? 0), of: 100, sub: `${nf(sl.n_fast)} views`, color: 'var(--chartFocus2)' },
+        ], { fmt: (v) => formatPercent(v, 1) })],
+      };
+    });
+    const sentry = asyncCard({ title: 'Crash details', sub: 'Stack traces, devices and versions are in Sentry.' }, async () => ({ body: [externalLink('Open Sentry', 'https://arc-4v.sentry.io/issues/')] }));
+    return [el('div', { class: 'an-cards' }, issues,
+      list('Which fields cause errors?', 'Validation errors by field (and flow).', (d) => d.fields, (r) => r.field ?? '(no field)', (r) => r.errors, (r) => `${flowName(r.flow)} · ${nf(r.people)} people`),
+      list('Where are forms abandoned?', 'Forms left with input: the last field touched.', (d) => d.forms, (r) => r.last_field ?? '(none)', (r) => r.times, (r) => flowName(r.flow)),
+      list('Which errors do people see?', 'Error messages shown, by screen.', (d) => d.errors, (r) => (r.title ?? '(no title)').replace(/_/g, ' '), (r) => r.times, (r) => screenName(r.screen)),
+      list('Which requests fail?', 'Failed server calls by table or function and status.', (d) => d.requests, (r) => r.op ?? '(unknown)', (r) => r.times, (r) => `status ${r.code ?? '?'}`),
+      list('Where do people hesitate?', '20 s or more without a touch in a flow step.', (d) => d.hesitations, (r) => `${flowName(r.flow)} › ${stepName(r.step)}`, (r) => r.times),
+      list('Where does Arc crash?', 'Crash screen shown, by screen.', (d) => d.crashes, (r) => screenName(r.screen), (r) => r.times, (r) => r.name ?? ''),
+      load, sentry)];
   }
 
-  // ── Sessions drawer (drill-down) ─────────────────────────────────
-  function openDrawer(title: string, body: Node) {
-    q('[data-drawer-title]').textContent = title;
-    q('[data-drawer-body]').replaceChildren(body);
-    q<HTMLDialogElement>('[data-drawer]').showModal();
+  // ── Releases & notes ───────────────────────────────────────────────
+  function compare(): Node[] {
+    const rel = asyncCard({ title: 'What did each release change?', sub: 'Every OTA update and build that sent events, oldest first. ↑ ↓ = better or worse than the one before.', wide: true, aside: info('compare') }, async () => {
+      const d = await cached<{ releases: Release[] }>('admin_an_compare', range)();
+      const rows = d.releases;
+      if (!rows.length) return empty('No releases with events yet.');
+      const cmp = (a: Num, b: Num | undefined, goodUp: boolean) => (a == null || b == null || a === b ? '' : (a > b) === goodUp ? ' ↑' : ' ↓');
+      return {
+        aside: sampleBadge(sum(rows, (r) => r.sessions), 'sessions', MIN_N),
+        body: [el('div', { class: 'an-scroll' }, el('table', { class: 'an-table' },
+          el('thead', {}, el('tr', {}, ...['Release', 'First seen', 'Sessions', 'Typical session', 'Errors / session', 'Sessions with a crash', 'Flows completed'].map((h) => el('th', { scope: 'col', textContent: h })))),
+          el('tbody', {}, ...rows.map((r, i) => {
+            const prev = rows[i - 1];
+            return el('tr', {},
+              el('td', {}, r.version ?? '–', r.update_id ? el('small', { textContent: `update ${String(r.update_id).slice(0, 8)}` }) : null),
+              el('td', { textContent: r.first_seen ? shortDate(r.first_seen) : '–' }),
+              el('td', {}, nf(r.sessions), r.sessions < MIN_N ? el('span', { class: 'a-sample low an-few', textContent: 'few' }) : null),
+              el('td', { textContent: dur(r.median_session_s) + cmp(r.median_session_s, prev?.median_session_s, true) }),
+              el('td', { textContent: nf(r.errors_per_session, 2) + cmp(r.errors_per_session, prev?.errors_per_session, false) }),
+              el('td', { textContent: nf(r.crash_sessions) }),
+              el('td', { textContent: r.flow_completion_pct != null ? formatPercent(r.flow_completion_pct, 1) + cmp(r.flow_completion_pct, prev?.flow_completion_pct, true) : '–' }));
+          }))))],
+      };
+    });
+
+    const notes = asyncCard({ title: 'Notes', sub: 'What you changed and when. Notes show as violet flags in the Active users chart.', wide: true }, async () => {
+      const { data, error } = await sb.from('admin_notes').select('id, at, text').order('at', { ascending: false }).limit(50);
+      if (error) throw new Error(error.message);
+      const rows = (data ?? []) as NoteRow[];
+      const date = el('input', { type: 'date', name: 'at', required: true, value: new Date().toISOString().slice(0, 10) });
+      const text = el('input', { type: 'text', name: 'text', required: true, maxLength: 500, placeholder: 'For example: onboarding step 3 rebuilt' });
+      const form = el('form', { class: 'an-noteform' }, fieldTile({ label: 'Date', control: date }), fieldTile({ label: 'What changed', control: text }), button({ label: 'Add note', type: 'submit' }));
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const t = text.value.trim();
+        if (!t) return;
+        const { error: err } = await sb.from('admin_notes').insert({ at: date.value, text: t });
+        if (err) { toast(errorText(err.message)); return; }
+        toast('Note added');
+        render();
+      });
+      const list = rows.length
+        ? el('div', {}, ...rows.map((n) => el('div', { class: 'an-noterow' },
+          el('span', { textContent: new Date(n.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) }),
+          el('span', { textContent: n.text }),
+          button({ label: 'Remove', kind: 'danger', small: true, onClick: async () => {
+            if (!confirm(`Remove the note "${n.text.slice(0, 80)}"?`)) return;
+            const { error: err } = await sb.from('admin_notes').delete().eq('id', n.id);
+            if (err) { toast(errorText(err.message)); return; }
+            toast('Note removed');
+            render();
+          } }))))
+        : inlineEmpty('No notes yet.', 'Add one when you ship something you want to see in the charts.');
+      return { body: [list, form] };
+    });
+    return [el('div', { class: 'an-cards' }, rel, notes)];
+  }
+
+  // ── Users & content (was Reports: admin_report, admin_ux_report, admin_flow_report) ──
+  const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+  let nameToCode: Map<string, string> | null = null;
+  // Countries: the app stores ISO codes ("CH"), DZs a name ("Switzerland").
+  // Both become one English name with a flag.
+  function countryOf(code: string | null, dzCountry: string | null): { key: string; label: string } {
+    if (!nameToCode) {
+      nameToCode = new Map();
+      for (let a = 65; a <= 90; a++) for (let b = 65; b <= 90; b++) {
+        const c = String.fromCharCode(a, b);
+        const n = regionNames.of(c);
+        if (n && n !== c) nameToCode.set(n.toLowerCase(), c);
+      }
+      for (const [alias, c] of Object.entries({ usa: 'US', 'united states of america': 'US', uk: 'GB', 'great britain': 'GB', england: 'GB', 'czech republic': 'CZ', holland: 'NL', 'the netherlands': 'NL', 'south korea': 'KR', russia: 'RU', 'türkiye': 'TR', turkey: 'TR' }))
+        nameToCode.set(alias, c);
+    }
+    const c = code ?? (dzCountry ? nameToCode.get(dzCountry.trim().toLowerCase()) : undefined);
+    if (c && /^[A-Z]{2}$/.test(c)) return { key: c, label: `${String.fromCodePoint(...[...c].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65))}  ${regionNames.of(c) ?? c}` };
+    if (dzCountry) return { key: dzCountry, label: dzCountry };
+    return { key: '?', label: 'Unknown' };
+  }
+  const monthShort = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short' });
+  const monthLong = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const FIRST_YEAR = 2026; // Arc's first users: no earlier year.
+  let tableYear = new Date().getFullYear();
+  let countryMonth = 'all';
+  const minutes = (m: Num) => (m == null ? '–' : dur(m * 60));
+
+  function content(): Node[] {
+    const rep = cached<Report>('admin_report', () => ({ p_months: reportMonths }), String(reportMonths));
+    const ux = cached<Ux>('admin_ux_report', () => ({ p_days: days() }));
+    const fr = cached<FlowReport>('admin_flow_report', () => ({ p_days: days() }));
+
+    const tiles = el('section', { class: 'an-kpis', 'aria-label': 'All time' },
+      ...([['Active, last 7 days', 'active_7d'], ['Jumps', 'jumps'], ['Tunnel sessions', 'tunnel_sessions'], ['Messages', 'messages'], ['Signed jumps', 'signed_jumps']] as const)
+        .map(([label, k]) => asyncTile({ label }, async () => ({ value: (await rep()).totals[k] ?? 0, note: k === 'active_7d' ? 'opened Arc, any version' : 'all time' }))));
+
+    const perMonth = asyncCard({ title: 'Users per month', sub: 'New accounts and people who opened Arc (any app version), bots left out.', wide: true,
+      aside: el('div', { class: 'a-card-aside' },
+        segmented({ label: 'Months', value: String(reportMonths), options: [{ value: '6', label: '6 months' }, { value: '12', label: '12 months' }, { value: '24', label: '24 months' }], onChange: (v) => { reportMonths = Number(v); render(); } }),
+        button({ label: 'Download CSV', kind: 'secondary', small: true, onClick: () => { void rep().then(downloadCsv, (e: unknown) => toast(errorText(e instanceof Error ? e.message : String(e)))); } })) }, async () => {
+      const r = await rep();
+      if (!r.monthly.length) return empty('No months yet.');
+      return {
+        body: [pairColumns({ width: chartW(), names: ['New users', 'Active users'], items: r.monthly.map((m, i) => ({ label: monthShort(m.month), sub: i === 0 || m.month.endsWith('-01') ? m.month.slice(0, 4) : undefined, a: m.new_users, b: m.active_users })) }),
+          legend(['New users', 'var(--chartFocus1)'], ['Active users', 'var(--chartFocus2)'])],
+      };
+    });
+
+    const MONTH_COLS: [keyof Month | 'jumps_split', string][] = [
+      ['month', 'Month'], ['new_users', 'New users'], ['active_users', 'Active'], ['jumps_split', 'Jumps (log · old · import)'],
+      ['jumpers_logging', 'Jumpers logging'], ['tunnel_sessions', 'Tunnel'], ['messages', 'Messages'], ['chatters', 'Chatting'],
+      ['sign_requests', 'Sign requests'], ['jumps_signed', 'Signed'], ['friendships', 'Friendships'], ['posts', 'Posts'], ['reviews', 'Reviews'],
+    ];
+    const thisYear = new Date().getFullYear();
+    const yearSwitch = el('div', { class: 'an-year' },
+      el('button', { type: 'button', class: 'a-btn secondary small', 'aria-label': 'Previous year', textContent: '‹', disabled: tableYear <= FIRST_YEAR, onclick: () => { tableYear--; render(); } }),
+      el('strong', { textContent: String(tableYear) }),
+      el('button', { type: 'button', class: 'a-btn secondary small', 'aria-label': 'Next year', textContent: '›', disabled: tableYear >= thisYear, onclick: () => { tableYear++; render(); } }));
+    const monthly = asyncCard({ title: 'Month by month', sub: 'Jumps by date added to Arc: logged, old jumps added by hand and imported. The split and active users count from migration 0101 on.', wide: true, aside: yearSwitch }, async () => {
+      const back = (thisYear - tableYear) * 12 + new Date().getMonth() + 1;
+      const r = await cached<Report>('admin_report', () => ({ p_months: back }), String(back))();
+      const months = r.monthly.filter((m) => m.month.startsWith(`${tableYear}-`)).reverse();
+      if (!months.length) return empty(`Nothing in ${tableYear}.`);
+      const num = (v: number) => el('td', { class: v ? undefined : 'zero', textContent: nf(v) });
+      return {
+        body: [el('div', { class: 'an-scroll' }, el('table', { class: 'an-table' },
+          el('thead', {}, el('tr', {}, ...MONTH_COLS.map(([, h]) => el('th', { scope: 'col', textContent: h })))),
+          el('tbody', {}, ...months.map((m) => el('tr', {}, ...MONTH_COLS.map(([k]) => {
+            if (k === 'month') return el('td', { textContent: monthShort(m.month) });
+            if (k === 'jumps_split') return el('td', { class: m.jumps ? undefined : 'zero' }, nf(m.jumps), m.jumps ? el('small', { textContent: `${nf(m.jumps_log)} · ${nf(m.jumps_backfill)} · ${nf(m.jumps_import)}` }) : null);
+            return num(m[k] as number);
+          }))))))],
+      };
+    });
+
+    const countries = asyncCard({ title: 'New users by country', sub: 'From the phone\'s region at sign-up. Older accounts use their home DZ\'s country until they next open Arc.' }, async () => {
+      const r = await rep();
+      const ms = [...r.monthly].reverse().map((m) => m.month);
+      if (countryMonth !== 'all' && !ms.includes(countryMonth)) countryMonth = 'all';
+      const by = new Map<string, { label: string; users: number }>();
+      for (const c of r.countries.filter((x) => countryMonth === 'all' || x.month === countryMonth)) {
+        const { key, label } = countryOf(c.code, c.dz_country);
+        const cur = by.get(key) ?? { label, users: 0 };
+        cur.users += c.users;
+        by.set(key, cur);
+      }
+      const list = [...by.values()].sort((a, b) => b.users - a.users);
+      const total = sum(list, (c) => c.users);
+      const pick = pillSelect({ label: 'Month', value: countryMonth, options: [{ value: 'all', label: 'All time' }, ...ms.map((m) => ({ value: m, label: monthLong(m) }))], onChange: (v) => { countryMonth = v; render(); } });
+      return {
+        aside: pick,
+        body: [list.length ? hbars(list.slice(0, 15).map((c) => ({ label: c.label, value: c.users, of: total })), { pct: true }) : inlineEmpty('No new users in this month.')],
+      };
+    });
+
+    const SETUP: [string, string][] = [
+      ['accounts', 'Account created'], ['with_name', 'Name set'], ['with_home_dz', 'Home DZ set'], ['with_skills', 'Skills rated'],
+      ['with_photo', 'Profile photo'], ['with_gear', 'Gear added'], ['with_license', 'License added'],
+      ['with_entry', 'First jump or session'], ['with_10_jumps', '10+ jumps in Arc'], ['with_friend', 'Has a friend'], ['with_message', 'Sent a message'],
+    ];
+    const setup = asyncCard({ title: 'Profile setup', sub: 'How far accounts get, of all accounts. Shows where people stop setting up.' }, async () => {
+      const s = (await rep()).setup;
+      const total = s.accounts ?? 0;
+      if (!total) return empty('No accounts yet.');
+      return { aside: sampleBadge(total, 'accounts', MIN_N), body: [hbars(SETUP.map(([k, label]) => ({ label, value: s[k] ?? 0, of: total })), { pct: true })] };
+    });
+
+    const topDzs = asyncCard({ title: 'Top dropzones', sub: 'Jumps added in the last 30 days.' }, async () => {
+      const r = await rep();
+      if (!r.top_dzs.length) return empty('No jumps in the last 30 days.');
+      return {
+        body: [dataTable({
+          columns: [{ label: 'Dropzone', width: 'minmax(0,2fr)' }, { label: 'Jumps', width: '70px', align: 'end' }, { label: 'Jumpers', width: '70px', align: 'end' }],
+          rows: r.top_dzs.map((d) => ({ cells: [d.dz, nf(d.jumps), nf(d.jumpers)] })),
+        })],
+      };
+    });
+
+    const premium = asyncCard({ title: 'Premium funnel', sub: unfilteredSub('People in this period. Real purchases come with the store integration, dev previews count as bought.') }, async () => {
+      const p = (await ux()).paywall;
+      if (!p.viewed) return empty('Nobody opened the Premium page in this period.');
+      const src = Object.entries(p.sources).map(([k, v]) => `${k} ${nf(v)}`).join(' · ');
+      const plans = Object.entries(p.plans).map(([k, v]) => `${k} ${nf(v)}`).join(' · ');
+      return {
+        aside: sampleBadge(p.viewed, 'people', MIN_N),
+        body: [funnel([{ label: 'Saw the Premium page', value: p.viewed }, { label: 'Picked a plan', value: p.selected }, { label: 'Tapped buy', value: p.tapped }, { label: 'Bought', value: p.purchased }]),
+          (src || plans) && el('p', { class: 'a-card-sub', textContent: [src && `Opened from: ${src}`, plans && `Plans bought: ${plans}`].filter(Boolean).join('. ') })],
+      };
+    });
+
+    const GROUP_LABEL: Record<string, string> = { belly: 'Belly', freefly: 'Freefly', angle: 'Angle', canopy: 'Canopy', tunnel: 'Bodyfly Indoor', wingsuit: 'Wingsuit Sky', ws_tunnel: 'Wingsuit Indoor', swoop: 'Swoop', crw: 'Canopy formation', accuracy: 'Accuracy' };
+    const AT_LABEL: Record<string, string> = { 'skill-intro': 'Intro', 'skill-interests': 'What do you fly?', 'skill-overview': 'Overview', 'skill-total': 'Total tunnel time', 'skill-chart': 'Chart' };
+    const skill = asyncCard({ title: 'Skill assessment', sub: unfilteredSub('Started, finished and typical time, in onboarding and as a re-assessment.'), wide: true }, async () => {
+      const f = (await fr()).skill;
+      const on = f.contexts.find((c) => c.context === 'onboarding');
+      const re = f.contexts.find((c) => c.context === 'reassess');
+      if (!on && !re) return empty('No skill assessments in this period.');
+      return {
+        body: [
+          el('div', { class: 'an-minis' },
+            mini('Started in onboarding', nf(on?.started ?? 0)),
+            mini('Reached the chart', on?.started ? formatPercent(pct(on.finished, on.started)) : '–', 'in onboarding'),
+            mini('Typical time', minutes(on?.median_min ?? null), 'in onboarding'),
+            mini('Re-assessments', nf(re?.started ?? 0), `${nf(re?.users ?? 0)} people`),
+            mini('Typical time', minutes(re?.median_min ?? null), 're-assessment'),
+            mini('Saved for later', nf((on?.finish_later ?? 0) + (re?.finish_later ?? 0)))),
+          f.groups.length ? dataTable({
+            columns: [{ label: 'Discipline', width: 'minmax(0,2fr)' }, { label: 'Opened', width: '80px', align: 'end' }, { label: 'Picked up again', width: '120px', align: 'end' }, { label: 'Finished', width: '110px', align: 'end' }, { label: 'Typical time', width: '100px', align: 'end' }],
+            rows: f.groups.map((g) => ({ cells: [GROUP_LABEL[g.grp] ?? g.grp, nf(g.opened), nf(g.resumed), `${nf(g.done)} · ${formatPercent(pct(g.done, g.opened))}`, minutes(g.median_min)] })),
+          }) : null,
+        ],
+      };
+    });
+    const stops = asyncCard({ title: 'Where people stop the assessment', sub: 'The screen they were on when they tapped Finish later, closed it or skipped on.' }, async () => {
+      const f = (await fr()).skill;
+      if (!f.left_at.length) return empty('Nobody stopped halfway yet.');
+      return { aside: sampleBadge(sum(f.left_at, (x) => x.times), 'times', MIN_N), body: [hbars(f.left_at.map((x) => ({ label: `${AT_LABEL[x.at] ?? x.at} · ${x.context === 'reassess' ? 're-assessment' : 'onboarding'}`, value: x.times })))] };
+    });
+    const reassess = asyncCard({ title: 'Re-assessments per person' }, async () => {
+      const f = (await fr()).skill;
+      const people = sum(f.reassess_per_person, (x) => x.people);
+      if (!people) return empty('No re-assessments yet.');
+      return { aside: sampleBadge(people, 'people', MIN_N), body: [hbars(f.reassess_per_person.map((x) => ({ label: x.n >= 3 ? '3 times or more' : x.n === 1 ? 'Once' : 'Twice', value: x.people, of: people })), { pct: true })] };
+    });
+
+    const KIND: Record<string, string> = { scan: 'Photo scan', file: 'Excel / CSV', draft: 'Draft continued' };
+    const imports = asyncCard({ title: 'Logbook import', sub: unfilteredSub('One row per visit of the import. Saved = jumps into the logbook (checked one by one, by a decision, automatically or "Import all").'), wide: true }, async () => {
+      const im = (await fr()).import;
+      const kind = (k: string) => im.kinds.find((x) => x.kind === k);
+      if (!im.kinds.length) return empty('No imports in this period.');
+      return {
+        body: [
+          el('div', { class: 'an-minis' },
+            mini('Photo scans', nf(kind('scan')?.imports ?? 0), `${nf(kind('scan')?.users ?? 0)} people`),
+            mini('File imports', nf(kind('file')?.imports ?? 0), `${nf(kind('file')?.users ?? 0)} people`),
+            mini('Drafts picked up', nf(im.misc.drafts_opened + im.misc.drafts_joined)),
+            mini('Jumps saved', nf(sum(im.kinds, (x) => x.saved))),
+            mini('Imports per session', nf(im.misc.imports_per_session, 1)),
+            mini('Photos', `${nf(im.misc.photos_camera)} · ${nf(im.misc.photos_album)}`, 'camera · album')),
+          dataTable({
+            columns: [{ label: 'Kind', width: 'minmax(0,1.6fr)' }, { label: 'Visits', width: '60px', align: 'end' }, { label: 'Typical time', width: '90px', align: 'end' }, { label: 'Checked each', width: '90px', align: 'end' },
+              { label: 'Saved', width: '60px', align: 'end' }, { label: 'Automatic', width: '80px', align: 'end' }, { label: 'Import all', width: '80px', align: 'end' }, { label: 'Decisions', width: '80px', align: 'end' }, { label: 'Skipped', width: '70px', align: 'end' }],
+            rows: im.kinds.map((k) => ({ cells: [KIND[k.kind] ?? k.kind, nf(k.imports), minutes(k.median_min), `${nf(k.avg_reviewed, 1)} per visit`, nf(k.saved), nf(k.auto), nf(k.quick), nf(k.decisions), nf(k.dropped)] })),
+          }),
+        ],
+      };
+    });
+    const visits = asyncCard({ title: 'How import visits end' }, async () => {
+      const ks = (await fr()).import.kinds;
+      const total = sum(ks, (x) => x.imports);
+      if (!total) return empty('No imports yet.');
+      return {
+        aside: sampleBadge(total, 'visits', MIN_N),
+        body: [hbars(([['All done', sum(ks, (x) => x.done)], ['Saved as a draft', sum(ks, (x) => x.to_draft)], ['Discarded', sum(ks, (x) => x.discarded)], ['Left without deciding', sum(ks, (x) => x.left_open)]] as [string, number][])
+          .map(([label, value]) => ({ label, value, of: total })), { pct: true })],
+      };
+    });
+    const pages = asyncCard({ title: 'Scanned pages' }, async () => {
+      const pg = (await fr()).import.pages;
+      if (!pg.pages) return empty('No pages scanned yet.');
+      return {
+        aside: sampleBadge(pg.pages, 'pages', MIN_N),
+        body: [hbars([
+          { label: 'Pages read', value: pg.pages, of: pg.pages }, { label: 'Could not be read', value: pg.failed, of: pg.pages }, { label: 'Had to be turned', value: pg.turned, of: pg.pages },
+        ], { pct: true }),
+        el('p', { class: 'a-card-sub', textContent: `${nf(pg.rows)} jumps found · ${nf(pg.reread)} pages read again · typical ${pg.median_s_per_page != null ? `${nf(pg.median_s_per_page)} s` : '–'} per page` })],
+      };
+    });
+
+    return [tiles, el('div', { class: 'an-cards' }, perMonth, monthly, countries, setup, topDzs, premium, skill, stops, reassess, imports, visits, pages)];
+  }
+
+  function downloadCsv(r: Report) {
+    const keys = Object.keys(r.monthly[0] ?? {}) as (keyof Month)[];
+    const lines = [keys.join(','), ...r.monthly.map((m) => keys.map((k) => m[k]).join(','))];
+    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+    const a = el('a', { href: url, download: `arc-report-${new Date().toISOString().slice(0, 10)}.csv` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // ── Sessions drawer (drill-down) ───────────────────────────────────
+  const drawer = document.querySelector('[data-drawer]') as HTMLDialogElement;
+  function openDrawer(title: string, body: Child[]) {
+    (document.querySelector('[data-drawer-title]') as HTMLElement).textContent = title;
+    const box = document.querySelector('[data-drawer-body]') as HTMLElement;
+    box.replaceChildren();
+    for (const b of body) if (b) box.append(b);
+    if (!drawer.open) drawer.showModal();
   }
   async function openSessions(flow: string, step: string, title: string) {
-    const { data, error } = await sb.rpc('admin_an_sessions', { ...range(), p_flow: flow, p_step: step, p_limit: 40 });
-    if (error) { showError(error.message); return; }
-    const rows = (data ?? []) as any[];
-    openDrawer(title, rows.length ? el('div', {}, el('p', { class: 'an-sub' }, 'Pseudonymous: people as a short code, never a name. Click one for its timeline.'),
-      hbars(rows.map((s) => ({ label: `${new Date(s.started).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${s.who}`,
-        sub: `${s.platform ?? ''} ${s.version ?? ''} · ${nf(s.events)} events${s.friction ? ` · ${nf(s.friction)} friction signals` : ''}`, value: Math.round((s.ms ?? 0) / 1000),
-        onClick: () => openTimeline(s.session_id, s.who) })), { fmt: (v) => dur(v) }))
-      : empty('No sessions.', 'Nobody left at this step in the period.'));
+    openDrawer(title, [inlineLoading()]);
+    try {
+      const rows = await call<SessionRow[]>('admin_an_sessions', { ...range(), p_flow: flow, p_step: step, p_limit: 40 });
+      openDrawer(title, rows.length ? [
+        el('p', { class: 'an-dsub', textContent: 'Pseudonymous: people as a short code, never a name. Click one for its timeline.' }),
+        hbars(rows.map((s) => ({
+          label: `${new Date(s.started).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${s.who}`,
+          sub: `${s.platform ?? ''} ${s.version ?? ''} · ${nf(s.events)} events${s.friction ? ` · ${nf(s.friction)} friction signals` : ''}`, value: Math.round((s.ms ?? 0) / 1000),
+          onClick: () => { void openTimeline(s.session_id, s.who); },
+        })), { fmt: (v) => dur(v) }),
+      ] : [inlineEmpty('No sessions.', 'Nobody left at this step in the period.')]);
+    } catch (e) {
+      openDrawer(title, [inlineError({ message: errorText(e instanceof Error ? e.message : String(e)), onRetry: () => { void openSessions(flow, step, title); } })]);
+    }
   }
   async function openTimeline(id: string, who: string) {
-    const { data, error } = await sb.rpc('admin_an_session', { p_session: id });
-    if (error) { showError(error.message); return; }
-    const evs = (data ?? []) as any[];
-    const t0 = evs[0] ? new Date(evs[0].at).getTime() : 0;
-    const kind = (e: any) => (['error_shown', 'request_failed', 'crash', 'rage_taps', 'field_error', 'hesitation'].includes(e.name) ? 'bad'
-      : e.name === 'flow_completed' ? 'done' : e.name.startsWith('flow_') ? 'flow' : '');
-    const text = (e: any) => {
-      const p = e.props ?? {};
-      if (e.name === 'screen_view') return `${screenName(e.screen ?? '')} · ${dur((e.ms ?? 0) / 1000)}${p.exit ? ` · ${p.exit}` : ''}${p.load_ms != null ? ` · load ${nf(p.load_ms / 1000, 1)} s` : ''}`;
-      if (e.name.startsWith('flow_')) return `${e.name.replace('flow_', 'Flow ')}: ${FLOW_NAME[p.flow] ?? p.flow}${p.step ? ` › ${stepName(p.step)}` : ''}${p.to ? ` (${p.to})` : ''}${p.ms ? ` · ${dur(p.ms / 1000)}` : ''}`;
-      return `${e.name.replace(/_/g, ' ')}${Object.keys(p).length ? ` · ${Object.entries(p).filter(([k]) => k !== 'seg').map(([k, v]) => `${k} ${typeof v === 'object' ? '…' : v}`).join(', ')}` : ''}`;
-    };
-    openDrawer(`Session ${who}`, el('div', { class: 'an-tl' }, ...evs.flatMap((e) => [
-      el('time', {}, `+${dur((new Date(e.at).getTime() - t0) / 1000)}`), el('i', { class: kind(e) }), el('div', {}, text(e))])));
+    const title = `Session ${who}`;
+    openDrawer(title, [inlineLoading()]);
+    try {
+      const evs = await call<SessionEvent[]>('admin_an_session', { p_session: id });
+      const t0 = evs[0] ? new Date(evs[0].at).getTime() : 0;
+      const kind = (e: SessionEvent) => (['error_shown', 'request_failed', 'crash', 'rage_taps', 'field_error', 'hesitation'].includes(e.name) ? 'bad'
+        : e.name === 'flow_completed' ? 'done' : e.name.startsWith('flow_') ? 'flow' : '');
+      const str = (v: unknown) => (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : v == null ? '' : '…');
+      const text = (e: SessionEvent) => {
+        const p = e.props ?? {};
+        const n = (k: string) => (typeof p[k] === 'number' ? (p[k] as number) : null);
+        if (e.name === 'screen_view') return `${screenName(e.screen)} · ${dur((e.ms ?? 0) / 1000)}${p.exit ? ` · ${str(p.exit)}` : ''}${n('load_ms') != null ? ` · load ${nf(n('load_ms')! / 1000, 1)} s` : ''}`;
+        if (e.name.startsWith('flow_')) return `${e.name.replace('flow_', 'Flow ')}: ${flowName(str(p.flow) || null)}${p.step ? ` › ${stepName(str(p.step))}` : ''}${p.to ? ` (${str(p.to)})` : ''}${n('ms') ? ` · ${dur(n('ms')! / 1000)}` : ''}`;
+        const extra = Object.entries(p).filter(([k]) => k !== 'seg').map(([k, v]) => `${k} ${str(v)}`).join(', ');
+        return `${e.name.replace(/_/g, ' ')}${extra ? ` · ${extra}` : ''}`;
+      };
+      openDrawer(title, [evs.length ? el('div', { class: 'an-timeline' }, ...evs.flatMap((e) => [
+        el('time', { textContent: `+${dur((new Date(e.at).getTime() - t0) / 1000)}` }), el('i', { class: kind(e) }), el('div', { textContent: text(e) })])) : inlineEmpty('No events in this session.')]);
+    } catch (e) {
+      openDrawer(title, [inlineError({ message: errorText(e instanceof Error ? e.message : String(e)), onRetry: () => { void openTimeline(id, who); } })]);
+    }
   }
+  (document.querySelector('[data-drawer-close]') as HTMLButtonElement).addEventListener('click', () => drawer.close());
 
-  // ── wiring ────────────────────────────────────────────────────────
+  // ── header, tabs, wiring ───────────────────────────────────────────
   function fillVersions(vs: string[]) {
-    const sel = q<HTMLSelectElement>('[data-f="version"]');
-    if (sel.options.length > 1) return;
-    for (const v of vs ?? []) sel.append(el('option', { value: v }, v));
+    const next = [...(vs ?? [])];
+    if (next.join('|') === versions.join('|')) return;
+    versions = next;
+    paintHead();
   }
-  const NOTES: Record<string, string> = {
-    overview: 'Bots left out. From the app update of 12 Nov 2026 on, every session carries flows, friction and load times; retention also counts older builds.',
-    onboarding: 'Welcome, sign-up and login are counted anonymously per device until the account exists, then linked to it.',
-    flows: 'A run is one session\'s pass through a flow. Click a flow to change the views below.',
+  function paintHead() {
+    const pill = (label: string, key: keyof Filters, options: { value: string; label: string }[]) =>
+      pillSelect({ label, value: filter[key], options, onChange: (v) => { filter[key] = v; render(); } });
+    head.replaceChildren(
+      segmented({ label: 'Period', value: period, options: [{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }], onChange: (v) => { period = v; render(); } }),
+      pill('Platform', 'platform', [{ value: '', label: 'All' }, { value: 'ios', label: 'iOS' }, { value: 'android', label: 'Android' }]),
+      pill('Version', 'version', [{ value: '', label: 'All' }, ...versions.map((v) => ({ value: v, label: v }))]),
+      pill('People', 'audience', [{ value: '', label: 'Everyone' }, { value: 'new', label: 'New (first 7 days)' }, { value: 'returning', label: 'Returning' }]),
+      pill('Plan', 'premium', [{ value: '', label: 'All' }, { value: 'true', label: 'Premium' }, { value: 'false', label: 'Free' }]));
+    head.hidden = false;
+  }
+
+  const NOTES: Record<Tab, string> = {
+    overview: 'From the app update of 12 Nov 2026 on, every session carries flows, friction and load times. Retention and total users also count older builds.',
+    onboarding: 'Welcome, sign-up and login are counted per device until the account exists, then linked to it.',
+    flows: 'A run is one session\'s pass through a flow. Click a flow to change the cards below.',
     screens: 'Overlays such as search, the map panel and pickers count as their own screens.',
-    friction: 'Score per screen; the bar shows its parts. Reliable from 20 views.',
-    compare: 'Release markers come from app_releases (builds and updates); notes are yours.',
+    friction: 'Score per screen. The bar shows its parts. Reliable from 20 views.',
+    compare: 'Release markers come from app_releases (builds and updates). Notes are yours.',
+    content: 'From the server tables (accounts, jumps, messages) and the usage events. Platform, version, people and plan filters do not apply here. The period applies to the premium funnel, skill assessment and import.',
   };
-  async function render() {
-    document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-    document.querySelectorAll<HTMLButtonElement>('[data-days]').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.days) === days)));
-    q('[data-an-note]').textContent = NOTES[tab] ?? '';
-    view().replaceChildren(el('p', { class: 'an-empty' }, 'Loading…'));
+  const BUILD: Record<Tab, () => Node[]> = { overview, onboarding, flows, screens, friction, compare, content };
+  const fmtDay = (d: Date, year: boolean) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
+
+  const tabBar = tabs({ label: 'Analytics views', value: tab, options: TABS.map((t) => ({ value: t.value, label: t.label })), onChange: (v) => {
+    tab = v;
+    history.replaceState(null, '', `#${tab}`);
+    render();
+  } });
+  const note = el('p', { class: 'an-note' });
+  const view = el('div', { class: 'an-view' });
+
+  function render() {
     hideTip();
-    if (tab === 'overview') await overview();
-    else if (tab === 'onboarding') await onboarding();
-    else if (tab === 'flows') await flows();
-    else if (tab === 'screens') await screens();
-    else if (tab === 'friction') await friction();
-    else await compare();
+    const to = new Date(), from = new Date(to.getTime() - days() * 86400000);
+    setPageSub(`${fmtDay(from, from.getFullYear() !== to.getFullYear())} to ${fmtDay(to, true)} · compared with the ${days()} days before · bots left out`);
+    note.textContent = NOTES[tab];
+    try {
+      view.replaceChildren(...BUILD[tab]());
+    } catch (e) {
+      view.replaceChildren(inlineError({ message: errorText(e instanceof Error ? e.message : String(e)), onRetry: render }));
+    }
   }
 
-  document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab!; history.replaceState(null, '', `#${tab}`); render(); }));
-  document.querySelectorAll<HTMLButtonElement>('[data-days]').forEach((b) => b.addEventListener('click', () => { days = Number(b.dataset.days); render(); }));
-  document.querySelectorAll<HTMLSelectElement>('[data-f]').forEach((s) => s.addEventListener('change', () => { filter[s.dataset.f!] = s.value; render(); }));
-  q('[data-drawer-close]').addEventListener('click', () => q<HTMLDialogElement>('[data-drawer]').close());
-
-  initAdmin(async (client) => { sb = client; await render(); });
+  // Also runs on Refresh and after switching PROD / TEST: fresh numbers.
+  initAdmin(async (client) => {
+    sb = client;
+    cache.clear();
+    if (!root.childElementCount) root.append(tabBar, note, view);
+    paintHead();
+    render();
+  }, import.meta.env.DEV ? analyticsDemoClient : undefined);
 </script>

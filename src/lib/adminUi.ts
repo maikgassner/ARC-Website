@@ -5,7 +5,7 @@
 // Security: every builder takes text as plain strings (set via el() as text,
 // never parsed as HTML) or ready DOM nodes. Links go through el()'s href,
 // which only lets web, mail, blob and in-site links through (safeHref).
-import { el, add, svgIcon, safeHref, initials, avatarTone, type Child } from './admin';
+import { el, add, svgIcon, safeHref, initials, avatarTone, errorText, type Child } from './admin';
 
 const ICON = {
   back: 'm15 18-6-6 6-6',
@@ -23,6 +23,9 @@ const ICON = {
 export function formatNumber(n: number, digits = 0): string {
   return n.toLocaleString('en-US', { maximumFractionDigits: digits }).replace(/,/g, "'");
 }
+
+// "48 %": a space before the sign, as everywhere in the admin.
+export const formatPercent = (v: number, digits = 0) => `${formatNumber(v, digits)} %`;
 
 // ---------- Page header ----------
 
@@ -54,17 +57,43 @@ export function card(o: { title?: string; sub?: string; aside?: Node; flush?: bo
 // A number with a label. With onSelect it's a filter: a button, coral ring when active.
 // unit: small grey text after the number ("6.4 GB"). tone: coral (something
 // to act on, e.g. unused files) or warn (amber, close to a limit). meter: a
-// thin bar under the number (used against a limit).
-export function statTile(o: { label: string; value: number | string; unit?: string; note?: string; active?: boolean; onSelect?: () => void; tone?: 'coral' | 'warn'; meter?: { value: number; max: number } }) {
+// thin bar under the number (used against a limit). delta: change against an
+// earlier period ("↑ +86"), always in text colour, with the note after it.
+// info: how the number is counted, behind a small (i).
+export type Delta = { text: string; dir: 'up' | 'down' | 'flat' };
+export function statTile(o: { label: string; value: number | string; unit?: string; note?: string; active?: boolean; onSelect?: () => void; tone?: 'coral' | 'warn'; meter?: { value: number; max: number }; delta?: Delta; info?: string }) {
+  const label = el('span', { class: 'a-tl', textContent: o.label });
   const kids = [
-    el('span', { class: 'a-tl', textContent: o.label }),
+    o.info ? el('span', { class: 'a-tile-top' }, label, infoDot(o.info)) : label,
     el('span', { class: 'a-tile-num' }, typeof o.value === 'number' ? formatNumber(o.value) : o.value, o.unit && el('span', { class: 'a-tile-unit', textContent: ` ${o.unit}` })),
     o.meter && progressBar({ value: o.meter.value, max: o.meter.max, label: o.label, showCount: false, tone: o.tone === 'warn' ? 'warn' : undefined }),
-    o.note && el('span', { class: 'a-tile-note', textContent: o.note }),
+    o.delta
+      ? el('span', { class: 'a-tile-delta' },
+        el('span', { 'aria-hidden': 'true', textContent: o.delta.dir === 'up' ? '↑' : o.delta.dir === 'down' ? '↓' : '' }),
+        el('span', { textContent: o.delta.text }),
+        o.note && el('span', { class: 'a-tile-note', textContent: o.note }))
+      : o.note && el('span', { class: 'a-tile-note', textContent: o.note }),
   ];
   const cls = 'a-tile' + (o.tone ? ` ${o.tone}` : '');
   if (!o.onSelect) return el('div', { class: cls }, ...kids);
   return el('button', { type: 'button', class: cls + (o.active ? ' active' : ''), 'aria-pressed': String(!!o.active), onclick: o.onSelect }, ...kids);
+}
+
+// A small (i) that says how a number is counted. Native tooltip on hover,
+// read out by screen readers, and shown as a toast-free title on tap.
+export function infoDot(text: string) {
+  return el('span', { class: 'a-info', role: 'img', tabIndex: 0, title: text, 'aria-label': `How this is counted: ${text}`, textContent: 'i' });
+}
+
+// "n = 8 people" next to a card title. Below `min` it turns amber and says
+// "small sample": read it as a hint, not a result.
+export function sampleBadge(n: number, unit: string, min = 20) {
+  const low = n < min;
+  return el('span', {
+    class: 'a-sample' + (low ? ' low' : ''),
+    title: low ? `Fewer than ${min}: read it as a hint, not a result.` : undefined,
+    textContent: `n = ${formatNumber(n)} ${unit}${low ? ' · small sample' : ''}`,
+  });
 }
 
 export const tileRow = (...tiles: Child[]) => el('div', { class: 'a-tiles' }, ...tiles);
@@ -92,6 +121,28 @@ export function pillSelect<T extends string>(o: { label: string; options: { valu
 export function searchField(o: { label: string; placeholder: string; value?: string; onInput: (v: string) => void }) {
   const input = el('input', { type: 'search', placeholder: o.placeholder, 'aria-label': o.label, value: o.value ?? '', oninput: () => o.onInput(input.value) });
   return el('label', { class: 'a-search' }, svgIcon(ICON.search, 16, 1.8), input);
+}
+
+// Underlined tabs for views of one page (Analytics: Overview, Onboarding, …).
+export function tabs<T extends string>(o: { label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  const nav = el('div', { class: 'a-tabs', role: 'tablist', 'aria-label': o.label });
+  const paint = (v: T) => Array.from(nav.children).forEach((b) => {
+    const on = (b as HTMLElement).dataset.value === v;
+    b.setAttribute('aria-selected', String(on));
+    (b as HTMLElement).tabIndex = on ? 0 : -1;
+  });
+  o.options.forEach((opt, i) => add(nav, el('button', {
+    type: 'button', role: 'tab', 'data-value': opt.value, textContent: opt.label,
+    onclick: () => { paint(opt.value); o.onChange(opt.value); },
+    onkeydown: (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const next = o.options[(i + (e.key === 'ArrowRight' ? 1 : o.options.length - 1)) % o.options.length];
+      paint(next.value); o.onChange(next.value);
+      (nav.querySelector(`[data-value="${next.value}"]`) as HTMLElement | null)?.focus();
+    },
+  })));
+  paint(o.value);
+  return nav;
 }
 
 export const filterRow = (...kids: Child[]) => el('div', { class: 'a-filters' }, ...kids);
@@ -441,6 +492,67 @@ export function errorState(o: { message: string; onRetry: () => void }) {
     el('h2', { class: 'a-state-title', textContent: 'Could not load this' }),
     el('p', { class: 'a-state-text', textContent: o.message }),
     button({ label: 'Try again', kind: 'secondary', onClick: o.onRetry }));
+}
+
+// Inside a card: the same three states, smaller.
+export function inlineEmpty(title: string, text?: string) {
+  return el('div', { class: 'a-inline-state' }, el('strong', { textContent: title }), text && el('span', { textContent: text }));
+}
+export function inlineError(o: { message: string; onRetry: () => void }) {
+  return el('div', { class: 'a-inline-state error', role: 'alert' },
+    el('strong', { textContent: 'Could not load this' }),
+    el('span', { textContent: o.message }),
+    button({ label: 'Try again', kind: 'secondary', small: true, onClick: o.onRetry }));
+}
+export function inlineLoading(rows = 3) {
+  return el('div', { class: 'a-inline-loading', 'aria-busy': 'true', role: 'status' },
+    el('span', { class: 'sr-only', textContent: 'Loading' }),
+    ...Array.from({ length: rows }, () => el('span', { class: 'a-bone' })));
+}
+
+// A card that loads its own content: grey bones first, then what load()
+// returns (body, and a sub line / aside that need the data, e.g. "n = 86"),
+// or the error with "Try again". Cards of one page load side by side, so
+// one slow or failing query never blanks the others.
+export type CardContent = { body: Child[]; sub?: string; aside?: Node | null };
+export function asyncCard(o: { title: string; sub?: string; wide?: boolean; aside?: Node }, load: () => Promise<CardContent>) {
+  const sub = el('p', { class: 'a-card-sub', textContent: o.sub ?? '' });
+  sub.hidden = !o.sub;
+  const aside = el('div', { class: 'a-card-aside' }, o.aside);
+  const body = el('div', { class: 'a-card-body' });
+  const node = el('section', { class: 'a-card' + (o.wide ? ' a-wide' : '') },
+    el('div', { class: 'a-card-head' }, el('div', { class: 'a-card-head-text' }, el('h2', { class: 'a-card-title', textContent: o.title }), sub), aside),
+    body);
+  const run = () => {
+    body.replaceChildren(inlineLoading());
+    load().then((c) => {
+      if (c.sub !== undefined) { sub.textContent = c.sub; sub.hidden = !c.sub; }
+      if (c.aside !== undefined) aside.replaceChildren(...(c.aside ? [c.aside] : []), ...(o.aside ? [o.aside] : []));
+      body.replaceChildren();
+      add(body, ...c.body);
+    }).catch((e: unknown) => {
+      body.replaceChildren(inlineError({ message: errorText(e instanceof Error ? e.message : String(e)), onRetry: run }));
+    });
+  };
+  run();
+  return node;
+}
+
+// A stat tile that loads its own number: a grey bone first, then the tile,
+// or "Could not load" with "Try again" inside the tile.
+export type TileData = { value: number | string; unit?: string; note?: string; delta?: Delta };
+export function asyncTile(o: { label: string; info?: string }, load: () => Promise<TileData>) {
+  const box = el('div', { class: 'a-tile-slot' });
+  const run = () => {
+    box.replaceChildren(el('div', { class: 'a-tile', 'aria-busy': 'true' }, el('span', { class: 'a-tl', textContent: o.label }), el('span', { class: 'a-bone short' }), el('span', { class: 'a-bone' })));
+    load().then((d) => box.replaceChildren(statTile({ label: o.label, info: o.info, ...d })))
+      .catch((e: unknown) => box.replaceChildren(el('div', { class: 'a-tile', role: 'alert' },
+        el('span', { class: 'a-tl', textContent: o.label }),
+        el('span', { class: 'a-tile-note', textContent: errorText(e instanceof Error ? e.message : String(e)) }),
+        button({ label: 'Try again', kind: 'ghost', small: true, onClick: run }))));
+  };
+  run();
+  return box;
 }
 
 // ---------- Time and page header ----------

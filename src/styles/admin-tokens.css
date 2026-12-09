@@ -51,6 +51,22 @@ html.arc-admin {
   --avatar1: #c64e2c; --avatar2: #4a5568; --avatar3: #2f7d5b; --avatar4: #2b6f8a;
   --avatar5: #a0661a; --avatar6: #54626c; --avatar7: #8a4fa0; --avatar8: #5a6873;
 
+  /* ---------- Charts (lib/charts.ts, Analytics) ---------- */
+  --chartSingle: #f69175;   /* Any chart with one series: bars per period, activity, funnels. */
+  --chartFocus1: #d65f3c;   /* Focus palette, up to 4 categories: the main series (coral). */
+  --chartFocus2: #3e4a52;   /* Focus palette: second series (ink). */
+  --chartFocus3: #5c6b76;   /* Focus palette: third (slate). */
+  --chartFocus4: #7f8c95;   /* Focus palette: fourth or Other (mist). */
+  /* Sunset palette: more than 4 categories, fixed order, never skip a slot. */
+  --chartSeries1: #d65f3c; --chartSeries2: #7462cc; --chartSeries3: #0089a3; --chartSeries4: #b97a12;
+  --chartSeries5: #c2558a; --chartSeries6: #6a8f1f; --chartSeries7: #3a78b5; --chartSeries8: #2e8b63;
+  /* Sequential amounts, light to dark (heatmaps). Dark text on 1 to 3, white text on 4 to 6.
+     1 and 2 are below 3:1 on white, so never the only marker: the number is always printed. */
+  --chartSeq1: #f2a387; --chartSeq2: #e8805f; --chartSeq3: #d65f3c;
+  --chartSeq4: #be4a2b; --chartSeq5: #9a3922; --chartSeq6: #6e2a1a;
+  --chartNone: #dddfdd;     /* None, Others, or "too few to colour". */
+  --chartGrid: #eceeed;     /* Hairline grid and empty bar tracks. */
+
   /* ---------- Shadow ---------- */
   --shadow-sm: 0 1px 3px rgba(11, 15, 23, 0.06);     /* Segment thumb, date chip. */
   --shadow-card: 0 1px 6px rgba(11, 15, 23, 0.035);  /* Every card. Barely there. */
