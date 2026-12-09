@@ -51,7 +51,7 @@ import '../../../styles/admin-events.css';
   } from '../../../lib/adminUi';
   import {
     SOURCES, typeOf, draftFrom, checkDraft, saveDraft, loadEventPlaces, dateRange, today, hostOf, setGeocoder, importUrl, eventsUrl,
-    obj, arr, txt, type Source, type Found, type Draft, type Place,
+    obj, arr, txt, isoDay, type Source, type Found, type Draft, type Place,
   } from '../../../lib/events';
   import { eventEditor, framed, probeFit, readPageEvents } from '../../../lib/eventForm';
   import { eventsDemoClient, demoFound, demoGeocoder } from '../../../lib/eventsDemo';
@@ -204,12 +204,14 @@ import '../../../styles/admin-events.css';
       places = placesRes;
       const evRows = arr(evRes.data).map(obj);
       imported = new Set(evRows.filter((r) => txt(r.source)).map((r) => `${txt(r.source)}|${txt(r.source_id)}`));
-      inArc = evRows.map((r) => ({ title: txt(r.title), start: txt(r.event_date), end: txt(r.end_date) || txt(r.event_date) }));
+      inArc = evRows.map((r) => ({ title: txt(r.title), start: isoDay(r.event_date), end: isoDay(r.end_date) || isoDay(r.event_date) }));
       // Before 0135 is on a database there is no table: nothing skipped.
       if (skipRes.error) console.warn('Skips not loaded:', skipRes.error.message);
       skipped = new Set(arr(skipRes.data).map((r) => `${txt(obj(r).source)}|${txt(obj(r).source_id)}`));
       // One source failing (site down) does not hide the others.
-      failed = fetched.flatMap((r, i) => (r.status === 'rejected' ? [`Could not read ${srcs[i].label}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`] : []));
+      // On TEST the organiser pages are not read (note above the list), so
+      // reading all sources does not list that once per page.
+      failed = fetched.flatMap((r, i) => (r.status === 'rejected' && !(srcs.length > 1 && r.reason instanceof Error && r.reason.message === PROD_ONLY) ? [`Could not read ${srcs[i].label}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`] : []));
       items = fetched.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])).sort((a, b) => a.start.localeCompare(b.start)).map((f) => draftFrom(f, places));
       reading = false;
       paintSources();

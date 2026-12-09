@@ -72,7 +72,11 @@ export type Marker = { at: string; label: string; kind?: string };
 export function lineChart(opts: { labels: string[]; iso?: string[]; series: Series[]; markers?: Marker[]; height?: number; width?: number; fmt?: (v: number) => string; tipLabel?: (i: number) => string }): SVGSVGElement {
   const W = opts.width ?? 760, H = opts.height ?? 220, L = 36, R = 16, T = 14, B = 26;
   const n = opts.labels.length;
-  const max = niceMax(Math.max(1, ...opts.series.flatMap((x) => x.values)));
+  const all = opts.series.flatMap((x) => x.values);
+  let max = niceMax(Math.max(1, ...all));
+  // Counts (people, sessions) with a small maximum: four grid steps of 0.25
+  // would read "0, 0, 1, 1, 1". Keep the steps whole numbers.
+  if (all.every(Number.isInteger) && max < 20 && max % 4) max = Math.ceil(max / 4) * 4;
   const x = (i: number) => L + (n <= 1 ? 0 : (i / (n - 1)) * (W - L - R));
   const y = (v: number) => T + (1 - v / max) * (H - T - B);
   const fmt = opts.fmt ?? ((v: number) => compact(v));
@@ -200,7 +204,9 @@ export function hbars(items: { label: string; value: number; of?: number; sub?: 
 // compact: no grey line under each bar (a short funnel on a dashboard).
 export function funnel(steps: { label: string; value: number; median?: string; left?: number; onClick?: () => void }[], compact = false): HTMLDivElement {
   const box = document.createElement('div'); box.className = 'an-funnel';
-  const top = Math.max(1, steps[0]?.value ?? 1);
+  // Steps can be skipped and runs can start mid-flow (resumed), so a later
+  // step may count more than the first: share of the largest step, never over 100 %.
+  const top = Math.max(1, ...steps.map((st) => st.value));
   steps.forEach((st, i) => {
     const prev = i ? steps[i - 1].value : st.value;
     const row = document.createElement(st.onClick ? 'button' : 'div');
@@ -218,7 +224,7 @@ export function funnel(steps: { label: string; value: number; median?: string; l
     row.append(head, bar);
     const meta = [i && prev > st.value ? `−${nf(prev - st.value)} from the step before` : '', st.left ? `${nf(st.left)} left here` : '', st.median ? `typical ${st.median}` : ''].filter(Boolean).join(' · ');
     if (meta && !compact) { const m = document.createElement('span'); m.className = 'an-fmeta'; m.textContent = meta; row.append(m); }
-    hover(row, () => [st.label, ['Reached', nf(st.value)], ['Of start', `${nf((st.value / top) * 100)} %`], ...(i ? [['Of previous', `${nf(prev ? (st.value / prev) * 100 : 0)} %`] as [string, string]] : []),
+    hover(row, () => [st.label, ['Reached', nf(st.value)], ['Of the largest step', `${nf((st.value / top) * 100)} %`], ...(i ? [['Of previous', `${nf(prev ? (st.value / prev) * 100 : 0)} %`] as [string, string]] : []),
       ...(st.left ? [['Left here', nf(st.left)] as [string, string]] : []), ...(st.median ? [['Typical time here', st.median] as [string, string]] : []), ...(st.onClick ? ['Click: sessions that left here'] : [])]);
     box.append(row);
   });
@@ -304,6 +310,11 @@ export function stepFlow(steps: string[], links: { from_step: string; to_step: s
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'an-chart', role: 'img' });
   const maxT = Math.max(1, ...links.map((l) => l.times));
   const idx = (st: string) => order.indexOf(st);
+  // A long skip ahead arcs higher, but its peak (3/4 of the lift for this
+  // curve) stays inside the chart: with many steps it drew over the cards above.
+  const lift = (span: number) => Math.min(30 + (span - 1) * 18, (top + nodeH / 2 - 4) / 0.75);
+  // Narrow columns: every second name goes under its node so names don't overlap.
+  const stagger = colW < 90;
   for (const l of links) {
     const a = idx(l.from_step), b = idx(l.to_step);
     if (a < 0 || b < 0) continue;
@@ -311,14 +322,14 @@ export function stepFlow(steps: string[], links: { from_step: string; to_step: s
     const y1 = top + nodeH / 2, back = b <= a;
     const d = back
       ? `M${x(a)},${y1} C${x(a)},${y1 + 90} ${x(b)},${y1 + 90} ${x(b)},${y1 + 6}`
-      : `M${x(a)},${y1} C${(x(a) + x(b)) / 2},${y1 - 30 - (b - a - 1) * 18} ${(x(a) + x(b)) / 2},${y1 - 30 - (b - a - 1) * 18} ${x(b)},${y1}`;
+      : `M${x(a)},${y1} C${(x(a) + x(b)) / 2},${y1 - lift(b - a)} ${(x(a) + x(b)) / 2},${y1 - lift(b - a)} ${x(b)},${y1}`;
     const p = s('path', { d, fill: 'none', stroke: back ? 'var(--chartSeries2)' : 'var(--chartFocus1)', 'stroke-width': w, 'stroke-opacity': back ? 0.45 : 0.35, 'stroke-linecap': 'round' });
     hover(p, () => [`${l.from_step} → ${l.to_step}`, ['Times', nf(l.times)], back ? 'Went back (loop)' : b === a + 1 ? 'Next step' : 'Skipped ahead']);
     svg.append(p);
   }
   order.forEach((st, k) => {
     svg.append(s('rect', { x: x(k) - 5, y: top + nodeH / 2 - 14, width: 10, height: 28, rx: 4, fill: st === '(end)' ? 'var(--green600)' : 'var(--chartFocus2)' }),
-      s('text', { x: x(k), y: top + nodeH / 2 - 22, class: 'an-val', 'text-anchor': k === 0 ? 'start' : k === order.length - 1 ? 'end' : 'middle' }, st));
+      s('text', { x: x(k), y: stagger && k % 2 ? top + nodeH / 2 + 30 : top + nodeH / 2 - 22, class: 'an-val', 'text-anchor': k === 0 ? 'start' : k === order.length - 1 ? 'end' : 'middle' }, st));
   });
   return svg;
 }

@@ -95,7 +95,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { el, initAdmin, toast, errorText, type Child } from '../../lib/admin';
   import {
-    tabs, segmented, pillSelect, statTile, asyncTile, asyncCard, infoDot, sampleBadge, inlineEmpty, inlineError, inlineLoading,
+    tabs, segmented, pillSelect, statTile, asyncTile, asyncCard, infoDot, sampleBadge, countOf, inlineEmpty, inlineError, inlineLoading,
     dataTable, progressBar, button, fieldTile, externalLink, formatNumber, formatPercent, setPageSub, type CardContent, type Delta, type TileData,
   } from '../../lib/adminUi';
   import { lineChart, columns, pairColumns, hbars, funnel, heatmap, scatter, stepFlow, nf, dur, hideTip } from '../../lib/charts';
@@ -582,7 +582,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       return {
         aside: sampleBadge(sum(g, (x) => x.n), 'people', MIN_N),
         body: [hbars(g.flatMap((x) => [
-          { label: `${x.grp} · D7`, sub: `${nf(x.n)} people`, value: x.e7 ? Math.round((x.d7 / x.e7) * 100) : 0, color: 'var(--chartFocus1)', tip: [x.grp, ['People', nf(x.n)], ['Back in days 7 to 13', `${nf(x.d7)} of ${nf(x.e7)}`]] },
+          { label: `${x.grp} · D7`, sub: countOf(x.n, 'people'), value: x.e7 ? Math.round((x.d7 / x.e7) * 100) : 0, color: 'var(--chartFocus1)', tip: [x.grp, ['People', nf(x.n)], ['Back in days 7 to 13', `${nf(x.d7)} of ${nf(x.e7)}`]] },
           { label: `${x.grp} · D30`, value: x.e30 ? Math.round((x.d30 / x.e30) * 100) : 0, color: 'var(--chartFocus2)', tip: [x.grp, ['Back in days 30 to 59', `${nf(x.d30)} of ${nf(x.e30)}`]] },
         ]), { fmt: (v) => formatPercent(v) }), legend(['D7', 'var(--chartFocus1)'], ['D30', 'var(--chartFocus2)'])],
       };
@@ -696,7 +696,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       const viewsOf = (prefix: string) => sum(d.screens.filter((r) => screenName(r.screen).toLowerCase().replace(/ /g, '_').startsWith(prefix)), (r) => r.views);
       return {
         aside: sampleBadge(sum(d.ui, (u) => u.times), 'uses', MIN_N),
-        body: [hbars(d.ui.slice(0, 30).map((u) => ({ label: u.el.replace('.', ' › ').replace(/_/g, ' '), value: u.times, sub: `${nf(u.users)} people`,
+        body: [hbars(d.ui.slice(0, 30).map((u) => ({ label: u.el.replace('.', ' › ').replace(/_/g, ' '), value: u.times, sub: countOf(u.users, 'people'),
           tip: [u.el, ['Used', nf(u.times)], ['People', nf(u.users)], ['Views of its screen', nf(viewsOf(u.el.split('.')[0]))]] })))],
       };
     });
@@ -760,7 +760,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     });
     const sentry = asyncCard({ title: 'Crash details', sub: 'Stack traces, devices and versions are in Sentry.' }, async () => ({ body: [externalLink('Open Sentry', 'https://arc-4v.sentry.io/issues/')] }));
     return [el('div', { class: 'an-cards' }, issues,
-      list('Which fields cause errors?', 'Validation errors by field (and flow).', (d) => d.fields, (r) => r.field ?? '(no field)', (r) => r.errors, (r) => `${flowName(r.flow)} · ${nf(r.people)} people`),
+      list('Which fields cause errors?', 'Validation errors by field (and flow).', (d) => d.fields, (r) => r.field ?? '(no field)', (r) => r.errors, (r) => `${flowName(r.flow)} · ${countOf(r.people, 'people')}`),
       list('Where are forms abandoned?', 'Forms left with input: the last field touched.', (d) => d.forms, (r) => r.last_field ?? '(none)', (r) => r.times, (r) => flowName(r.flow)),
       list('Which errors do people see?', 'Error messages shown, by screen.', (d) => d.errors, (r) => (r.title ?? '(no title)').replace(/_/g, ' '), (r) => r.times, (r) => screenName(r.screen)),
       list('Which requests fail?', 'Failed server calls by table or function and status.', (d) => d.requests, (r) => r.op ?? '(unknown)', (r) => r.times, (r) => `status ${r.code ?? '?'}`),
@@ -971,7 +971,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
             mini('Started in onboarding', nf(on?.started ?? 0)),
             mini('Reached the chart', on?.started ? formatPercent(pct(on.finished, on.started)) : '–', 'in onboarding'),
             mini('Typical time', minutes(on?.median_min ?? null), 'in onboarding'),
-            mini('Re-assessments', nf(re?.started ?? 0), `${nf(re?.users ?? 0)} people`),
+            mini('Re-assessments', nf(re?.started ?? 0), countOf(re?.users ?? 0, 'people')),
             mini('Typical time', minutes(re?.median_min ?? null), 're-assessment'),
             mini('Saved for later', nf((on?.finish_later ?? 0) + (re?.finish_later ?? 0)))),
           f.groups.length ? dataTable({
@@ -1001,8 +1001,8 @@ import AdminShell from '../../layouts/AdminShell.astro';
       return {
         body: [
           el('div', { class: 'an-minis' },
-            mini('Photo scans', nf(kind('scan')?.imports ?? 0), `${nf(kind('scan')?.users ?? 0)} people`),
-            mini('File imports', nf(kind('file')?.imports ?? 0), `${nf(kind('file')?.users ?? 0)} people`),
+            mini('Photo scans', nf(kind('scan')?.imports ?? 0), countOf(kind('scan')?.users ?? 0, 'people')),
+            mini('File imports', nf(kind('file')?.imports ?? 0), countOf(kind('file')?.users ?? 0, 'people')),
             mini('Drafts picked up', nf(im.misc.drafts_opened + im.misc.drafts_joined)),
             mini('Jumps saved', nf(sum(im.kinds, (x) => x.saved))),
             mini('Imports per session', nf(im.misc.imports_per_session, 1)),

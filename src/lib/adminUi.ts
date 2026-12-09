@@ -87,12 +87,16 @@ export function infoDot(text: string) {
 
 // "n = 8 people" next to a card title. Below `min` it turns amber and says
 // "small sample": read it as a hint, not a result.
+// "1 people", "1 runs" read wrong: the units passed in are plurals.
+export const singular = (unit: string) => (unit === 'people' ? 'person' : unit.replace(/s$/, ''));
+export const countOf = (n: number, unit: string) => `${formatNumber(n)} ${n === 1 ? singular(unit) : unit}`;
+
 export function sampleBadge(n: number, unit: string, min = 20) {
   const low = n < min;
   return el('span', {
     class: 'a-sample' + (low ? ' low' : ''),
     title: low ? `Fewer than ${min}: read it as a hint, not a result.` : undefined,
-    textContent: `n = ${formatNumber(n)} ${unit}${low ? ' · small sample' : ''}`,
+    textContent: `n = ${formatNumber(n)} ${n === 1 ? singular(unit) : unit}${low ? ' · small sample' : ''}`,
   });
 }
 

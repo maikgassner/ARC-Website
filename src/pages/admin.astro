@@ -16,7 +16,8 @@ import AdminShell from '../layouts/AdminShell.astro';
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, photoUrl, openLightbox, toast, initAdmin, errorText, type Env, type Child } from '../lib/admin';
+  import { el, photoUrl, openLightbox, toast, initAdmin, errorText, plainMentions, type Env, type Child } from '../lib/admin';
+  import { FIELDS } from '../lib/places';
   import {
     statTile, tileRow, inboxLayout, inboxList, inboxItem, avatar, detailPane, decisionBar, compareTable, noteBox,
     thumb, thumbs, button, externalLink, badge, fieldTile, fieldGrid, emptyState, loadingState, errorState, alertLine,
@@ -66,7 +67,11 @@ import AdminShell from '../layouts/AdminShell.astro';
   // everywhere else in the admin, so it shows in metres here too.
   const isFt = (key: string) => key === 'altitude_ft';
   const fieldName = (key: string) => {
-    const t = isFt(key) ? 'altitude' : key.replace(/_/g, ' ');
+    if (isFt(key)) return 'Altitude';
+    // Same names as in the place editor ("Opening hours link", not "Hours url").
+    const known = FIELDS.dz.find((f) => f.key === key) ?? FIELDS.tunnel.find((f) => f.key === key);
+    if (known) return known.label.replace(/ \(m\)$/, '');
+    const t = key.replace(/_/g, ' ');
     return t.charAt(0).toUpperCase() + t.slice(1);
   };
   const show = (v: unknown): string =>
@@ -238,7 +243,8 @@ import AdminShell from '../layouts/AdminShell.astro';
     const err = alertLine('');
     const target = reportTarget(r);
     const thing = target.toLowerCase();
-    const text = r.comment_body ?? r.post_body;
+    const body = r.comment_body ?? r.post_body;
+    const text = body != null ? plainMentions(body) : null;
     // Labels say what happens (2026-11-25): a post / comment is kept or
     // deleted. A person report is only closed (Arc has no ban).
     const keep = button({ label: text != null ? `Keep ${thing}` : 'No action', kind: 'secondary' }) as HTMLButtonElement;

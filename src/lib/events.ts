@@ -76,7 +76,19 @@ export const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.is
 export const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 export const txt = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
 const optTxt = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
-const isoDay = (v: unknown): string => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
+// event_date is a text column: the form stores "2026-10-20", older app
+// builds stored "12 Oct 2026" (the app still reads both, utils/events.ts
+// parseEventDate). Both become the ISO day, anything else ''.
+const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+export const isoDay = (v: unknown): string => {
+  if (typeof v !== 'string') return '';
+  const t = v.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+  const m = t.match(/^(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})$/);
+  const mi = m ? MON.indexOf(m[2].slice(0, 3).toLowerCase()) : -1;
+  if (!m || mi < 0 || +m[1] < 1 || +m[1] > 31) return '';
+  return `${m[3]}-${String(mi + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+};
 
 // ---------- Events in Arc ----------
 export type EventRow = {
@@ -110,7 +122,10 @@ export const EVENT_COLUMNS = '*, event_attendees(count)';
 // Every event the admin can see, oldest first, with the "going" count. If
 // the count cannot be read (embedding refused), the list loads without it.
 export async function loadEvents(sb: SupabaseClient): Promise<EventRow[] | { error: string }> {
-  const read = (data: unknown) => arr(data).map(readEvent).filter((e): e is EventRow => !!e);
+  // Sorted here, not by the database: event_date is text, and older
+  // "12 Oct 2026" values would sort by their day number there.
+  const read = (data: unknown) => arr(data).map(readEvent).filter((e): e is EventRow => !!e)
+    .sort((a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999'));
   const res = await sb.from('events').select(EVENT_COLUMNS).order('event_date', { ascending: true });
   if (!res.error) return read(res.data);
   console.warn('Going counts not loaded, the list shows none:', res.error.message);

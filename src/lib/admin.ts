@@ -17,8 +17,13 @@ export function saveEnv(env: Env) {
 }
 
 // One session per database, shared between the admin pages.
+// One client per database for the page's lifetime: initAdmin's start() runs
+// again after sign-in, sign-out and env switches, and a new client each time
+// left several auth clients on the same storage key ("Multiple GoTrueClient
+// instances" warning).
+const clients: Partial<Record<Env, SupabaseClient>> = {};
 export function makeClient(env: Env): SupabaseClient {
-  return createClient(ENVS[env].url, ENVS[env].key, { auth: { storageKey: `arc-admin-${env}` } });
+  return (clients[env] ??= createClient(ENVS[env].url, ENVS[env].key, { auth: { storageKey: `arc-admin-${env}` } }));
 }
 
 export const BUCKET = 'location-photos';
@@ -73,6 +78,10 @@ export function makeToast(node: HTMLElement) {
     timer = window.setTimeout(() => node.classList.remove('show'), 2400);
   };
 }
+
+// Post and comment bodies store a mention as "@[Name](userId)" (app
+// utils/mentions.ts). Shown as plain text, it reads "@Name".
+export const plainMentions = (body: string) => body.replace(/@\[([^\]]+)\]\(([0-9a-f-]{36})\)/g, '@$1');
 
 // Up to two initials for an avatar ("Maik Gassner" -> "MG").
 export function initials(name: string): string {
