@@ -1,0 +1,93 @@
+---
+// Mirrors ARC app/events.tsx (the Events list, "All" picked): SubPageHeader
+// with the round + (components/PageHeaders.tsx), SearchField, the chip row
+// (components/Chip.tsx, FILTERS incl. "Tunnel camps"), then the events
+// grouped by the month they start in: SearchSectionLabel ("DECEMBER 2026")
+// over one Card per month with EventListRow rows (components/EventParts.tsx:
+// 56 pt poster, date line in coral caps, title, place line, chevron).
+// A stack page: no tab bar. Sample events, not live data.
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import PhoneFrame from './PhoneFrame.astro';
+import Icon from '../Icon.astro';
+import { EVENT_CHIPS, EVENT_GROUPS } from '../../../data/landing';
+
+const thumbs = import.meta.glob<{ default: ImageMetadata }>('../../../assets/site/events/thumb-*.jpg', { eager: true });
+const thumb = (key: string) => {
+  const hit = Object.entries(thumbs).find(([path]) => path.endsWith(`/thumb-${key}.jpg`));
+  if (!hit) throw new Error(`EventsScreen: no thumbnail for "${key}"`);
+  return hit[1].default;
+};
+---
+<PhoneFrame label="Events screen: upcoming events grouped by month, XMAS Boogies at Skydive Spain and Skydive Sardegna in December 2026, Moving Days at Xielo and Thailand Experience in January 2027, the Indoor Swiss Championship at RealFly in March 2027">
+  <div class="head">
+    <span class="back"><Icon name="chevron-left" size={18} strokeWidth={2} color="var(--fg2)" class="ico-18" />Back</span>
+    <span class="title">Events</span>
+    <span class="side"><span class="add"><Icon name="plus" size={18} strokeWidth={2.5} color="var(--action)" class="ico-18" /></span></span>
+  </div>
+  <div class="search-wrap">
+    <div class="search"><Icon name="search" size={16} strokeWidth={1.8} color="var(--fg3)" class="ico-16" /><span>Search events or dropzones</span></div>
+  </div>
+  <div class="chips">
+    {EVENT_CHIPS.map((c, i) => <span class:list={['chip', { selected: i === 0 }]}>{c}</span>)}
+  </div>
+  <div class="list">
+    {EVENT_GROUPS.map(g => (
+      <div>
+        <p class="label">{g.title}</p>
+        <div class="app-card card">
+          {g.items.map((e, i) => (
+            <>
+              <div class="row">
+                <Image src={thumb(e.thumb)} alt="" class="thumb" loading="lazy" />
+                <div class="body">
+                  <p class="date">{e.date}</p>
+                  <p class="row-title">{e.title}</p>
+                  <p class="sub">{e.sub}</p>
+                </div>
+                <Icon name="chevron-right" size={16} strokeWidth={1.8} color="var(--fg3)" class="ico-16 chev" />
+              </div>
+              {i < g.items.length - 1 && <div class="divider" />}
+            </>
+          ))}
+        </div>
+      </div>
+    ))}
+  </div>
+</PhoneFrame>
+
+<style>
+  p { margin: 0; }
+  .ico-18 { width: calc(var(--u) * 18); height: calc(var(--u) * 18); flex-shrink: 0; }
+  .ico-16 { width: calc(var(--u) * 16); height: calc(var(--u) * 16); flex-shrink: 0; }
+
+  /* SubPageHeader: ScreenHeader (px 16, min 52), Back 70 wide, title 18 bold, side 70. */
+  .head { display: flex; align-items: center; justify-content: space-between; padding: 0 calc(var(--u) * 16); min-height: calc(var(--u) * 52); }
+  .back { display: flex; align-items: center; gap: calc(var(--u) * 4); width: calc(var(--u) * 70); font-size: calc(var(--u) * 16); font-weight: 600; color: var(--fg2); }
+  .title { flex: 1; text-align: center; font-size: calc(var(--u) * 18); font-weight: 700; letter-spacing: calc(var(--u) * -0.3); }
+  .side { min-width: calc(var(--u) * 70); display: flex; justify-content: flex-end; }
+  .add { width: calc(var(--u) * 36); height: calc(var(--u) * 36); border-radius: 50%; background: var(--coral50); display: flex; align-items: center; justify-content: center; }
+
+  /* SearchField: pill, 44 high, 1.5 border, 15 pt placeholder. */
+  .search-wrap { padding: calc(var(--u) * 8) calc(var(--u) * 16) 0; }
+  .search { display: flex; align-items: center; gap: calc(var(--u) * 8); min-height: calc(var(--u) * 44); padding: 0 calc(var(--u) * 16); border-radius: 999px; border: calc(var(--u) * 1.5) solid var(--border); background: var(--surface); font-size: calc(var(--u) * 15); color: var(--fg3); white-space: nowrap; overflow: hidden; }
+
+  /* Chip row: sideways, px 16, py 12, gap 8. Chip 40 high, 14 semibold, picked = action fill. */
+  .chips { display: flex; gap: calc(var(--u) * 8); padding: calc(var(--u) * 12) calc(var(--u) * 16); overflow: hidden; }
+  .chip { flex-shrink: 0; display: flex; align-items: center; min-height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 12); border-radius: 999px; border: calc(var(--u) * 1.5) solid var(--border); background: var(--surface); font-size: calc(var(--u) * 14); font-weight: 600; white-space: nowrap; }
+  .chip.selected { background: var(--action); border-color: var(--action); color: var(--onAction); }
+
+  /* List: px 16, 8 between months. SearchSectionLabel: 11 bold caps, mt 16, mb 8. */
+  .list { display: flex; flex-direction: column; gap: calc(var(--u) * 8); padding: 0 calc(var(--u) * 16); }
+  .label { font-size: calc(var(--u) * 11); font-weight: 700; letter-spacing: calc(var(--u) * 1); text-transform: uppercase; color: var(--fg3); margin: calc(var(--u) * 16) 0 calc(var(--u) * 8); }
+  .card { padding: 0 calc(var(--u) * 16); }
+
+  /* EventListRow */
+  .row { display: flex; align-items: center; gap: calc(var(--u) * 12); padding: calc(var(--u) * 12) 0; min-height: calc(var(--u) * 80); }
+  .row :global(.thumb) { width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: calc(var(--u) * 12); object-fit: cover; flex-shrink: 0; }
+  .body { flex: 1; min-width: 0; }
+  .date { font-size: calc(var(--u) * 11); line-height: calc(var(--u) * 15); font-weight: 700; letter-spacing: calc(var(--u) * 0.4); text-transform: uppercase; color: var(--accentText); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-title { font-size: calc(var(--u) * 15); line-height: calc(var(--u) * 20); font-weight: 700; letter-spacing: calc(var(--u) * -0.2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sub { font-size: calc(var(--u) * 12); line-height: calc(var(--u) * 16); color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .divider { height: 0.5px; background: var(--border); }
+</style>

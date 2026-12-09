@@ -122,3 +122,44 @@ export const POST = {
   body: 'We just did our yearly home town heli jump! what a great start into the day! 😎🚁',
   comments: 2,
 };
+
+// ---------- Community: Home and Events phone mocks ----------
+// Sample content for the Home screen (app/(tabs)/index.tsx) and the Events
+// list (app/events.tsx). Real events from the Events list, not live data.
+
+export const HOME_GREETING = 'Hi, Michael';
+export const HOME_UPCOMING_COUNT = 13;
+
+export type HomeEvent = { title: string; place: string; meta: string; badge?: { day: string; month: string } };
+// EventCard: "Skydive Spain · Bollullos de la Mitación", "7 days · 200 €".
+export const HOME_EVENTS: HomeEvent[] = [
+  { title: 'XMAS Boogie', place: 'Skydive Spain · Bollullos de la Mitación', meta: '7 days · 200 €', badge: { day: '25–31', month: 'DEC' } },
+  { title: 'XMAS Boogie', place: 'Skydive Sardegna · Serdiana', meta: '11 days', badge: { day: '27–6', month: 'DEC–JAN' } },
+];
+
+// "Jumpers you may know": suggestionReasonText() in ARC utils/friends.ts.
+export type Suggestion = { name: string; init: string; color: string; reason: string };
+export const HOME_SUGGESTIONS: Suggestion[] = [
+  { name: 'Lea Brunner', init: 'LB', color: '#2B6F8A', reason: '3 mutual friends' },
+  { name: 'Nico Ammann', init: 'NA', color: '#2F7D5B', reason: 'Also jumps at Skydive Hohenems' },
+];
+
+// Events list chips (app/events.tsx FILTERS), "All" picked.
+export const EVENT_CHIPS = ['All', 'Friends going', 'Boogies', 'Near me', 'Camps', 'Tunnel camps', 'Courses', 'Past'];
+
+export type ListEvent = { thumb: string; date: string; title: string; sub: string };
+// EventListRow: date line in caps ("25–31 DEC · 7 DAYS"), title, "place, town · price".
+export const EVENT_GROUPS: { title: string; items: ListEvent[] }[] = [
+  { title: 'December 2026', items: [
+    { thumb: 'spain', date: '25–31 Dec · 7 days', title: 'XMAS Boogie', sub: 'Skydive Spain, Bollullos de la Mitación · 200 €' },
+    { thumb: 'sardegna', date: '27 Dec – 6 Jan · 11 days', title: 'XMAS Boogie', sub: 'Skydive Sardegna, Serdiana' },
+  ] },
+  { title: 'January 2027', items: [
+    { thumb: 'mini-moving-days', date: '13–15 Jan · 3 days', title: 'Mini Moving Days Xielo', sub: 'Xielo Skydive, Ricaurte · $540' },
+    { thumb: 'moving-days', date: '18–22 Jan · 5 days', title: 'Moving Days Xielo', sub: 'Xielo Skydive, Ricaurte · $820' },
+    { thumb: 'thailand', date: '19–31 Jan · 13 days', title: 'Thailand Experience 2027', sub: 'Thai Sky Adventures, Bang Phra · 400€' },
+  ] },
+  { title: 'March 2027', items: [
+    { thumb: 'indoor-swiss', date: '5–6 Mar · 2 days', title: 'Indoor Swiss Championship 2027', sub: 'RealFly, Sion' },
+  ] },
+];

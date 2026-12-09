@@ -1,0 +1,168 @@
+---
+// Mirrors ARC app/(tabs)/index.tsx (Home): TabHeader with "Hi, Michael" and
+// the four round icon buttons, the "Share something…" composer, "Upcoming
+// events" with EventCard (components/EventParts.tsx: 272 wide, 140 poster,
+// EventDateBadge), "Jumpers you may know" (SuggestCard, the reason on up to
+// two lines, InviteCard last), "Friends" with the feed's PostCard, and the
+// floating tab bar (app/(tabs)/_layout.tsx FloatingTabBar). The suggestions
+// row sits where the app puts it when the feed has no post yet, so the mock
+// shows all parts of Home on one screen. Sample content, not live data.
+import { Image } from 'astro:assets';
+import PhoneFrame from './PhoneFrame.astro';
+import PostCard from './PostCard.astro';
+import Icon from '../Icon.astro';
+import avatar from '../../../assets/site/post-avatar.jpg';
+import posterSpain from '../../../assets/site/events/poster-spain.jpg';
+import posterSardegna from '../../../assets/site/events/poster-sardegna.jpg';
+import { HOME_GREETING, HOME_UPCOMING_COUNT, HOME_EVENTS, HOME_SUGGESTIONS } from '../../../data/landing';
+
+const posters = [posterSpain, posterSardegna];
+const tabs = [
+  { icon: 'house', label: 'Home', active: true },
+  { icon: 'map', label: 'Map' },
+  { icon: 'plus', label: '' },
+  { icon: 'book-open', label: 'Logbook' },
+  { icon: 'user', label: 'You' },
+] as const;
+---
+<PhoneFrame label="Home screen: upcoming events at your dropzones with the XMAS Boogie at Skydive Spain, jumpers you may know, and your friends' posts">
+  <div class="home">
+    <div class="header">
+      <p class="greeting">{HOME_GREETING}</p>
+      <div class="icons">
+        <span class="icon-btn"><Icon name="search" size={20} strokeWidth={1.8} color="var(--fg2)" class="ico-20" /></span>
+        <span class="icon-btn"><Icon name="message-circle" size={20} strokeWidth={1.8} color="var(--fg2)" class="ico-20" /></span>
+        <span class="icon-btn"><Icon name="scan-line" size={20} strokeWidth={1.8} color="var(--fg2)" class="ico-20" /></span>
+        <span class="icon-btn"><Icon name="bell" size={20} strokeWidth={1.8} color="var(--fg2)" class="ico-20" /></span>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="app-card compose">
+        <Image src={avatar} alt="" width={68} height={68} class="compose-avatar" loading="lazy" />
+        <span class="compose-field">Share something…</span>
+      </div>
+
+      <div class="section top-spacing">
+        <p class="app-card-title">Upcoming events</p>
+        <span class="action">See all {HOME_UPCOMING_COUNT}</span>
+      </div>
+      <div class="hrow">
+        {HOME_EVENTS.map((e, i) => (
+          <div class="app-card event">
+            <div class="poster">
+              <Image src={posters[i]} alt="" class="poster-img" widths={[300, 448]} sizes="210px" loading="lazy" />
+              {e.badge && <span class="badge"><span class="badge-day">{e.badge.day}</span><span class="badge-month">{e.badge.month}</span></span>}
+            </div>
+            <div class="event-body">
+              <p class="event-title">{e.title}</p>
+              <p class="event-place">{e.place}</p>
+              <p class="event-meta">{e.meta}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div class="section">
+        <p class="app-card-title">Jumpers you may know</p>
+        <span class="action">Hide</span>
+      </div>
+      <div class="hrow">
+        {HOME_SUGGESTIONS.map(s => (
+          <div class="app-card suggest">
+            <span class="dismiss"><Icon name="x" size={13} strokeWidth={2.2} color="var(--fg3)" class="ico-13" /></span>
+            <span class="avatar" style={`background:${s.color}`}>{s.init}</span>
+            <p class="suggest-name">{s.name}</p>
+            <p class="suggest-meta reason">{s.reason}</p>
+            <span class="add-btn"><Icon name="user-plus" size={14} strokeWidth={2} color="var(--fg)" class="ico-14" />Add</span>
+          </div>
+        ))}
+        <div class="app-card suggest">
+          <span class="invite-icon"><Icon name="user-plus" size={22} strokeWidth={1.9} color="var(--action)" class="ico-22" /></span>
+          <p class="suggest-name">Invite friends</p>
+          <p class="suggest-meta">Bring the people you jump with</p>
+          <span class="invite-btn"><Icon name="share-2" size={14} strokeWidth={2.2} color="var(--action)" class="ico-14" />Invite</span>
+        </div>
+      </div>
+
+      <div class="section">
+        <p class="app-card-title">Friends</p>
+      </div>
+      <div class="post-row"><PostCard /></div>
+    </div>
+
+    <div class="tabbar">
+      {tabs.map(t => t.icon === 'plus' ? (
+        <span class="tab"><span class="plus"><Icon name="plus" size={26} strokeWidth={2.4} color="var(--onAction)" class="ico-26" /></span></span>
+      ) : (
+        <span class:list={['tab', { active: 'active' in t && t.active }]}>
+          <Icon name={t.icon} size={24} strokeWidth={1.8} color="currentColor" class="ico-24" />
+          <span class="tab-label">{t.label}</span>
+        </span>
+      ))}
+    </div>
+  </div>
+</PhoneFrame>
+
+<style>
+  p { margin: 0; }
+  .ico-13 { width: calc(var(--u) * 13); height: calc(var(--u) * 13); }
+  .ico-14 { width: calc(var(--u) * 14); height: calc(var(--u) * 14); flex-shrink: 0; }
+  .ico-20 { width: calc(var(--u) * 20); height: calc(var(--u) * 20); }
+  .ico-22 { width: calc(var(--u) * 22); height: calc(var(--u) * 22); }
+  .ico-24 { width: calc(var(--u) * 24); height: calc(var(--u) * 24); }
+  .ico-26 { width: calc(var(--u) * 26); height: calc(var(--u) * 26); }
+
+  /* SafeAreaView paddingTop 8, TabHeader (px 16, pb 8, min 44), TabTitle 26 bold. */
+  .home { padding-top: calc(var(--u) * 8); }
+  .header { display: flex; align-items: center; justify-content: space-between; padding: 0 calc(var(--u) * 16) calc(var(--u) * 8); min-height: calc(var(--u) * 44); }
+  .greeting { flex: 1; margin-right: calc(var(--u) * 12); font-size: calc(var(--u) * 26); font-weight: 700; letter-spacing: calc(var(--u) * -0.5); white-space: nowrap; }
+  .icons { display: flex; gap: calc(var(--u) * 8); }
+  .icon-btn { width: calc(var(--u) * 40); height: calc(var(--u) * 40); border-radius: 50%; background: var(--surface); border: calc(var(--u) * 1) solid var(--border); display: flex; align-items: center; justify-content: center; }
+
+  /* Feed content: paddingTop 12. Composer card: mx 16, mt 8, mb 20, padding 16. */
+  .content { padding-top: calc(var(--u) * 12); }
+  .compose { display: flex; align-items: center; gap: calc(var(--u) * 8); margin: calc(var(--u) * 8) calc(var(--u) * 16) calc(var(--u) * 20); padding: calc(var(--u) * 16); }
+  .compose :global(.compose-avatar) { width: calc(var(--u) * 34); height: calc(var(--u) * 34); border-radius: 50%; flex-shrink: 0; }
+  .compose-field { flex: 1; border: calc(var(--u) * 1.5) solid var(--border); border-radius: 999px; padding: calc(var(--u) * 10) calc(var(--u) * 16); font-size: calc(var(--u) * 14); line-height: calc(var(--u) * 19); color: var(--fg3); white-space: nowrap; overflow: hidden; }
+
+  /* SectionTitle (CardTitle): px 16, mb 12, topSpacing mt 4. Action 13 semibold. */
+  .section { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 8); padding: 0 calc(var(--u) * 16); margin-bottom: calc(var(--u) * 12); }
+  .top-spacing { margin-top: calc(var(--u) * 4); }
+  .action { font-size: calc(var(--u) * 13); font-weight: 600; color: var(--action); }
+
+  /* Sideways row: mb 24, px 16, gap 12, pb 4. */
+  .hrow { display: flex; align-items: stretch; gap: calc(var(--u) * 12); padding: 0 calc(var(--u) * 16) calc(var(--u) * 4); margin-bottom: calc(var(--u) * 24); }
+
+  /* EventCard: 272 wide, poster 140, badge top/right 12, body p 16 / pt 12. */
+  .event { width: calc(var(--u) * 272); flex-shrink: 0; }
+  .poster { position: relative; height: calc(var(--u) * 140); }
+  .poster :global(.poster-img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: left center; border-radius: calc(var(--u) * 20) calc(var(--u) * 20) 0 0; }
+  .badge { position: absolute; top: calc(var(--u) * 12); right: calc(var(--u) * 12); min-width: calc(var(--u) * 44); padding: calc(var(--u) * 5) calc(var(--u) * 9); border-radius: calc(var(--u) * 12); background: var(--surface); display: flex; flex-direction: column; align-items: center; }
+  .badge-day { font-size: calc(var(--u) * 15); line-height: calc(var(--u) * 18); font-weight: 700; letter-spacing: calc(var(--u) * -0.2); }
+  .badge-month { font-size: calc(var(--u) * 10); line-height: calc(var(--u) * 12); font-weight: 700; letter-spacing: calc(var(--u) * 0.6); color: var(--accentText); }
+  .event-body { padding: calc(var(--u) * 12) calc(var(--u) * 16) calc(var(--u) * 16); }
+  .event-title { font-size: calc(var(--u) * 17); line-height: calc(var(--u) * 22); font-weight: 700; letter-spacing: calc(var(--u) * -0.3); }
+  .event-place { font-size: calc(var(--u) * 13); line-height: calc(var(--u) * 18); color: var(--fg2); margin-top: calc(var(--u) * 2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .event-meta { font-size: calc(var(--u) * 13); line-height: calc(var(--u) * 18); color: var(--fg3); }
+
+  /* SuggestCard / InviteCard: 148 wide, padding 12, centred. */
+  .suggest { position: relative; width: calc(var(--u) * 148); flex-shrink: 0; padding: calc(var(--u) * 12); display: flex; flex-direction: column; align-items: center; }
+  .dismiss { position: absolute; top: calc(var(--u) * 8); right: calc(var(--u) * 8); width: calc(var(--u) * 24); height: calc(var(--u) * 24); display: flex; align-items: center; justify-content: center; }
+  .avatar { width: calc(var(--u) * 48); height: calc(var(--u) * 48); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--onAction); font-size: calc(var(--u) * 17.3); font-weight: 700; }
+  .suggest-name { font-size: calc(var(--u) * 14); font-weight: 700; margin-top: calc(var(--u) * 11); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .suggest-meta { font-size: calc(var(--u) * 11); line-height: calc(var(--u) * 16); color: var(--fg3); margin-top: calc(var(--u) * 3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .reason { margin-bottom: calc(var(--u) * 8); }
+  .add-btn { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 5); align-self: stretch; margin-top: auto; background: var(--ink100); border-radius: calc(var(--u) * 12); padding: calc(var(--u) * 8) 0; font-size: calc(var(--u) * 13); font-weight: 700; }
+  .invite-icon { width: calc(var(--u) * 52); height: calc(var(--u) * 52); border-radius: 50%; background: var(--coral50); display: flex; align-items: center; justify-content: center; }
+  .invite-btn { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 6); align-self: stretch; margin-top: calc(var(--u) * 13); background: var(--coral50); border-radius: 999px; padding: calc(var(--u) * 9) calc(var(--u) * 20); font-size: calc(var(--u) * 13); font-weight: 700; color: var(--action); }
+
+  .post-row { padding: 0 calc(var(--u) * 16); }
+
+  /* FloatingTabBar: bottom 28, sides 16, 72 high, radius 28, white 95 %. */
+  .tabbar { position: absolute; left: calc(var(--u) * 16); right: calc(var(--u) * 16); bottom: calc(var(--u) * 28); height: calc(var(--u) * 72); display: flex; align-items: center; padding: 0 calc(var(--u) * 4); border-radius: calc(var(--u) * 28); background: rgba(255, 255, 255, 0.95); border: calc(var(--u) * 1) solid rgba(0, 0, 0, 0.07); box-shadow: 0 calc(var(--u) * 12) calc(var(--u) * 32) rgba(11, 15, 23, 0.1); }
+  .tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 4); color: var(--ink400); }
+  .tab.active { color: var(--action); }
+  .tab-label { font-size: calc(var(--u) * 10); font-weight: 600; letter-spacing: calc(var(--u) * 0.1); }
+  .plus { width: calc(var(--u) * 46); height: calc(var(--u) * 46); border-radius: calc(var(--u) * 15); background: var(--action); display: flex; align-items: center; justify-content: center; box-shadow: 0 calc(var(--u) * 8) calc(var(--u) * 20) rgba(198, 78, 44, 0.4); }
+</style>
