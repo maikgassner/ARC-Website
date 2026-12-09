@@ -36,7 +36,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { el, svgIcon, initAdmin, inboxChanged, errorText, openLightbox, toast } from '../../lib/admin';
   import {
-    statTile, tileRow, inboxLayout, inboxList, inboxItem, avatar, detailPane, button, chip, chips, checkbox, bubble,
+    statTile, tileRow, inboxLayout, inboxList, inboxItem, avatar, detailPane, button, chip, checkbox, bubble,
     thumb, fieldTile, fieldGrid, emptyState, loadingState, errorState, alertLine, segmented,
     timeAgo, formatNumber, setPageSub, onShortcut,
   } from '../../lib/adminUi';
@@ -145,10 +145,16 @@ import AdminShell from '../../layouts/AdminShell.astro';
     return btn;
   }
 
+  // null: not loaded (the list keeps what it had, the inbox still shows).
+  async function fetchConversations(client: SupabaseClient): Promise<Conversation[] | null> {
+    const { data, error } = await client.rpc('admin_support_conversations');
+    if (error) { console.warn('Conversations not loaded:', error.message); return null; }
+    return (data ?? []) as Conversation[];
+  }
   async function refreshConversations() {
-    const { data, error } = await sb.rpc('admin_support_conversations');
-    if (error) { console.warn('Conversations not loaded:', error.message); return; }
-    conversations = (data ?? []) as Conversation[];
+    const client = sb, my = loadSeq;
+    const list = await fetchConversations(client);
+    if (list && my === loadSeq && client === sb) conversations = list;
   }
 
   // The messages with one person, newest at the bottom. Polled while shown:
@@ -394,17 +400,23 @@ import AdminShell from '../../layouts/AdminShell.astro';
     return true;
   });
 
+  // Inbox and conversations load side by side. A load that an env switch
+  // or a newer Refresh overtook is dropped (loadSeq), so PROD rows never
+  // land on a TEST page.
+  let loadSeq = 0;
   async function load() {
+    const client = sb, my = ++loadSeq;
     if (!loaded) root.replaceChildren(loadingState(5));
-    const { data, error } = await sb.rpc('admin_support_inbox');
+    const [inboxRes, convs] = await Promise.all([client.rpc('admin_support_inbox'), fetchConversations(client)]);
+    if (my !== loadSeq) return;
+    const { data, error } = inboxRes;
     if (error) {
       const msg = error.message.includes('admin_support_inbox') ? 'The support inbox needs migration 0108 on this database.' : errorText(error.message);
       root.replaceChildren(errorState({ message: msg, onRetry: () => { loaded = false; load(); } }));
       return;
     }
     inbox = data as Inbox;
-    if (inbox.support_ready) await refreshConversations();
-    else conversations = [];
+    conversations = inbox.support_ready ? convs ?? conversations : [];
     loaded = true;
     paint();
   }
@@ -469,5 +481,10 @@ import AdminShell from '../../layouts/AdminShell.astro';
     return { rpc, storage } as unknown as SupabaseClient;
   }
 
-  initAdmin((client) => { sb = client; return load(); }, import.meta.env.DEV ? demoClient : undefined);
+  initAdmin((client) => {
+    // Another database: start over (skeleton, no rows of the old one).
+    if (sb && client !== sb) { loaded = false; conversations = []; thread = null; }
+    sb = client;
+    return load();
+  }, import.meta.env.DEV ? demoClient : undefined);
 </script>

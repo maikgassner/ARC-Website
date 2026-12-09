@@ -88,7 +88,7 @@ export function infoDot(text: string) {
 // "n = 8 people" next to a card title. Below `min` it turns amber and says
 // "small sample": read it as a hint, not a result.
 // "1 people", "1 runs" read wrong: the units passed in are plurals.
-export const singular = (unit: string) => (unit === 'people' ? 'person' : unit.replace(/s$/, ''));
+const singular = (unit: string) => (unit === 'people' ? 'person' : unit.replace(/s$/, ''));
 export const countOf = (n: number, unit: string) => `${formatNumber(n)} ${n === 1 ? singular(unit) : unit}`;
 
 export function sampleBadge(n: number, unit: string, min = 20) {
@@ -225,7 +225,7 @@ export const mediaGrid = (...cards: Child[]) => el('div', { class: 'a-media-grid
 
 // The picture area: a picture (img node) or a tinted placeholder with an
 // image icon. topLeft: a dateChip(). bottomLeft: a mediaTag().
-export type MediaTint = 'coral' | 'slate' | 'amber' | 'green' | 'ink';
+type MediaTint = 'coral' | 'slate' | 'amber' | 'green' | 'ink';
 export function mediaCover(o: { picture?: Node | null; tint?: MediaTint; topLeft?: Node; bottomLeft?: Node; tall?: boolean }) {
   return el('div', { class: `a-media${o.tall ? ' tall' : ''}${o.picture ? '' : ` tint-${o.tint ?? 'ink'}`}` },
     o.picture ?? el('span', { class: 'a-media-icon' }, svgIcon(ICON.image, 22, 1.8)),
@@ -287,7 +287,7 @@ export const fieldGrid = (...kids: Child[]) => el('div', { class: 'a-grid2' }, .
 
 // ---------- Data table ----------
 
-export type Column = { label: string; width: string; align?: 'start' | 'end' };
+type Column = { label: string; width: string; align?: 'start' | 'end' };
 export type Row = { cells: Child[]; href?: string; onClick?: () => void; label?: string };
 
 // Rows are links (href) or buttons (onClick); either way they get a chevron.
@@ -370,10 +370,13 @@ export function detailPane(o: { kicker: string; title: string; sub?: Child; asid
 
 // Decision row at the bottom of a detail: danger on the left, the rest on
 // the right, an optional line under it (who gets told, keyboard keys).
-export function decisionBar(o: { start?: Node; actions: Node[]; note?: string }) {
+// keys: the keyboard hint ("Keys: J next"), hidden on touch and narrow screens.
+export function decisionBar(o: { start?: Node; actions: Node[]; note?: string; keys?: string }) {
   return el('div', { class: 'a-decide-wrap' },
     el('div', { class: 'a-decide' }, o.start, el('span', { class: 'a-savebar-gap' }), ...o.actions),
-    o.note && el('p', { class: 'a-decide-note', textContent: o.note }));
+    o.note
+      ? el('p', { class: 'a-decide-note' }, o.note, o.keys && el('span', { class: 'a-decide-keys', textContent: ` ${o.keys}` }))
+      : o.keys && el('p', { class: 'a-decide-note a-decide-keys', textContent: o.keys }));
 }
 
 // Field / Now / Suggested: the current value grey, the suggested one coral.
@@ -524,7 +527,12 @@ export type CardContent = { body: Child[]; sub?: string; aside?: Node | null };
 // not on this database yet (a migration that has not run on PROD): the card
 // or tile hides itself instead of showing an error.
 export class NotAvailable extends Error {}
-export function asyncCard(o: { title: string; sub?: string; wide?: boolean; aside?: Node }, load: () => Promise<CardContent>) {
+// minHeight: the loading placeholder's height in px (charts ~220), so the
+// page doesn't jump when the content comes in.
+// keep: a key for "the same card again" (a Refresh rebuilds the cards). The
+// last content shown under that key stays, dimmed, until the new one is in.
+const shownBodies = new Map<string, HTMLElement>();
+export function asyncCard(o: { title: string; sub?: string; wide?: boolean; aside?: Node; minHeight?: number; keep?: string }, load: () => Promise<CardContent>) {
   const sub = el('p', { class: 'a-card-sub', textContent: o.sub ?? '' });
   sub.hidden = !o.sub;
   const aside = el('div', { class: 'a-card-aside' }, o.aside);
@@ -532,18 +540,35 @@ export function asyncCard(o: { title: string; sub?: string; wide?: boolean; asid
   const node = el('section', { class: 'a-card' + (o.wide ? ' a-wide' : '') },
     el('div', { class: 'a-card-head' }, el('div', { class: 'a-card-head-text' }, el('h2', { class: 'a-card-title', textContent: o.title }), sub), aside),
     body);
+  const waiting = (on: boolean) => {
+    body.classList.toggle('a-stale', on && body.dataset.state === 'stale');
+    body.style.minHeight = on && o.minHeight && body.dataset.state !== 'stale' ? `${o.minHeight}px` : '';
+    if (on) body.setAttribute('aria-busy', 'true'); else body.removeAttribute('aria-busy');
+  };
   const run = () => {
     node.hidden = false;
-    body.replaceChildren(inlineLoading());
+    const before = o.keep ? shownBodies.get(o.keep) : undefined;
+    if (before && before !== body && before.childNodes.length) {
+      body.replaceChildren(...Array.from(before.childNodes));
+      body.dataset.state = 'stale';
+    } else {
+      body.replaceChildren(inlineLoading());
+      body.dataset.state = 'loading';
+    }
+    waiting(true);
     load().then((c) => {
       if (c.sub !== undefined) { sub.textContent = c.sub; sub.hidden = !c.sub; }
       if (c.aside !== undefined) aside.replaceChildren(...(c.aside ? [c.aside] : []), ...(o.aside ? [o.aside] : []));
       body.replaceChildren();
       add(body, ...c.body);
+      body.dataset.state = 'done';
+      if (o.keep) shownBodies.set(o.keep, body);
     }).catch((e: unknown) => {
+      if (o.keep) shownBodies.delete(o.keep);
       if (e instanceof NotAvailable) { node.hidden = true; return; }
       body.replaceChildren(inlineError({ message: errorText(e instanceof Error ? e.message : String(e)), onRetry: run }));
-    });
+      body.dataset.state = 'error';
+    }).finally(() => waiting(false));
   };
   run();
   return node;

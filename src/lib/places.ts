@@ -5,6 +5,7 @@
 // checklist and small helpers. Writes go through admin_save_location() and
 // friends (ARC/supabase/migrations/0089_admin_locations.sql).
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { fetchAllRows } from './admin';
 
 export type Kind = 'dz' | 'tunnel';
 // Every column value a place row or the editor holds.
@@ -20,6 +21,21 @@ export const num = (v: Val): number | null => (typeof v === 'number' && Number.i
 export const list = (v: Val): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 export const isEmpty = (v: Val) => v == null || v === '' || (Array.isArray(v) && v.length === 0);
 
+// A number typed into a form: "4000", "4'000", "4 000", "32.50", "32,50".
+// A comma before exactly 3 digits groups thousands ("1,200" = 1200),
+// any other comma is the decimal mark. null: empty. undefined: not a
+// number ("4000 m", "abc"), the form says so instead of saving nothing.
+export function parseNumberText(raw: string): number | null | undefined {
+  let t = raw.trim();
+  if (!t) return null;
+  t = t.replace(/(\d)['’\s\u00a0\u202f](?=\d{3}(\D|$))/g, '$1');
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
+  else if (/^\d+,\d+$/.test(t)) t = t.replace(',', '.');
+  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(t)) return undefined;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : undefined;
+}
+
 // ---------- Loading ----------
 function toRows(data: unknown, kind: Kind): PlaceRow[] {
   if (!Array.isArray(data)) return [];
@@ -29,25 +45,41 @@ function toRows(data: unknown, kind: Kind): PlaceRow[] {
   });
 }
 
-export async function loadPlaces(sb: SupabaseClient): Promise<{ places: PlaceRow[] } | { error: string }> {
-  const [dz, tu] = await Promise.all([
-    sb.from('dropzones').select('*').order('name'),
-    sb.from('tunnels').select('*').order('name'),
-  ]);
-  const err = dz.error ?? tu.error;
-  if (err) return { error: err.message };
-  const places = [...toRows(dz.data, 'dz'), ...toRows(tu.data, 'tunnel')].sort((a, b) => a.name.localeCompare(b.name));
-  return { places };
+// Every dropzone and tunnel (both tables, past 1000 rows), sorted by name.
+// The one loader for places: columns as in a select ('*', 'name, website').
+export async function loadPlaces(sb: SupabaseClient, columns = '*'): Promise<{ places: PlaceRow[] } | { error: string }> {
+  const all = (table: 'dropzones' | 'tunnels') =>
+    fetchAllRows<unknown>((from, to) => sb.from(table).select(columns).order('name').range(from, to));
+  try {
+    const [dz, tu] = await Promise.all([all('dropzones'), all('tunnels')]);
+    const places = [...toRows(dz, 'dz'), ...toRows(tu, 'tunnel')].sort((a, b) => a.name.localeCompare(b.name));
+    return { places };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+// One key per place name: accents, case, spaces and punctuation don't count
+// ("Skydive Zürich" = "skydive zurich" = "SkydiveZurich").
+export const placeKey = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+// Places by placeKey of their name and of each former name (0154). The
+// current name wins when a former name of another place is the same.
+export function placeIndex<P extends { name: string; former_names?: Val }>(places: P[]): Map<string, P> {
+  const index = new Map<string, P>();
+  for (const p of places) for (const old of list(p.former_names)) { const k = placeKey(old); if (k && !index.has(k)) index.set(k, p); }
+  for (const p of places) { const k = placeKey(p.name); if (k) index.set(k, p); }
+  return index;
 }
 
 // ---------- Field definitions ----------
-export type FieldType = 'text' | 'number' | 'textarea' | 'chips' | 'chipsText' | 'hours' | 'select' | 'address';
+type FieldType = 'text' | 'number' | 'textarea' | 'chips' | 'chipsText' | 'hours' | 'select' | 'address';
 export type Field = { key: string; label: string; type: FieldType; placeholder?: string; hint?: string; suggest?: string[]; options?: [string, string][]; decimal?: boolean };
 
 const FACILITIES = ['Showers', 'Café & bar', 'Packing area', 'Gear rental', 'WiFi', 'Free parking', 'Restaurant', 'Shop', 'Briefing room', 'Video service', 'Kids area', 'Lockers'];
 const STAY = ['Camper-friendly', 'Tent-friendly', 'On-site rooms', 'Bunkhouse', 'Hotels nearby'];
 const TUNNEL_FACILITIES = ['Showers', 'Café & bar', 'Gear rental', 'Lockers', 'Free parking', 'Video service', 'Shop', 'Kids area', 'WiFi'];
-export const AIRCRAFT = ['1× Cessna 208', '1× Pilatus Porter', '1× Twin Otter', '2× Twin Otter', '1× Cessna 182', '1× Skyvan', '1× Casa 212'];
+const AIRCRAFT = ['1× Cessna 208', '1× Pilatus Porter', '1× Twin Otter', '2× Twin Otter', '1× Cessna 182', '1× Skyvan', '1× Casa 212'];
 
 // Picked, not typed. Same list as the app's suggest form.
 const CURRENCIES = ['CHF', 'EUR', 'USD', 'GBP', 'SEK', 'NOK', 'DKK', 'CZK', 'PLN', 'HUF', 'AUD', 'NZD', 'CAD', 'ZAR', 'AED', 'THB'];
@@ -201,7 +233,7 @@ export function serializeHours(values: string[]): string {
 // One checklist for the list ("Info complete 6/8", "Missing altitude, hours")
 // and the editor's Checklist card. Worked out in the browser from the
 // columns. A calendar link counts as "has hours".
-export type CheckItem = { label: string; short: string; done: boolean; field: string };
+type CheckItem = { label: string; short: string; done: boolean; field: string };
 export function checklist(kind: Kind, v: Values): CheckItem[] {
   const has = (k: string) => !isEmpty(v[k]);
   const items: CheckItem[] = [
@@ -257,8 +289,9 @@ const COUNTRY_ALIASES = (() => {
   map.set(fold('United Kingdom'), 'GB UK Vereinigtes Königreich England');
   return map;
 })();
+// Former names too: the editor's hint says search finds the place under them.
 export const haystack = (p: PlaceRow) =>
-  fold([p.name, str(p.country), str(p.location), str(p.address), COUNTRY_ALIASES.get(fold(countryOf(p)))].filter(Boolean).join(' '));
+  fold([p.name, ...list(p.former_names), str(p.country), str(p.location), str(p.address), COUNTRY_ALIASES.get(fold(countryOf(p)))].filter(Boolean).join(' '));
 
 // ---------- Links between the pages ----------
 // Dev preview (?demo) carries over so the fake data stays on.

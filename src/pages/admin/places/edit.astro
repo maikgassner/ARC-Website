@@ -115,6 +115,13 @@ import AdminShell from '../../../layouts/AdminShell.astro';
     .pe :global(.pe-rail) { position: sticky; top: 24px; }
   }
   @media (max-width: 700px) {
+    /* Save bar in one row: Delete as text left, the count, Save right. */
+    .pe :global(.a-savebar) { flex-wrap: nowrap; gap: var(--s2); padding-top: 10px; padding-bottom: 10px; }
+    .pe :global(.a-savebar .pe-cancel) { display: none; }
+    .pe :global(.a-savebar .a-btn.danger) { flex-shrink: 0; padding-right: 0; }
+    .pe :global(.a-savebar .a-savebar-gap) { display: none; }
+    .pe :global(.a-savebar .a-savebar-status) { flex: 1; min-width: 0; text-align: right; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pe :global(.a-savebar [data-save]) { flex-shrink: 0; }
     .pe :global(.pe-days) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .pe :global(.pe-cam) { grid-template-columns: 64px minmax(0, 1fr); }
     .pe :global(.pe-cam img), .pe :global(.pe-cam .pe-noimg) { width: 64px; height: 44px; }
@@ -133,7 +140,7 @@ import AdminShell from '../../../layouts/AdminShell.astro';
   import { richTextEditor } from '../../../lib/richText';
   import { parseCoords, placeFromMapsUrl, isShortMapsLink, urlIn, cityOf, formatAddress, searchAddress, searchAddressNow, reverseGeocode, type Geo } from '../../../lib/maps';
   import {
-    FIELDS, SHARED_KEYS, CURRENCY_BY_COUNTRY, FT_PER_M, WEEKDAYS, WEEKDAYS_SHORT, fieldOf, loadPlaces, checklist, seasonText, parseSeason,
+    FIELDS, SHARED_KEYS, CURRENCY_BY_COUNTRY, parseNumberText, FT_PER_M, WEEKDAYS, WEEKDAYS_SHORT, fieldOf, loadPlaces, placeIndex, placeKey, checklist, seasonText, parseSeason,
     parseHours, serializeHours, str, num, list, isEmpty, metres, townOf, kindLabel, editUrl, withDemo, fnErrorText, readDraft, readLogos,
     base64Blob, slug, toJpeg, webcamImageUrl, type Kind, type Val, type Values, type PlaceRow, type Field, type Draft,
   } from '../../../lib/places';
@@ -239,11 +246,24 @@ import AdminShell from '../../../layouts/AdminShell.astro';
 
   // ---------- Fields ----------
 
-  function numberValue(f: Field, raw: string): number | null {
-    if (raw === '') return null;
-    const n = Number(raw.replace(/['\s]/g, '').replace(',', '.'));
-    if (!Number.isFinite(n) || n < 0) return null;
+  // A number field holds the number, or the typed text while it is not one
+  // ("4000 m"): validate() flags that text, so it never saves as empty.
+  const NOT_A_NUMBER = 'Numbers only, e.g. 4000';
+  function numberValue(f: Field, raw: string): Val {
+    const n = parseNumberText(raw);
+    if (n === undefined) return raw;
+    if (n === null) return null;
     return f.decimal ? Math.round(n * 100) / 100 : Math.round(n);
+  }
+  const isNumberField = (kind: Kind, key: string) => fieldOf(kind, key)?.type === 'number';
+
+  // One field's error on its tile, without the save toast (number fields on blur).
+  function showFieldError(key: string, text: string) {
+    errors[key] = text;
+    const wrap = byKey(key);
+    wrap?.querySelector('.a-field')?.classList.add('invalid');
+    const p = wrap?.querySelector<HTMLElement>('.a-field-error');
+    if (p) { p.hidden = false; p.textContent = text; }
   }
 
   function textField(f: Field) {
@@ -257,6 +277,7 @@ import AdminShell from '../../../layouts/AdminShell.astro';
       setVal(f.key, isNum ? numberValue(f, input.value) : input.value);
       if (f.key === 'name' && !original) paintHead();
     });
+    if (isNum) input.addEventListener('blur', () => { if (parseNumberText(input.value) === undefined) showFieldError(f.key, NOT_A_NUMBER); });
     const renaming = f.key === 'name' && original !== null;
     return tile(f.key, f.label, input, renaming ? 'Renaming keeps photos, reviews, favourites and home DZs.' : f.hint);
   }
@@ -922,6 +943,7 @@ import AdminShell from '../../../layouts/AdminShell.astro';
         ];
 
     const cancel = button({ label: 'Cancel', kind: 'secondary', onClick: leave });
+    cancel.classList.add('pe-cancel'); // hidden on phones: the back link leaves too
     const save = button({ label: 'Save changes', onClick: () => void saveNow() });
     save.setAttribute('data-save', '');
     root.replaceChildren(
@@ -1061,6 +1083,7 @@ import AdminShell from '../../../layouts/AdminShell.astro';
   function validate(): Record<string, string> {
     const { kind, original, values: v } = cur();
     const out: Record<string, string> = {};
+    for (const [k, x] of Object.entries(v)) if (typeof x === 'string' && parseNumberText(x) === undefined && isNumberField(kind, k)) out[k] = NOT_A_NUMBER;
     const name = str(v.name).trim();
     if (!name) out.name = 'Give the place a name.';
     else if (name !== original && places.some((p) => p.kind === kind && p.name !== original && p.name.toLowerCase() === name.toLowerCase()))
@@ -1208,8 +1231,13 @@ import AdminShell from '../../../layouts/AdminShell.astro';
     const name = params.get('name');
     const demo = import.meta.env.DEV && params.has('demo');
     if (name) {
-      const p = places.find((x) => x.name === name && (!kindParam || x.kind === kindParam));
+      // Exact name first, then case, accents and former names (an old link,
+      // a name typed by hand). Found by another spelling: the URL becomes
+      // the place's own edit link.
+      const ofKind = places.filter((x) => !kindParam || x.kind === kindParam);
+      const p = ofKind.find((x) => x.name === name) ?? placeIndex(ofKind).get(placeKey(name));
       if (!p) { showMissing(name); return; }
+      if (p.name !== name || p.kind !== kindParam) history.replaceState(null, '', editUrl(p));
       await openPlace(p.kind, p);
       // Dev preview of "Fill from website" (amber fields): &fill
       if (demo && params.has('fill')) root.querySelector<HTMLButtonElement>('.pe-rail .a-btn.primary')?.click();
@@ -1234,11 +1262,14 @@ import AdminShell from '../../../layouts/AdminShell.astro';
     location.replace(withDemo('/admin/places'));
   }
 
+  // Env switch, Refresh and Sign out ask first (canLeave): on Cancel the
+  // page keeps its database, its client and the changes.
   initAdmin((client, e) => {
-    if (ed && dirty() && !confirm('Reload and discard your changes?')) return;
     sb = client; env = e;
     discard();
     ed = null;
     return load();
-  }, import.meta.env.DEV ? placesDemoClient : undefined);
+  }, import.meta.env.DEV ? placesDemoClient : undefined, {
+    canLeave: () => !(ed && dirty()) || confirm('Discard your changes?'),
+  });
 </script>

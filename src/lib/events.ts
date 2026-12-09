@@ -18,13 +18,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ENVS, type Env } from './admin';
 import { searchAddressNow } from './maps';
-import { withDemo } from './places';
+import { withDemo, loadPlaces, placeIndex, placeKey, list } from './places';
 
 // ---------- Event types ----------
 // events.category, same keys as the app. One list: a new type (for example
 // a tunnel camp, once its migration is on both databases) is one line here.
 // tint: the card's placeholder colour on the events list.
-export type Tint = 'coral' | 'slate' | 'amber' | 'green' | 'ink';
+type Tint = 'coral' | 'slate' | 'amber' | 'green' | 'ink';
 export const EVENT_TYPES: readonly { value: string; label: string; tint: Tint }[] = [
   { value: 'boogie', label: 'Boogie', tint: 'coral' },
   { value: 'skills_camp', label: 'Skills camp', tint: 'slate' },
@@ -43,11 +43,11 @@ export type Fit = 'top' | 'center' | 'bottom' | 'whole';
 export const FITS: { value: Fit; label: string }[] = [
   { value: 'top', label: 'Top' }, { value: 'center', label: 'Middle' }, { value: 'bottom', label: 'Bottom' }, { value: 'whole', label: 'Whole' },
 ];
-export const readFit = (v: unknown): Fit | null => (v === 'top' || v === 'center' || v === 'bottom' || v === 'whole' ? v : null);
+const readFit = (v: unknown): Fit | null => (v === 'top' || v === 'center' || v === 'bottom' || v === 'whole' ? v : null);
 
 // Cover pictures: what the app accepts too, at most 8 MB.
-export const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-export const COVER_MAX = 8 * 1024 * 1024;
+const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const COVER_MAX = 8 * 1024 * 1024;
 export const coverProblem = (f: File): string | null =>
   !COVER_TYPES.includes(f.type) ? 'Pick a JPEG, PNG or WebP picture.' : f.size > COVER_MAX ? 'That picture is over 8 MB.' : null;
 
@@ -59,7 +59,7 @@ export const coverProblem = (f: File): string | null =>
 // manual: events made in the portal ("New event"): source 'admin'.
 export type Source = { id: string; label: string; short: string; organizer: string; page: string; skipTypes?: string[] }
   & ({ kind: 'elfsight'; widget: string } | { kind: 'page' } | { kind: 'manual' });
-export const MANUAL: Source = { kind: 'manual', id: 'admin', label: 'Created here', short: 'Arc', organizer: '', page: '' };
+const MANUAL: Source = { kind: 'manual', id: 'admin', label: 'Created here', short: 'Arc', organizer: '', page: '' };
 export const SOURCES: Source[] = [
   { kind: 'elfsight', id: 'swissskydive', label: 'Swiss Skydive calendar', short: 'Swiss Skydive', organizer: 'Swiss Skydive',
     page: 'https://home.swissskydive.org/eventskalendar', widget: '395c7aa7-b567-4849-8b41-3911faa0b3a3', skipTypes: ['Association'] },
@@ -69,11 +69,11 @@ export const SOURCES: Source[] = [
   { kind: 'page', id: 'movingdays', label: 'Moving Days', short: 'Moving Days', organizer: 'Moving Days', page: 'https://movingdayscamp.com' },
 ];
 // 'admin': made in the portal. 'arc': made in the app by an admin as Arc (0193).
-export const isArcSource = (source: string | null) => source === 'admin' || source === 'arc';
+const isArcSource = (source: string | null) => source === 'admin' || source === 'arc';
 export const sourceName = (source: string) => SOURCES.find((s) => s.id === source)?.short ?? source;
 
 // ---------- Small readers for untrusted JSON ----------
-export type Obj = Record<string, unknown>;
+type Obj = Record<string, unknown>;
 export const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
 export const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 export const txt = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
@@ -102,7 +102,7 @@ export type EventRow = {
   going: number | null;
 };
 
-export function readEvent(raw: unknown): EventRow | null {
+function readEvent(raw: unknown): EventRow | null {
   const r = obj(raw);
   const id = txt(r.id);
   if (!id) return null;
@@ -119,7 +119,7 @@ export function readEvent(raw: unknown): EventRow | null {
   };
 }
 
-export const EVENT_COLUMNS = '*, event_attendees(count)';
+const EVENT_COLUMNS = '*, event_attendees(count)';
 
 // Every event the admin can see, oldest first, with the "going" count. If
 // the count cannot be read (embedding refused), the list loads without it.
@@ -139,6 +139,8 @@ export async function loadEvents(sb: SupabaseClient): Promise<EventRow[] | { err
 export async function loadEvent(sb: SupabaseClient, id: string): Promise<EventRow | null | { error: string }> {
   const res = await sb.from('events').select(EVENT_COLUMNS).eq('id', id).maybeSingle();
   if (!res.error) return readEvent(res.data);
+  // Not a uuid (a cut-off or hand-typed link): no such event, nothing to retry.
+  if (res.error.code === '22P02') return null;
   console.warn('Going count not loaded:', res.error.message);
   const plain = await sb.from('events').select('*').eq('id', id).maybeSingle();
   return plain.error ? { error: plain.error.message } : readEvent(plain.data);
@@ -187,29 +189,26 @@ export const eventPhotoUrl = (env: Env, path: string) =>
   path.startsWith('/') || path.startsWith('blob:') ? path : `${ENVS[env].url}/storage/v1/object/public/event-photos/${path.split('/').map(encodeURIComponent).join('/')}`;
 
 // ---------- Places on Arc ----------
-export type Place = { name: string; kind: 'dz' | 'tunnel'; lat: number | null; lng: number | null; website: string | null };
+export type Place = { name: string; kind: 'dz' | 'tunnel'; lat: number | null; lng: number | null; website: string | null; former_names: string[] };
 
 export async function loadEventPlaces(sb: SupabaseClient): Promise<Place[] | { error: string }> {
-  const [dz, tu] = await Promise.all([
-    sb.from('dropzones').select('name, lat, lng, website'),
-    sb.from('tunnels').select('name, lat, lng, website'),
-  ]);
-  const error = dz.error ?? tu.error;
-  if (error) return { error: error.message };
-  const read = (kind: Place['kind']) => (raw: unknown): Place | null => {
-    const r = obj(raw);
-    const name = txt(r.name);
-    const n = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
-    return name ? { name, kind, lat: n(r.lat), lng: n(r.lng), website: optTxt(r.website) } : null;
-  };
-  return [...arr(dz.data).map(read('dz')), ...arr(tu.data).map(read('tunnel'))].filter((p): p is Place => !!p);
+  const res = await loadPlaces(sb, 'name, lat, lng, website, former_names');
+  if ('error' in res) return res;
+  const n = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
+  return res.places.filter((p) => p.name).map((p) => ({
+    name: p.name, kind: p.kind, lat: n(p.lat), lng: n(p.lng), website: optTxt(p.website), former_names: list(p.former_names),
+  }));
 }
 
 // The Arc place an event is at: its dz_name, else the start of `place`
-// ("Windwerk Winterthur, Industriestrasse 1"). Null: free text only.
+// ("Windwerk Winterthur, Industriestrasse 1"). Matched by placeKey, so case,
+// accents and former names find it too. Null: free text only.
+const indexes = new WeakMap<Place[], Map<string, Place>>();
 export function placeOfEvent(e: EventRow, places: Place[]): Place | null {
-  if (e.dz_name) { const p = places.find((x) => x.name === e.dz_name); if (p) return p; }
-  return places.find((p) => e.place === p.name || e.place.startsWith(`${p.name},`)) ?? null;
+  let index = indexes.get(places);
+  if (!index) { index = placeIndex(places); indexes.set(places, index); }
+  const at = (name: string | null) => (name ? index.get(placeKey(name)) ?? null : null);
+  return at(e.dz_name) ?? at(e.place) ?? at(e.place.split(',')[0]);
 }
 // What the list shows as the place: the Arc place, else the first part of the text.
 export const placeLabel = (e: EventRow) => e.dz_name ?? e.place.split(',')[0].trim();
@@ -294,7 +293,7 @@ export function matchPlace(places: Place[], it: Pick<Draft, 'locName' | 'locAddr
   return town ? places.find((p) => norm(p.name).split(' ').includes(town)) ?? null : null;
 }
 
-export function guessCategory(it: { type: string; title: string }): string {
+function guessCategory(it: { type: string; title: string }): string {
   const t = `${it.type} ${it.title}`.toLowerCase();
   if (/competition|championship|meisterschaft|world cup|\bcup\b|nationals|\bwm\b|\bsm\b/.test(t)) return 'competition';
   if (/boogie|festival|fest\b/.test(t)) return 'boogie';
@@ -306,7 +305,7 @@ export function guessCategory(it: { type: string; title: string }): string {
   return '';
 }
 
-export function guessDiscs(it: { title: string; description: string }, place: Place | null): string[] {
+function guessDiscs(it: { title: string; description: string }, place: Place | null): string[] {
   const t = `${it.title} ${it.description}`.toLowerCase();
   const out = new Set<string>();
   if (place?.kind === 'tunnel' || /\bindoor\b|tunnel/.test(t)) out.add('Tunnel');
@@ -426,7 +425,9 @@ export async function saveDraft(sb: SupabaseClient, it: Draft, places: Place[]):
     title: it.title.trim(), event_date: it.start, end_date: it.end && it.end !== it.start ? it.end : null,
     // Arc shows `place`: the dropzone, then the address (if any).
     place: address.toLowerCase().startsWith(dzText.toLowerCase()) ? address : [dzText, address].filter(Boolean).join(', '),
-    dz_name: p?.kind === 'dz' ? p.name : null,
+    // The app finds a place's events by dz_name, for tunnels too
+    // (ARC/utils/events.ts loadEventsAt), so every Arc place sets it.
+    dz_name: p?.name ?? null,
     lat: pin?.lat ?? p?.lat ?? null, lng: pin?.lng ?? p?.lng ?? null, photo_path,
     description: it.description.trim(), discs: it.discs, website: it.link?.trim() || null,
     category: it.category || null,

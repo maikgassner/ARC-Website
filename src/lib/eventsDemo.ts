@@ -55,6 +55,7 @@ export function eventsDemoClient(): SupabaseClient {
     const api = {
       select: () => api,
       order: () => api,
+      range: () => api,
       eq: (k: string, v: unknown) => { filters.push((r) => r[k] === v); return api; },
       in: (k: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[k])); return api; },
       match: (m: Row) => { filters.push((r) => Object.entries(m).every(([k, v]) => r[k] === v)); return api; },

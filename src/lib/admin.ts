@@ -1,5 +1,6 @@
 // Shared by the admin pages (/admin moderation, /admin/places).
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { errorState } from './adminUi';
 
 // Publishable keys — public by design, same as in the app.
 export const ENVS = {
@@ -8,11 +9,11 @@ export const ENVS = {
 } as const;
 export type Env = keyof typeof ENVS;
 
-export function loadEnv(): Env {
+function loadEnv(): Env {
   try { if (localStorage.getItem('arc-admin-env') === 'test') return 'test'; } catch {}
   return 'prod';
 }
-export function saveEnv(env: Env) {
+function saveEnv(env: Env) {
   try { localStorage.setItem('arc-admin-env', env); } catch {}
 }
 
@@ -22,7 +23,7 @@ export function saveEnv(env: Env) {
 // left several auth clients on the same storage key ("Multiple GoTrueClient
 // instances" warning).
 const clients: Partial<Record<Env, SupabaseClient>> = {};
-export function makeClient(env: Env): SupabaseClient {
+function makeClient(env: Env): SupabaseClient {
   return (clients[env] ??= createClient(ENVS[env].url, ENVS[env].key, { auth: { storageKey: `arc-admin-${env}` } }));
 }
 
@@ -69,7 +70,7 @@ export function svgIcon(d: string, size = 16, weight = 3) {
   return s;
 }
 
-export function makeToast(node: HTMLElement) {
+function makeToast(node: HTMLElement) {
   let timer: number | undefined;
   return (msg: string) => {
     node.textContent = msg;
@@ -109,12 +110,16 @@ export function openLightbox(src: string) {
 }
 
 type Ready = (sb: SupabaseClient, env: Env) => void | Promise<void>;
+// canLeave: asked before an env switch, Refresh or Sign out reloads the
+// page's content. A page with unsaved changes asks the admin there and
+// returns false on Cancel: then nothing changes (env, stored env, label).
+type AdminOptions = { canLeave?: () => boolean };
 
 // Wires the shared AdminShell chrome: env pills, login, sign-out, refresh.
 // `onReady` runs whenever a signed-in client is available (after load,
 // login, env switch or refresh); the page renders into [data-app].
 // `demo` (dev server + ?demo only) skips auth with a fake client.
-export function initAdmin(onReady: Ready, demo?: () => SupabaseClient) {
+export function initAdmin(onReady: Ready, demo?: () => SupabaseClient, opts: AdminOptions = {}) {
   const loginForm = q<HTMLFormElement>('[data-login]');
   const signOutBtn = q<HTMLButtonElement>('[data-signout]');
   const refreshBtn = q<HTMLButtonElement>('[data-refresh]');
@@ -149,12 +154,32 @@ export function initAdmin(onReady: Ready, demo?: () => SupabaseClient) {
     if (name) paintUser(user.id, name);
   };
 
+  // A page whose onReady throws gets "Try again" instead of an endless
+  // skeleton. The page's own nodes are hidden meanwhile, not removed.
+  let failed: { box: HTMLElement; hid: HTMLElement[] } | null = null;
+  const clearFailed = () => {
+    if (!failed) return;
+    failed.box.remove();
+    failed.hid.forEach((n) => { n.hidden = false; });
+    failed = null;
+  };
   const ready = async () => {
     statusEl.textContent = '';
     app.hidden = false;
-    badges.check(sb);
-    await onReady(sb, env);
+    clearFailed();
+    badges.check(sb, env);
+    try {
+      await onReady(sb, env);
+    } catch (e) {
+      console.error('Admin page failed to load:', e);
+      const hid = Array.from(app.children).filter((n): n is HTMLElement => n instanceof HTMLElement && !n.hidden);
+      hid.forEach((n) => { n.hidden = true; });
+      const box = errorState({ message: `Couldn't load this page. ${e instanceof Error ? e.message : String(e)}`, onRetry: () => void ready() });
+      app.prepend(box);
+      failed = { box, hid };
+    }
   };
+  const mayLeave = () => !opts.canLeave || opts.canLeave();
 
   async function start() {
     paintEnv();
@@ -187,19 +212,43 @@ export function initAdmin(onReady: Ready, demo?: () => SupabaseClient) {
     if (error) { statusEl.textContent = `Sign-in failed: ${error.message}`; return; }
     start();
   });
-  signOutBtn.addEventListener('click', async () => { await sb.auth.signOut(); start(); });
+  signOutBtn.addEventListener('click', async () => {
+    if (!mayLeave()) return;
+    await sb.auth.signOut();
+    start();
+  });
   refreshBtn.addEventListener('click', () => {
+    if (!mayLeave()) return;
     refreshBtn.classList.remove('spin'); void refreshBtn.offsetWidth; refreshBtn.classList.add('spin');
     ready();
   });
+  // Asked before anything changes: on Cancel the env, the stored env and
+  // the PROD / TEST label all stay, and so does the page's client.
   envBtns.forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.env === env) return;
-    env = b.dataset.env as Env;
+    const next = b.dataset.env === 'test' ? 'test' : 'prod';
+    if (next === env) return;
+    if (!mayLeave()) { paintEnv(); return; }
+    env = next;
     saveEnv(env);
     start();
   }));
 
   start();
+}
+
+// PostgREST answers at most 1000 rows per request (Supabase's max_rows), so
+// a longer list (every dropzone) would silently stop there: page through it
+// in steps of 1000 (same as ARC/utils/fetchAllRows.ts). The query needs a
+// unique order, or rows can repeat or go missing between pages.
+const PAGE_ROWS = 1000;
+export async function fetchAllRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE_ROWS) {
+    const { data, error } = await page(from, from + PAGE_ROWS - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE_ROWS) return rows;
+  }
 }
 
 // A database function that isn't there (yet): PostgREST answers PGRST202
@@ -217,16 +266,34 @@ export function isMissingFunction(error: { code?: string; message?: string } | n
 // page says the inbox changed (inboxChanged() after a decision or reply).
 // Hidden at 0, on any error, and for good while the function is missing
 // (PROD before 0211) until the next sign-in, Refresh or env switch.
-export const INBOX_CHANGED = 'arc-admin:inbox-changed';
+const INBOX_CHANGED = 'arc-admin:inbox-changed';
 export const inboxChanged = () => document.dispatchEvent(new Event(INBOX_CHANGED));
 
 type InboxCounts = { moderation?: { total?: unknown }; support?: { total?: unknown } };
 const BADGE_IDS = ['moderation', 'support'] as const;
 
+// The last counts per database stay in sessionStorage, so the next page
+// paints them before its first frame (inline script in Sidebar.astro) and
+// then refreshes them.
+const badgeKey = (env: Env) => `arc-admin-badges-${env}`;
 function navBadges() {
   let client: SupabaseClient | null = null;
+  let clientEnv: Env = 'prod';
   let missing = false;
   let seq = 0;
+  const remember = (counts: Partial<Record<typeof BADGE_IDS[number], number>>) => {
+    try { sessionStorage.setItem(badgeKey(clientEnv), JSON.stringify(counts)); } catch (e) { console.warn('Sidebar counts not kept for the next page:', e); }
+  };
+  const remembered = (env: Env): Partial<Record<typeof BADGE_IDS[number], number>> => {
+    try {
+      const raw: unknown = JSON.parse(sessionStorage.getItem(badgeKey(env)) ?? '{}');
+      const o = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+      return Object.fromEntries(BADGE_IDS.map((id) => [id, Number(o[id]) || 0]));
+    } catch (e) {
+      console.warn('Kept sidebar counts unreadable:', e);
+      return {};
+    }
+  };
   const paint = (counts: Partial<Record<typeof BADGE_IDS[number], number>>) => {
     for (const id of BADGE_IDS) {
       const b = document.querySelector<HTMLElement>(`[data-nav-badge="${id}"]`);
@@ -236,7 +303,7 @@ function navBadges() {
       b.textContent = n > 0 ? (n > 99 ? '99+' : String(n)) : '';
     }
   };
-  const hide = () => paint({});
+  const hide = () => { paint({}); remember({}); };
   const total = (v: { total?: unknown } | undefined) => { const n = Number(v?.total); return Number.isFinite(n) ? n : 0; };
   async function refresh() {
     const sb = client;
@@ -252,7 +319,9 @@ function navBadges() {
         return;
       }
       const d = (data ?? null) as InboxCounts | null;
-      paint({ moderation: total(d?.moderation), support: total(d?.support) });
+      const counts = { moderation: total(d?.moderation), support: total(d?.support) };
+      paint(counts);
+      remember(counts);
     } catch (e) {
       // Demo clients without rpc land here too.
       if (my === seq) { console.warn('Sidebar counts not loaded:', e); hide(); }
@@ -262,8 +331,14 @@ function navBadges() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refresh(); });
   document.addEventListener(INBOX_CHANGED, () => { void refresh(); });
   return {
-    check(sb: SupabaseClient) { client = sb; missing = false; void refresh(); },
-    stop() { client = null; seq++; hide(); },
+    check(sb: SupabaseClient, env: Env) {
+      if (client !== sb) paint(remembered(env)); // another database: its last counts, then fresh ones
+      client = sb; clientEnv = env; missing = false; void refresh();
+    },
+    stop() {
+      client = null; seq++; paint({});
+      for (const env of Object.keys(ENVS) as Env[]) try { sessionStorage.removeItem(badgeKey(env)); } catch (e) { console.warn('Kept sidebar counts not cleared:', e); }
+    },
   };
 }
 
@@ -274,12 +349,6 @@ export function errorText(message: string): string {
     : message.includes('Could not find the function')
       ? 'The admin functions are missing in this database. Run the admin migrations (0087, 0089) here first.'
       : `Error: ${message}`;
-}
-
-// Shown in [data-status] by pages when an RPC fails.
-export function showError(message: string) {
-  q<HTMLElement>('[data-app]').hidden = true;
-  q<HTMLElement>('[data-status]').textContent = errorText(message);
 }
 
 // Any image file / blob → something drawable with its pixel size. SVG goes

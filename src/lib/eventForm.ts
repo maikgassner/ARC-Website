@@ -14,8 +14,8 @@ import {
   arr, obj, txt, type Draft, type DraftErrors, type Fit, type Place,
 } from './events';
 
-export type FormCtx = { sb: SupabaseClient; env: Env; places: Place[] };
-export type FormMode = 'new' | 'edit' | 'import';
+type FormCtx = { sb: SupabaseClient; env: Env; places: Place[] };
+type FormMode = 'new' | 'edit' | 'import';
 
 // The picture in the app's square frame, cut or whole like in the app.
 export function framed(src: string, fit: Fit | null, cls: string) {
@@ -64,7 +64,7 @@ export function eventEditor(ctx: FormCtx, it: Draft, o: {
   onDelete?: () => Promise<void>;
   onSkip?: () => Promise<void>;
 }) {
-  const { sb, env, places } = ctx;
+  const { sb, places } = ctx;
   const readOnly = o.mode === 'edit' && !it.mine;
   const initial = snap(it);
   const fromWeb = new Set<string>();

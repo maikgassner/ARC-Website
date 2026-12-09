@@ -171,7 +171,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     card, statTile, tileRow, segmented, pillSelect, fieldTile, button, badge, avatar, externalLink, dataTable, saveBar, stepper,
     checkbox, alertLine, emptyState, formatNumber,
   } from '../../lib/adminUi';
-  import { FT_PER_M, fnErrorText, readDraft, readLogos, base64Blob, slug, type Kind } from '../../lib/places';
+  import { FT_PER_M, fnErrorText, readDraft, readLogos, base64Blob, slug, loadPlaces, placeIndex, placeKey, num, str, type Kind } from '../../lib/places';
   import { placesDemoClient } from '../../lib/placesDemo';
 
   // south, west, north, east. Each region is cut into ~15°×20° tiles below,
@@ -243,7 +243,6 @@ import AdminShell from '../../layouts/AdminShell.astro';
   const logoBox = el('div', { class: 'im-block' });
 
   const hostOf = (u: string) => { try { return new URL(/^https?:/i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
-  const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
   function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
     const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lng - a.lng) * r / 2) ** 2;
@@ -348,17 +347,14 @@ import AdminShell from '../../layouts/AdminShell.astro';
   }
 
   // Same name, same website or (OSM points) within 2 km of a place in Arc.
+  // Former names count too (a place renamed since OSM was mapped).
   async function buildDupOf(): Promise<((c: Cand) => string | undefined) | null> {
-    const [dz, tu] = await Promise.all([
-      sb.from('dropzones').select('name, lat, lng, website'),
-      sb.from('tunnels').select('name, lat, lng, website'),
-    ]);
-    const err = dz.error ?? tu.error;
-    if (err) { setSummary(errorText(err.message), true); return null; }
-    const existing = [...(dz.data ?? []), ...(tu.data ?? [])] as Existing[];
-    const names = new Map(existing.map((p) => [norm(p.name), p.name]));
+    const res = await loadPlaces(sb, 'name, lat, lng, website, former_names');
+    if ('error' in res) { setSummary(errorText(res.error), true); return null; }
+    const existing: Existing[] = res.places.map((p) => ({ name: p.name, lat: num(p.lat), lng: num(p.lng), website: str(p.website) || null }));
+    const names = placeIndex(res.places);
     const hosts = new Map(existing.filter((p) => p.website).map((p) => [hostOf(p.website ?? ''), p.name]));
-    return (c: Cand) => names.get(norm(c.name)) ?? (c.host ? hosts.get(c.host) : undefined)
+    return (c: Cand) => names.get(placeKey(c.name))?.name ?? (c.host ? hosts.get(c.host) : undefined)
       ?? (isNaN(c.lat) ? undefined : existing.find((p) => p.lat != null && p.lng != null && km({ lat: p.lat, lng: p.lng }, c) < 2)?.name);
   }
 
@@ -471,12 +467,13 @@ import AdminShell from '../../layouts/AdminShell.astro';
     render();
   }
 
-  async function takenNames(): Promise<Record<Kind, Set<string>> | null> {
-    const [dz, tu] = await Promise.all([sb.from('dropzones').select('name'), sb.from('tunnels').select('name')]);
-    const err = dz.error ?? tu.error;
-    if (err) { toast(`Places not loaded: ${err.message}`); return null; }
-    const names = (rows: unknown) => new Set((Array.isArray(rows) ? rows : []).map((p) => norm(String((p as { name?: unknown }).name ?? ''))));
-    return { dz: names(dz.data), tunnel: names(tu.data) };
+  // Names in use per kind, by placeKey: current and former names, each to
+  // the place's current name.
+  async function takenNames(): Promise<Record<Kind, Map<string, string>> | null> {
+    const res = await loadPlaces(sb, 'name, former_names');
+    if ('error' in res) { toast(`Couldn't load the places. ${res.error}`); return null; }
+    const names = (k: Kind) => new Map([...placeIndex(res.places.filter((p) => p.kind === k))].map(([key, p]) => [key, p.name]));
+    return { dz: names('dz'), tunnel: names('tunnel') };
   }
 
   // Prefer the address from the place's own site (geocoded like the editor
@@ -518,7 +515,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     catch (e) { console.warn('Country lookup failed', e); return null; }
   }
 
-  async function importOne(c: Cand, taken: Record<Kind, Set<string>>) {
+  async function importOne(c: Cand, taken: Record<Kind, Map<string, string>>) {
     const set = (s: string, err = false) => { c.state = s; c.err = err; render(); };
     set('Reading website…');
     const { data, error } = await sb.functions.invoke('admin-fill-from-website', { body: { url: c.website, kind: c.kind } });
@@ -536,10 +533,11 @@ import AdminShell from '../../layouts/AdminShell.astro';
     else if (d.category === 'dropzone') c.kind = 'dz';
     const name = (c.forceName || d.name || c.name).trim();
     if (PARAGLIDING.test([name, d.description, d.website].join(' '))) return set('Skipped. Paragliding, not skydiving', true);
-    if (taken[c.kind].has(norm(name))) { c.nameTaken = true; return set(`Skipped. “${name}” already exists`, true); }
+    const same = taken[c.kind].get(placeKey(name));
+    if (same) { c.nameTaken = true; return set(same === name ? `Skipped. “${name}” already exists` : `Skipped. Already in Arc as “${same}”`, true); }
     // A DZ and its tunnel must not share a name: the app links places by name.
     const other: Kind = c.kind === 'dz' ? 'tunnel' : 'dz';
-    if (taken[other].has(norm(name))) {
+    if (taken[other].has(placeKey(name))) {
       c.nameTaken = true;
       return set(`Skipped. A ${other === 'dz' ? 'dropzone' : 'tunnel'} is already called “${name}”. Add it by hand under its own name`, true);
     }
@@ -570,7 +568,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const { error: saveErr } = await sb.rpc('admin_save_location', { p_kind: c.kind, p_original_name: null, p_data: payload });
     if (saveErr?.message.includes('duplicate key')) c.nameTaken = true;
     if (saveErr) return set(saveErr.message.includes('duplicate key') ? `Skipped. “${name}” already exists` : `Not saved: ${saveErr.message}`, true);
-    taken[c.kind].add(norm(name));
+    taken[c.kind].set(placeKey(name), name);
     c.added = true;
     set(`Added as “${name}”${d.notes ? `. ${d.notes}` : ''}`);
   }
@@ -806,17 +804,11 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
   async function findLogos() {
     logoBusy = true; logoErr.textContent = ''; renderLogos();
-    const [dz, tu] = await Promise.all([
-      sb.from('dropzones').select('name, website').is('avatar_path', null).not('website', 'is', null).order('name'),
-      sb.from('tunnels').select('name, website').is('avatar_path', null).not('website', 'is', null).order('name'),
-    ]);
-    const err = dz.error ?? tu.error;
-    if (err) { logoBusy = false; logoErr.textContent = errorText(err.message); renderLogos(); return; }
-    const rowsOf = (data: unknown, k: Kind): LogoRow[] => (Array.isArray(data) ? data : []).map((p) => {
-      const o = p as { name?: unknown; website?: unknown };
-      return { kind: k, name: String(o.name ?? ''), website: String(o.website ?? ''), opts: [], pick: 0 };
-    });
-    logoRows = [...rowsOf(dz.data, 'dz'), ...rowsOf(tu.data, 'tunnel')];
+    // Places without a profile photo that have a website.
+    const res = await loadPlaces(sb, 'name, website, avatar_path');
+    if ('error' in res) { logoBusy = false; logoErr.textContent = errorText(res.error); renderLogos(); return; }
+    logoRows = res.places.filter((p) => !str(p.avatar_path) && str(p.website))
+      .map((p): LogoRow => ({ kind: p.kind, name: p.name, website: str(p.website), opts: [], pick: 0 }));
     logoSummary = `Searching the websites of ${logoRows.length} places without a profile photo…`;
     renderLogos();
     const queue = [...logoRows];
@@ -853,17 +845,9 @@ import AdminShell from '../../layouts/AdminShell.astro';
   // each) made the Places list and the app's lists slow. Re-save them small.
   // Old files stay in storage, like any replaced photo.
   async function shrinkAll() {
-    const [dz, tu] = await Promise.all([
-      sb.from('dropzones').select('name, avatar_path').not('avatar_path', 'is', null),
-      sb.from('tunnels').select('name, avatar_path').not('avatar_path', 'is', null),
-    ]);
-    const err = dz.error ?? tu.error;
-    if (err) { logoErr.textContent = errorText(err.message); return; }
-    const rowsOf = (data: unknown, k: Kind) => (Array.isArray(data) ? data : []).map((p) => {
-      const o = p as { name?: unknown; avatar_path?: unknown };
-      return { kind: k, name: String(o.name ?? ''), avatar_path: String(o.avatar_path ?? '') };
-    });
-    const all = [...rowsOf(dz.data, 'dz'), ...rowsOf(tu.data, 'tunnel')];
+    const res = await loadPlaces(sb, 'name, avatar_path');
+    if ('error' in res) { logoErr.textContent = errorText(res.error); return; }
+    const all = res.places.filter((p) => str(p.avatar_path)).map((p) => ({ kind: p.kind, name: p.name, avatar_path: str(p.avatar_path) }));
     if (!all.length || !confirm(`Check ${all.length} profile photos and re-save the ones bigger than ${AVATAR_PX} px?`)) return;
     logoBusy = true; renderLogos();
     const { data: u } = await sb.auth.getUser();

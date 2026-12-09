@@ -73,8 +73,9 @@ async function open(id: string | null, flash?: string) {
 
 window.addEventListener('beforeunload', (e) => { if (ed?.dirty()) e.preventDefault(); });
 
+// Env switch, Refresh and Sign out ask first (canLeave): on Cancel the
+// page keeps its database, its client and the changes.
 initAdmin((client, e) => {
-  if (ed?.dirty() && !confirm('Reload and discard your changes?')) return;
   sb = client; env = e;
   const params = new URLSearchParams(location.search);
   if (import.meta.env.DEV && params.has('demo')) setGeocoder(demoGeocoder);
@@ -86,4 +87,6 @@ initAdmin((client, e) => {
     const link = root.querySelector<HTMLInputElement>('.ef-rail input[type="url"]');
     if (link) { link.value = 'https://example.com/events'; root.querySelector<HTMLButtonElement>('.ef-rail .a-btn.primary')?.click(); }
   });
-}, import.meta.env.DEV ? eventsDemoClient : undefined);
+}, import.meta.env.DEV ? eventsDemoClient : undefined, {
+  canLeave: () => !ed?.dirty() || confirm('Discard your changes?'),
+});

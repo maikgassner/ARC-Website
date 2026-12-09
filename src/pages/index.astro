@@ -452,10 +452,10 @@ if (preview && playBtn) {
 // phone; tab positions (data-y) are in screenshot px, 1170 wide.
 const SHOT_W = 1170;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const scrollerOf = (screen) => screen.querySelector('.screen-scroll');
-const toPx = (scroller, y) => (y * scroller.clientWidth) / SHOT_W;
+const scrollerOf = (screen: Element) => screen.querySelector('.screen-scroll') as HTMLElement;
+const toPx = (scroller: HTMLElement, y: number) => (y * scroller.clientWidth) / SHOT_W;
 
-document.querySelectorAll('.screen[data-scrollable]').forEach((screen) => {
+document.querySelectorAll<HTMLElement>('.screen[data-scrollable]').forEach((screen) => {
   const scroller = scrollerOf(screen);
   scroller.addEventListener('scroll', () => screen.classList.add('scrolled'), { passive: true, once: true });
   // Touch: tap the phone to scroll its screen; it lets go once out of view.
@@ -465,11 +465,11 @@ document.querySelectorAll('.screen[data-scrollable]').forEach((screen) => {
 
 // Feature tabs: each [data-tabs] block shows a screen and scrolls it to the tab's spot.
 document.querySelectorAll('[data-tabs]').forEach((block) => {
-  const screens = [...block.querySelectorAll('.screen')];
-  const buttons = [...block.querySelectorAll('[role="tab"]')];
-  const mark = (btn) => buttons.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
-  let autoScrolling = false, autoTimer;
-  const select = (btn, smooth = true) => {
+  const screens = [...block.querySelectorAll<HTMLElement>('.screen')];
+  const buttons = [...block.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const mark = (btn: HTMLElement) => buttons.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+  let autoScrolling = false, autoTimer: ReturnType<typeof setTimeout> | undefined;
+  const select = (btn: HTMLElement, smooth = true) => {
     mark(btn);
     const screen = screens.find((s) => s.dataset.screen === btn.dataset.screen);
     if (!screen) return;
@@ -484,8 +484,8 @@ document.querySelectorAll('[data-tabs]').forEach((block) => {
   buttons.forEach((btn) => btn.addEventListener('click', () => select(btn)));
   // The first tab may start part-way down a page (e.g. Documents on the profile).
   const first = buttons.find((b) => b.getAttribute('aria-selected') === 'true');
-  if (first?.dataset.y) {
-    const s = screens.find((x) => x.dataset.screen === first.dataset.screen);
+  const s = first?.dataset.y ? screens.find((x) => x.dataset.screen === first.dataset.screen) : undefined;
+  if (first && s) {
     const apply = () => { const sc = scrollerOf(s); sc.scrollTop = toPx(sc, Number(first.dataset.y)); };
     apply();
     s.querySelector('.screen-body')?.addEventListener('load', apply, { once: true });
@@ -506,11 +506,11 @@ document.querySelectorAll('[data-tabs]').forEach((block) => {
     }, { passive: true });
   });
   // Swipe the phone left / right to go through the tabs.
-  const phone = block.querySelector('.phone');
-  let x0 = null, y0 = null;
-  phone?.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-  phone?.addEventListener('touchend', (e) => {
-    if (x0 === null) return;
+  const phone = block.querySelector<HTMLElement>('.phone');
+  let x0: number | null = null, y0: number | null = null;
+  phone?.addEventListener('touchstart', (e: TouchEvent) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  phone?.addEventListener('touchend', (e: TouchEvent) => {
+    if (x0 === null || y0 === null) return;
     const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
     x0 = null;
     if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
@@ -522,7 +522,7 @@ document.querySelectorAll('[data-tabs]').forEach((block) => {
 
 // Load the other tabs' screens once the page is in, so switching is instant.
 window.addEventListener('load', () => {
-  document.querySelectorAll('.screen img[loading="lazy"]').forEach((img) => { img.loading = 'eager'; });
+  document.querySelectorAll<HTMLImageElement>('.screen img[loading="lazy"]').forEach((img) => { img.loading = 'eager'; });
 });
 
 // EARLY-ACCESS-ONLY: remove at launch, with the admin push (ARC migration 0200).
@@ -532,11 +532,12 @@ window.addEventListener('load', () => {
 const SUPABASE_URL = 'https://jbcfgxxdbnjtxclygpgm.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_FlWYjGOw7Db-HwB8Exx3VQ_Ds35WLl9';
 
-const waitlist = document.querySelector('[data-form="waitlist"]');
-const waitlistError = document.querySelector('[data-waitlist-error]');
+const waitlist = document.querySelector<HTMLFormElement>('[data-form="waitlist"]');
+const waitlistError = document.querySelector<HTMLElement>('[data-waitlist-error]');
 waitlist?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const button = waitlist.querySelector('button');
+  if (!button || !waitlistError) return;
   button.disabled = true;
   waitlistError.hidden = true;
   try {
@@ -547,11 +548,11 @@ waitlist?.addEventListener('submit', async (e) => {
         apikey: SUPABASE_KEY,
         Authorization: `Bearer ${SUPABASE_KEY}`,
       },
-      body: JSON.stringify({ p_email: waitlist.email.value }),
+      body: JSON.stringify({ p_email: (waitlist.elements.namedItem('email') as HTMLInputElement).value }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    document.querySelector('[data-waitlist-open]').hidden = true;
-    document.querySelector('[data-waitlist-done]').hidden = false;
+    (document.querySelector('[data-waitlist-open]') as HTMLElement).hidden = true;
+    (document.querySelector('[data-waitlist-done]') as HTMLElement).hidden = false;
   } catch {
     waitlistError.hidden = false;
   } finally {
@@ -561,12 +562,13 @@ waitlist?.addEventListener('submit', async (e) => {
 
 // Contact — sent via Web3Forms, lands in the inbox behind the access key
 // (SITE.web3formsKey). Subject + from_name mark it as coming from the site.
-const contact = document.querySelector('[data-form="contact"]');
-const contactDone = document.querySelector('[data-contact-done]');
-const contactError = document.querySelector('[data-contact-error]');
+const contact = document.querySelector<HTMLFormElement>('[data-form="contact"]');
+const contactDone = document.querySelector<HTMLElement>('[data-contact-done]');
+const contactError = document.querySelector<HTMLElement>('[data-contact-error]');
 contact?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const button = contact.querySelector('button[type="submit"]');
+  const button = contact.querySelector<HTMLButtonElement>('button[type="submit"]');
+  if (!button || !contactDone || !contactError) return;
   const data = new FormData(contact);
   button.disabled = true;
   contactError.hidden = true;
@@ -596,6 +598,7 @@ contact?.addEventListener('submit', async (e) => {
   }
 });
 document.querySelector('[data-contact-reset]')?.addEventListener('click', () => {
+  if (!contact || !contactDone) return;
   contact.reset();
   contact.hidden = false;
   contactDone.hidden = true;

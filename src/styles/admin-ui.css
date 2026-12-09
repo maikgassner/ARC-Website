@@ -312,6 +312,10 @@ a.a-tr:hover, .a-tr[role="button"]:hover { background: var(--bg); }
 .a-decide-wrap { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--hairline); padding-top: var(--s4); }
 .a-decide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .a-decide-note { margin: 0; font-size: 12px; line-height: 1.4; color: var(--fg3); text-align: right; }
+/* Keyboard hints only where there is a keyboard to use them. */
+@media (max-width: 900px), (hover: none) {
+  .a-decide-keys { display: none; }
+}
 
 .a-compare { display: flex; flex-direction: column; gap: var(--s2); }
 .a-compare-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1fr); gap: var(--s2); align-items: stretch; }
@@ -526,3 +530,7 @@ button.an-fstep:focus-visible { outline: 3px solid var(--focus); outline-offset:
 @media (max-width: 700px) {
   .a-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* asyncCard({ keep }): the last content, dimmed, until the new one is in. */
+.a-card-body.a-stale { opacity: .55; transition: opacity .2s; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .a-card-body.a-stale { transition: none; } }

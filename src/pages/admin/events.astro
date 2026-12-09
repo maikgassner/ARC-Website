@@ -90,10 +90,12 @@ import '../../styles/admin-events.css';
     const n = rows.filter((e) => toCheck(e, from)).length;
     bannerBox.replaceChildren(n || checkOnly ? banner({
       title: `${formatNumber(n)} imported ${n === 1 ? 'event' : 'events'} to check`,
-      text: 'Their place is not a dropzone or tunnel on Arc, so they show without a place page. Pick the place in each.',
+      text: n === 1
+        ? 'Its place is not a dropzone or tunnel on Arc, so it shows without a place page. Pick the place.'
+        : 'Their place is not a dropzone or tunnel on Arc, so they show without a place page. Pick the place in each.',
       action: checkOnly
         ? { label: 'Show all events', onClick: () => { checkOnly = false; shownCount = PAGE; paint(); } }
-        : { label: 'Show them', onClick: () => { checkOnly = true; when = 'upcoming'; type = ''; source = ''; search = ''; shownCount = PAGE; paint(); } },
+        : { label: n === 1 ? 'Show it' : 'Show them', onClick: () => { checkOnly = true; when = 'upcoming'; type = ''; source = ''; search = ''; shownCount = PAGE; paint(); } },
     }) : '');
   }
 

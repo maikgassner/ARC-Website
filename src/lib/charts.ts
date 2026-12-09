@@ -37,7 +37,7 @@ function tipEl() {
   if (!tip) { tip = document.createElement('div'); tip.className = 'an-tip'; tip.setAttribute('role', 'status'); document.body.append(tip); }
   return tip;
 }
-export function showTip(e: MouseEvent | { clientX: number; clientY: number }, lines: (string | [string, string])[]) {
+function showTip(e: MouseEvent | { clientX: number; clientY: number }, lines: (string | [string, string])[]) {
   const t = tipEl();
   t.replaceChildren(...lines.map((l, i) => {
     const row = document.createElement('div');
@@ -67,8 +67,8 @@ const niceMax = (v: number) => {
 };
 
 // ── line chart (time series) ─────────────────────────────────────────
-export type Series = { name: string; color: string; values: number[]; area?: boolean };
-export type Marker = { at: string; label: string; kind?: string };
+type Series = { name: string; color: string; values: number[]; area?: boolean };
+type Marker = { at: string; label: string; kind?: string };
 export function lineChart(opts: { labels: string[]; iso?: string[]; series: Series[]; markers?: Marker[]; height?: number; width?: number; fmt?: (v: number) => string; tipLabel?: (i: number) => string }): SVGSVGElement {
   const W = opts.width ?? 760, H = opts.height ?? 220, L = 36, R = 16, T = 14, B = 26;
   const n = opts.labels.length;

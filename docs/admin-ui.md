@@ -61,7 +61,10 @@ real width so axis text stays about 11 px.
   is visible, and when a page calls `inboxChanged()` from `admin.ts` (after a
   moderation decision, a support status change, a reply, or opening a
   conversation with new messages). Hidden at 0, on any error, and while the
-  function is missing (PROD before 0211). More than 99 shows "99+".
+  function is missing (PROD before 0211). More than 99 shows "99+". The last
+  counts per database stay in sessionStorage and an inline script in
+  `Sidebar.astro` paints them before the first frame (like the PROD / TEST
+  label), then they refresh. Sign out clears them.
 - Pages without their own item light up their parent: Import and the place
   editor under Places, the event editor and Import events under Events.
   `/admin/reports` only forwards to `/admin/analytics#content` (stage 8).
@@ -82,7 +85,7 @@ accepts HTML.
 | `card({ title, sub, aside, flush }, ...kids)` | White card, radius 20 | `flush` = no padding (tables, lists) | Every group of content |
 | `statTile({ label, value, unit, note, active, onSelect, tone, meter, delta, info })` | Uppercase label, big number (small grey `unit` after it), note, optional thin bar against a limit. `delta` = change against an earlier period ("↑ +86 new in this period", arrow and text in ink, never red / green). `info` = (i) with how it is counted | static, selectable, active (coral ring), tone `coral` (something to act on), tone `warn` (amber, close to a limit) | Top row of a page. With `onSelect` it filters the list below. Only show a delta when the data has both periods |
 | `asyncTile({ label, info }, load)` | A stat tile that loads its own number | bone, tile, or "Could not load" with Try again | Dashboard KPI rows where tiles come from different queries |
-| `asyncCard({ title, sub, wide, aside }, load)` | A card that loads its own content. `load()` returns `{ body, sub?, aside? }` | bones, content, inline error with "Try again", hidden when `load()` throws `NotAvailable` | Dashboards: one slow or failing query never blanks the other cards |
+| `asyncCard({ title, sub, wide, aside, minHeight, keep }, load)` | A card that loads its own content. `load()` returns `{ body, sub?, aside? }`. `minHeight` (px) for the bones (charts ~220). `keep`: a key, and a rebuilt card with the same key shows the last content dimmed until the new one is in (Analytics: tab, period, filters, title) | bones, stale (dimmed), content, inline error with "Try again", hidden when `load()` throws `NotAvailable` | Dashboards: one slow or failing query never blanks the other cards |
 | `inlineEmpty(title, text)`, `inlineError({ message, onRetry })`, `inlineLoading(rows)` | The three states, small, inside a card | | Card bodies |
 | `infoDot(text)` | Small (i), the text as tooltip and for screen readers | focus ring | How a number is counted |
 | `sampleBadge(n, unit, min)` | "n = 86 people" pill, amber "small sample" below `min` (default 20) | | Next to a card title on anything that rests on a count |
@@ -107,10 +110,10 @@ accepts HTML.
 | `fieldTile({ label, control, value, flagged, hint, error })`, `fieldGrid(...)` (`value` may be a node, e.g. a mail link) | Uppercase label above the value, grey tile | focus (coral ring), flagged (amber, "check this"), error (coral ring + line), read-only | Every form field and read-only value |
 | `dataTable({ columns, rows, footer, empty })` | Header row in uppercase, rows as links or buttons with a chevron | hover, empty | Lists of things you open (places, events). Under 700 px rows stack |
 | `banner({ title, text, action })` | Amber warning box with icon | | Something needs a check before it reaches users |
-| `saveBar({ start, status, actions })` | Sticky footer | | Edit pages: Delete left, "3 unsaved changes", Cancel, Save |
+| `saveBar({ start, status, actions })` | Sticky footer | | Edit pages: Delete left, "3 unsaved changes", Cancel, Save. Under 700 px the place editor keeps it in one row (Cancel hidden, the back link leaves) |
 | `inboxLayout(list, detail)`, `inboxList(...)`, `inboxItem({ lead, title, meta, sub, tag, active, onClick })` | List left, detail right. `tag` = small grey pill under the sub line ("Bug · Map", "2 new"). A photo as `lead`: `img.a-inbox-lead` | active item (coral50) | Moderation, Support. Under 900 px the detail sits below the list; scroll it into view on pick |
 | `detailPane({ kicker, title, sub, aside }, ...kids)` | The inbox's right side: uppercase kicker, title, sub line, a link or button on the right | | One detail per inbox |
-| `decisionBar({ start, actions, note })` | Hairline, danger left, the rest right, a small line under it | | Bottom of a detail: Decline / Approve, Keep / Delete |
+| `decisionBar({ start, actions, note, keys })` | Hairline, danger left, the rest right, a small line under it. `keys` ("Keys: J next") is hidden under 900 px and on touch screens | | Bottom of a detail: Decline / Approve, Keep / Delete |
 | `compareTable({ headers, rows })` | Field / Now / Suggested, now grey, suggested coral50 | under 700 px the label goes above the two values | Edit suggestions |
 | `noteBox({ label, text, quote })` | Grey box with an uppercase label, line breaks kept | `quote`: left rule (a reported post) | Anything a person wrote. Plain text only |
 | `thumb({ src, alt, onOpen, size })`, `thumbs(...)` | Image button that opens the lightbox | size in px or `'wide'` | Photos to review, screenshots |
@@ -158,6 +161,28 @@ database without 0211 says "Tunnel camp needs database update 0211.").
 
 Every page shows `loadingState()` on first load, `errorState()` with
 "Try again" when the load fails, and `emptyState()` when a list is empty.
+When a page's `initAdmin()` callback throws, the shell shows `errorState()`
+with "Try again" in its place.
+
+Unsaved changes: `initAdmin(onReady, demo, { canLeave })`. `canLeave()` is
+asked before the PROD / TEST switch, Refresh and Sign out. It returns false
+on Cancel, and then nothing changes (env, stored env, label, the page's
+client). The place editor and the event editor use it.
+
+Places: `loadPlaces(sb, columns)` in `places.ts` is the one loader for
+dropzones and tunnels (both tables, paged past PostgREST's 1000 rows with
+`fetchAllRows()` from `admin.ts`). `placeKey(name)` folds accents, case,
+spaces and punctuation, `placeIndex(places)` finds a place by its name or a
+former name. Used by the import's duplicate check, the event place match,
+the Places search and `/admin/places/edit?name=…` (which then switches the
+URL to the place's own link).
+
+Number fields in the place editor take 4000, 4'000, 4 000, 1,200 (thousands)
+and 32.50 / 32,50. Anything else (units, letters) shows "Numbers only,
+e.g. 4000" on the tile and blocks saving.
+
+Checks: `npm run check` runs `astro check`, the build, and
+`scripts/check-dist.mjs` (fails when demo data is in `dist/`).
 
 Under 700 px tiles go two per row and decision buttons stretch.
 
@@ -171,7 +196,8 @@ Under 700 px tiles go two per row and decision buttons stretch.
    right, a line saying who gets told (only when we know it) and the keys.
    J / K move through the list. In Moderation A approves and D declines
    photos, new places and edit suggestions. Decline asks first (button and
-   D key, owner's call 2026-12-09). Removing a place and deleting a post
+   D key, owner's call 2026-12-09). The A key asks first too: an approve
+   can't be undone (no RPC for it) and the person is told in Arc chat. Removing a place and deleting a post
    always ask first.
 3. **Edit page** (place: `/admin/places/edit?kind=dz&name=…`, `?new`;
    `/admin/places?open=<name>` still works and forwards there): back link, title with avatar, cards with
@@ -198,7 +224,7 @@ Under 700 px tiles go two per row and decision buttons stretch.
    data ignores the filters say so. One request per RPC, period and filters,
    shared by the cards and kept across tabs until Refresh. Overview also
    reads `admin_an_usage` (0211, same period and filters): Time per day,
-   Jumps logged (jumps table, logged / imported, filters do not apply),
+   Jumps saved (jumps table, "N logged · N imported", filters do not apply),
    Actions made against the period before, and the weekday × hour card.
    Preview:
    `/admin/analytics?demo` (`src/lib/analyticsDemo.ts`, dev only).

@@ -128,8 +128,13 @@ import AdminShell from '../layouts/AdminShell.astro';
     decline.onclick = () => { if (confirm(`Decline this ${what} for “${label}”?`)) review(false); };
     approve.onclick = () => review(true);
     if (editThen) editThen.onclick = () => review(true, true);
-    keyActions = { approve: () => approve.click(), decline: () => decline.click() };
-    return decisionBar({ start: decline, actions: editThen ? [editThen, approve] : [approve], note: 'Keys: A approve, D decline, J next, K previous.' });
+    // Approving can't be undone (admin_review has no way back, and the
+    // person is told in Arc chat), so the A key asks first, like D.
+    keyActions = {
+      approve: () => { if (!approve.disabled && confirm(`Approve this ${what} for “${label}”?`)) review(true); },
+      decline: () => decline.click(),
+    };
+    return decisionBar({ start: decline, actions: editThen ? [editThen, approve] : [approve], keys: 'Keys: A approve, D decline, J next, K previous.' });
   }
 
   // ---------- Details ----------
@@ -231,7 +236,7 @@ import AdminShell from '../layouts/AdminShell.astro';
       ),
       r.note && noteBox({ label: `Note from ${firstName(r.submitter)}`, text: r.note }),
       err,
-      decisionBar({ start: remove, actions: [keep], note: 'Keep closes the request. Remove place deletes it for everyone. Keys: J next, K previous.' }),
+      decisionBar({ start: remove, actions: [keep], note: 'Keep closes the request. Remove place deletes it for everyone.', keys: 'Keys: J next, K previous.' }),
     );
   }
 
@@ -271,7 +276,7 @@ import AdminShell from '../layouts/AdminShell.astro';
       text != null && noteBox({ label: `The ${thing}`, text, quote: true }),
       r.details && noteBox({ label: `Note from ${firstName(r.reporter)}`, text: r.details }),
       err,
-      decisionBar({ start: text != null ? remove : undefined, actions: text != null ? [keep] : [keep, remove], note: `${consequence} Keys: J next, K previous.` }),
+      decisionBar({ start: text != null ? remove : undefined, actions: text != null ? [keep] : [keep, remove], note: consequence, keys: 'Keys: J next, K previous.' }),
     );
   }
 

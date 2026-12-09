@@ -95,7 +95,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { el, initAdmin, toast, errorText, isMissingFunction, type Child } from '../../lib/admin';
   import {
-    tabs, segmented, pillSelect, statTile, asyncTile, asyncCard, infoDot, sampleBadge, countOf, inlineEmpty, inlineError, inlineLoading,
+    tabs, segmented, pillSelect, asyncTile, asyncCard, infoDot, sampleBadge, countOf, inlineEmpty, inlineError, inlineLoading,
     dataTable, progressBar, button, fieldTile, externalLink, formatNumber, formatPercent, setPageSub, NotAvailable, type CardContent, type Delta, type TileData,
   } from '../../lib/adminUi';
   import { lineChart, columns, pairColumns, hbars, funnel, heatmap, weekHeatmap, weekPeak, weekScale, scatter, stepFlow, nf, dur, hideTip } from '../../lib/charts';
@@ -273,6 +273,12 @@ import AdminShell from '../../layouts/AdminShell.astro';
     if (data == null) throw new Error(`${name} returned nothing.`);
     return data as T;
   }
+  // Every card here: a ~220 px placeholder (most are charts), and on Refresh
+  // the old numbers stay, dimmed, until the new ones are in (keep: same tab,
+  // period, filters and title).
+  const anCard = (o: Parameters<typeof asyncCard>[0], load: Parameters<typeof asyncCard>[1]) =>
+    asyncCard({ minHeight: 220, keep: `${tab}|${period}|${JSON.stringify(filter)}|${o.title}`, ...o }, load);
+
   // One request per RPC, period and filters, shared by every card that needs
   // it and kept while you switch tabs, sort or pick a month. Refresh, or a
   // failed request, asks again.
@@ -413,7 +419,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
           delta: diff == null ? undefined : { text: flat ? '±0 min' : `${diff > 0 ? '+' : '−'}${nf(Math.abs(diff), 1)} min`, dir: flat ? 'flat' : diff > 0 ? 'up' : 'down' },
         };
       }),
-      asyncTile({ label: 'Jumps logged', info: DEF.jumps }, async (): Promise<TileData> => {
+      asyncTile({ label: 'Jumps saved', info: DEF.jumps }, async (): Promise<TileData> => {
         const u = await usage();
         const noFilter = filtered() ? '. Filters do not apply' : '';
         if (!u) {
@@ -428,7 +434,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       }),
     );
 
-    const active = asyncCard({ title: 'Active users', sub: 'People who opened Arc, per day and over the past 7 days. Flags: releases and your notes.', wide: true, aside: info('users') }, async () => {
+    const active = anCard({ title: 'Active users', sub: 'People who opened Arc, per day and over the past 7 days. Flags: releases and your notes.', wide: true, aside: info('users') }, async () => {
       const d = await ov();
       if (!d.daily.length) return empty('No days yet.', UPDATE_NOTE);
       const iso = d.daily.map((x) => String(x.day).slice(0, 10));
@@ -445,7 +451,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
 
-    const funnelCard = asyncCard({ title: 'Onboarding funnel', aside: info('funnel') }, async () => {
+    const funnelCard = anCard({ title: 'Onboarding funnel', aside: info('funnel') }, async () => {
       const d = await onb();
       const steps = orderedSteps(d);
       if (!steps.length) return { sub: 'No onboarding runs in this period.', body: [inlineEmpty('No onboarding runs yet.', UPDATE_NOTE)] };
@@ -464,7 +470,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
 
-    const mix = asyncCard({ title: 'New or returning?', sub: 'People per day: accounts younger than 7 days against older ones.' }, async () => {
+    const mix = anCard({ title: 'New or returning?', sub: 'People per day: accounts younger than 7 days against older ones.' }, async () => {
       const d = await ov();
       if (!d.daily.length) return empty('No days yet.', UPDATE_NOTE);
       const iso = d.daily.map((x) => String(x.day).slice(0, 10));
@@ -477,7 +483,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
 
-    const features = asyncCard({ title: 'Most used features', sub: 'People who used it at least once in this period', aside: info('features') }, async () => {
+    const features = anCard({ title: 'Most used features', sub: 'People who used it at least once in this period', aside: info('features') }, async () => {
       const [s, o] = await Promise.all([scr(), ov()]);
       const byScreen = new Map<string, ScreenRow>();
       for (const r of s.screens) {
@@ -500,7 +506,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
 
-    const pages = asyncCard({ title: 'Most used pages', sub: 'Views and the median time people stay', aside: info('pages') }, async () => {
+    const pages = anCard({ title: 'Most used pages', sub: 'Views and the median time people stay', aside: info('pages') }, async () => {
       const s = await scr();
       if (!s.screens.length) return empty('No screen views yet.', UPDATE_NOTE);
       const all = sum(s.screens, (r) => r.views);
@@ -518,7 +524,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
     const actionName = (name: string) => ACTION_LABEL[name] ?? name.replace(/_/g, ' ');
     const people = (n: number) => `${formatNumber(n)} ${n === 1 ? 'person' : 'people'}`;
-    const actions = asyncCard({ title: 'Actions made', sub: 'Key actions in this period.', wide: true, aside: info('actions') }, async () => {
+    const actions = anCard({ title: 'Actions made', sub: 'Key actions in this period.', wide: true, aside: info('actions') }, async () => {
       const u = await usage();
       if (u) {
         // admin_an_usage: period and filters apply, with the period before.
@@ -535,7 +541,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       return { sub, body: [el('div', { class: 'an-minis' }, ...list.map((a) => mini(actionName(a.name), formatNumber(a.times), people(a.users))))] };
     });
 
-    const hist = asyncCard({ title: 'Time spent per session', aside: info('hist') }, async () => {
+    const hist = anCard({ title: 'Time spent per session', aside: info('hist') }, async () => {
       const d = await ov();
       const total = d.totals.sessions;
       if (!total) return { sub: 'No sessions in this period.', body: [inlineEmpty('No sessions yet.', UPDATE_NOTE)] };
@@ -550,7 +556,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
 
-    const when = asyncCard({ title: 'When people use Arc', sub: 'Sessions by weekday and hour, Zurich time', aside: info('when') }, async () => {
+    const when = anCard({ title: 'When people use Arc', sub: 'Sessions by weekday and hour, Zurich time', aside: info('when') }, async () => {
       const u = await usage();
       if (!u) throw new NotAvailable();
       const total = sum(u.heatmap, (c) => c.sessions);
@@ -562,7 +568,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
 
-    const changes = asyncCard({ title: 'What changed most?', sub: `This period against the ${days()} days before. Only measures with at least 5 before.` }, async () => {
+    const changes = anCard({ title: 'What changed most?', sub: `This period against the ${days()} days before. Only measures with at least 5 before.` }, async () => {
       const d = await ov();
       const t = d.totals, p = d.previous;
       const list = ([
@@ -582,7 +588,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
 
-    const retention = asyncCard({ title: 'Retention by sign-up week', sub: 'Share of each week\'s new people who came back later. "1 of 2" = one of the two came back. Colour from 5 people on.', wide: true, aside: info('retention') }, async () => {
+    const retention = anCard({ title: 'Retention by sign-up week', sub: 'Share of each week\'s new people who came back later. "1 of 2" = one of the two came back. Colour from 5 people on.', wide: true, aside: info('retention') }, async () => {
       const d = await ov();
       const ret = d.retention.filter((r) => r.n > 0);
       if (!ret.length) return empty('No sign-ups in the last 12 weeks.');
@@ -611,7 +617,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   // ── Onboarding ─────────────────────────────────────────────────────
   function onboarding(): Node[] {
     const onb = cached<Onboarding>('admin_an_onboarding', range);
-    const fun = asyncCard({ title: 'Where do new people drop off before they arrive?', sub: 'Onboarding steps in order. Click a step for the sessions that left there.', wide: true, aside: info('funnel') }, async () => {
+    const fun = anCard({ title: 'Where do new people drop off before they arrive?', sub: 'Onboarding steps in order. Click a step for the sessions that left there.', wide: true, aside: info('funnel') }, async () => {
       const d = await onb();
       const steps = orderedSteps(d);
       if (!steps.length) return empty('No onboarding runs yet.', 'They arrive from the app update of 12 Nov 2026 on. Welcome and sign-up are counted per device until the account exists.');
@@ -623,7 +629,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
           onClick: () => openSessions('onboard', s.step, `Left onboarding at "${stepName(s.step)}"`) })))],
       };
     });
-    const aha = asyncCard({ title: 'How fast do they get value?', sub: 'Aha 1: skill chart reached. Aha 2: first logbook entry. Of the people who signed up in the period.', aside: info('aha') }, async () => {
+    const aha = anCard({ title: 'How fast do they get value?', sub: 'Aha 1: skill chart reached. Aha 2: first logbook entry. Of the people who signed up in the period.', aside: info('aha') }, async () => {
       const d = await onb();
       const tv = d.ttv;
       if (!tv || !tv.signups) return empty('No sign-ups in this period.');
@@ -640,7 +646,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
     const ORDER = ['both', 'chart only', 'log only', 'neither'];
-    const groups = asyncCard({ title: 'Do people who reach the aha moments stay?', sub: 'Active again in days 7 to 13 (D7) and 30 to 59 (D30), by what they reached.', aside: info('groups') }, async () => {
+    const groups = anCard({ title: 'Do people who reach the aha moments stay?', sub: 'Active again in days 7 to 13 (D7) and 30 to 59 (D30), by what they reached.', aside: info('groups') }, async () => {
       const d = await onb();
       const g = [...d.groups].sort((a, b) => ORDER.indexOf(a.grp) - ORDER.indexOf(b.grp));
       if (!g.length) return empty('No sign-ups in this period.');
@@ -652,7 +658,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
         ]), { fmt: (v) => formatPercent(v) }), legend(['D7', 'var(--chartFocus1)'], ['D30', 'var(--chartFocus2)'])],
       };
     });
-    const skips = asyncCard({ title: 'Which optional steps are skipped?', sub: 'Skip and later buttons in onboarding, by people.', wide: true }, async () => {
+    const skips = anCard({ title: 'Which optional steps are skipped?', sub: 'Skip and later buttons in onboarding, by people.', wide: true }, async () => {
       const d = await onb();
       if (!d.skips.length) return empty('Nothing skipped yet.');
       return { body: [hbars([...d.skips].sort((a, b) => b.people - a.people).map((k) => ({ label: k.el.replace('onboard.', '').replace(/_/g, ' '), value: k.people, of: d.started || undefined })), { pct: !!d.started })] };
@@ -673,7 +679,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   function flows(): Node[] {
     const fl = cached<Flows>('admin_an_flows', () => ({ ...range(), p_flow: flowPick }), flowPick);
     const name = flowName(flowPick);
-    const list = asyncCard({ title: 'Which flows work, which don\'t?', sub: 'Completion of every flow. Click one to see its steps.', wide: true, aside: info('flow') }, async () => {
+    const list = anCard({ title: 'Which flows work, which don\'t?', sub: 'Completion of every flow. Click one to see its steps.', wide: true, aside: info('flow') }, async () => {
       const d = await fl();
       if (!d.summary.length) return empty('No flow runs yet.', UPDATE_NOTE);
       return {
@@ -686,7 +692,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
         })), { fmt: (v) => formatPercent(v) })],
       };
     });
-    const steps = asyncCard({ title: `${name}: where does it break?`, sub: 'Runs per step, the drop to the next, and typical time in the step. Click a step for the sessions that left there.', wide: true, aside: info('steps') }, async () => {
+    const steps = anCard({ title: `${name}: where does it break?`, sub: 'Runs per step, the drop to the next, and typical time in the step. Click a step for the sessions that left there.', wide: true, aside: info('steps') }, async () => {
       const d = await fl();
       if (!d.steps.length) return empty('No steps recorded for this flow yet.');
       return {
@@ -695,7 +701,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
           onClick: () => openSessions(flowPick, s.step, `${name}: left at "${stepName(s.step)}"`) })))],
       };
     });
-    const exits = asyncCard({ title: 'Where do they go when they leave?', sub: 'How the runs that were not completed ended.', aside: info('flow') }, async () => {
+    const exits = anCard({ title: 'Where do they go when they leave?', sub: 'How the runs that were not completed ended.', aside: info('flow') }, async () => {
       const d = await fl();
       const total = sum(Object.values(d.exits), (v) => v);
       if (!total) return empty('Nobody left this flow.');
@@ -704,7 +710,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
         body: [hbars(Object.entries(d.exits).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: EXIT[k] ?? k, value: v, of: total })), { pct: true })],
       };
     });
-    const resumed = asyncCard({ title: 'Do interrupted runs get finished later?', sub: 'Left, then completed by the same person in another session within 7 days.', aside: info('resumed') }, async () => {
+    const resumed = anCard({ title: 'Do interrupted runs get finished later?', sub: 'Left, then completed by the same person in another session within 7 days.', aside: info('resumed') }, async () => {
       const r = (await fl()).resumed;
       if (!r || !r.left_total) return empty('No interrupted runs.');
       return {
@@ -714,7 +720,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
           mini('Typical gap', r.median_gap_h != null ? dur(r.median_gap_h * 3600) : '–'))],
       };
     });
-    const paths = asyncCard({ title: `${name}: the paths people really take`, sub: 'Step to next step. Coral = forward, violet = back to an earlier step (loops).', wide: true, aside: info('paths') }, async () => {
+    const paths = anCard({ title: `${name}: the paths people really take`, sub: 'Step to next step. Coral = forward, violet = back to an earlier step (loops).', wide: true, aside: info('paths') }, async () => {
       const d = await fl();
       if (!d.links.length) return empty('No paths yet.');
       return { body: [stepFlow(d.steps.map((s) => s.step), d.links, chartW())] };
@@ -725,7 +731,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   // ── Screens ────────────────────────────────────────────────────────
   function screens(): Node[] {
     const scr = cached<Screens>('admin_an_screens', range);
-    const matrix = asyncCard({ title: 'Where is time well spent, where is it a struggle?', sub: 'Each dot a screen (size = views). Top right: long and often the last screen of a session.', wide: true, aside: info('matrix') }, async () => {
+    const matrix = anCard({ title: 'Where is time well spent, where is it a struggle?', sub: 'Each dot a screen (size = views). Top right: long and often the last screen of a session.', wide: true, aside: info('matrix') }, async () => {
       const d = await scr();
       if (!d.screens.length) return empty('No screen views yet.', UPDATE_NOTE);
       const rows = d.screens;
@@ -743,7 +749,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       ['back_fast_pct', 'Quick back', (r) => formatPercent(Number(r.back_fast_pct ?? 0), 1)], ['load_p90_ms', 'Load p90', (r) => (r.load_p90_ms != null ? `${nf(r.load_p90_ms / 1000, 1)} s` : '–')],
       ['errors', 'Errors', (r) => nf(r.errors)], ['rage', 'Rage taps', (r) => nf(r.rage)],
     ];
-    const table = asyncCard({ title: 'All screens', sub: 'Click a column to sort. Overlays (search, panels, pickers) show as "Screen › overlay".', wide: true, aside: info('screens') }, async () => {
+    const table = anCard({ title: 'All screens', sub: 'Click a column to sort. Overlays (search, panels, pickers) show as "Screen › overlay".', wide: true, aside: info('screens') }, async () => {
       const d = await scr();
       if (!d.screens.length) return empty('No screen views yet.', UPDATE_NOTE);
       const sorted = [...d.screens].sort((a, b) => (sortKey === 'screen' ? a.screen.localeCompare(b.screen) : (Number(b[sortKey]) || 0) - (Number(a[sortKey]) || 0)));
@@ -755,7 +761,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
           el('tbody', {}, ...sorted.map((r) => el('tr', {}, ...COLS.map(([, , f], i) => el('td', {}, f(r), i === 0 && r.views < MIN_N ? el('span', { class: 'a-sample low an-few', textContent: 'few' }) : null)))))))],
       };
     });
-    const ui = asyncCard({ title: 'What gets used, what doesn\'t?', sub: 'Named controls by use. Rarely used ones are candidates to move, rename or drop.', wide: true, aside: info('ui') }, async () => {
+    const ui = anCard({ title: 'What gets used, what doesn\'t?', sub: 'Named controls by use. Rarely used ones are candidates to move, rename or drop.', wide: true, aside: info('ui') }, async () => {
       const d = await scr();
       if (!d.ui.length) return empty('No control usage yet.', UPDATE_NOTE);
       const viewsOf = (prefix: string) => sum(d.screens.filter((r) => screenName(r.screen).toLowerCase().replace(/ /g, '_').startsWith(prefix)), (r) => r.views);
@@ -785,7 +791,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   ];
   function friction(): Node[] {
     const fr = cached<Friction>('admin_an_friction', range);
-    const issues = asyncCard({ title: 'Where is it worth working next?', sub: 'Screens by friction score, worst first. The bar shows what the score is made of.', wide: true, aside: info('friction') }, async () => {
+    const issues = anCard({ title: 'Where is it worth working next?', sub: 'Screens by friction score, worst first. The bar shows what the score is made of.', wide: true, aside: info('friction') }, async () => {
       const d = await fr();
       if (!d.screens.length) return empty('Not enough screen views yet.', 'A screen needs at least 5 views to get a score, 20 to be reliable.');
       return {
@@ -806,12 +812,12 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
     const list = <T,>(title: string, sub: string, rows: (d: Friction) => T[], label: (r: T) => string, value: (r: T) => number, extra?: (r: T) => string) =>
-      asyncCard({ title, sub }, async () => {
+      anCard({ title, sub }, async () => {
         const rs = rows(await fr());
         if (!rs.length) return empty('None so far.', 'Good, or the update is not on enough phones yet.');
         return { aside: sampleBadge(sum(rs, value), 'times', MIN_N), body: [hbars(rs.map((r) => ({ label: label(r), value: value(r), sub: extra?.(r) })))] };
       });
-    const load = asyncCard({ title: 'Do slow screens lose people?', sub: 'Exit rate of screen views that loaded in more than 2 s against 2 s or less.' }, async () => {
+    const load = anCard({ title: 'Do slow screens lose people?', sub: 'Exit rate of screen views that loaded in more than 2 s against 2 s or less.' }, async () => {
       const sl = (await fr()).slow_load;
       const n = (sl?.n_slow ?? 0) + (sl?.n_fast ?? 0);
       if (!sl || !n) return empty('No load times yet.');
@@ -823,7 +829,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
         ], { fmt: (v) => formatPercent(v, 1) })],
       };
     });
-    const sentry = asyncCard({ title: 'Crash details', sub: 'Stack traces, devices and versions are in Sentry.' }, async () => ({ body: [externalLink('Open Sentry', 'https://arc-4v.sentry.io/issues/')] }));
+    const sentry = anCard({ title: 'Crash details', sub: 'Stack traces, devices and versions are in Sentry.' }, async () => ({ body: [externalLink('Open Sentry', 'https://arc-4v.sentry.io/issues/')] }));
     return [el('div', { class: 'an-cards' }, issues,
       list('Which fields cause errors?', 'Validation errors by field (and flow).', (d) => d.fields, (r) => r.field ?? '(no field)', (r) => r.errors, (r) => `${flowName(r.flow)} · ${countOf(r.people, 'people')}`),
       list('Where are forms abandoned?', 'Forms left with input: the last field touched.', (d) => d.forms, (r) => r.last_field ?? '(none)', (r) => r.times, (r) => flowName(r.flow)),
@@ -836,7 +842,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
   // ── Releases & notes ───────────────────────────────────────────────
   function compare(): Node[] {
-    const rel = asyncCard({ title: 'What did each release change?', sub: 'Every OTA update and build that sent events, oldest first. ↑ ↓ = better or worse than the one before.', wide: true, aside: info('compare') }, async () => {
+    const rel = anCard({ title: 'What did each release change?', sub: 'Every OTA update and build that sent events, oldest first. ↑ ↓ = better or worse than the one before.', wide: true, aside: info('compare') }, async () => {
       const d = await cached<{ releases: Release[] }>('admin_an_compare', range)();
       const rows = d.releases;
       if (!rows.length) return empty('No releases with events yet.');
@@ -859,7 +865,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
 
-    const notes = asyncCard({ title: 'Notes', sub: 'What you changed and when. Notes show as violet flags in the Active users chart.', wide: true }, async () => {
+    const notes = anCard({ title: 'Notes', sub: 'What you changed and when. Notes show as violet flags in the Active users chart.', wide: true }, async () => {
       const { data, error } = await sb.from('admin_notes').select('id, at, text').order('at', { ascending: false }).limit(50);
       if (error) throw new Error(error.message);
       const rows = (data ?? []) as NoteRow[];
@@ -929,7 +935,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       ...([['Active, last 7 days', 'active_7d'], ['Jumps', 'jumps'], ['Tunnel sessions', 'tunnel_sessions'], ['Messages', 'messages'], ['Signed jumps', 'signed_jumps']] as const)
         .map(([label, k]) => asyncTile({ label }, async () => ({ value: (await rep()).totals[k] ?? 0, note: k === 'active_7d' ? 'opened Arc, any version' : 'all time' }))));
 
-    const perMonth = asyncCard({ title: 'Users per month', sub: 'New accounts and people who opened Arc (any app version), bots left out.', wide: true,
+    const perMonth = anCard({ title: 'Users per month', sub: 'New accounts and people who opened Arc (any app version), bots left out.', wide: true,
       aside: el('div', { class: 'a-card-aside' },
         segmented({ label: 'Months', value: String(reportMonths), options: [{ value: '6', label: '6 months' }, { value: '12', label: '12 months' }, { value: '24', label: '24 months' }], onChange: (v) => { reportMonths = Number(v); render(); } }),
         button({ label: 'Download CSV', kind: 'secondary', small: true, onClick: () => { void rep().then(downloadCsv, (e: unknown) => toast(errorText(e instanceof Error ? e.message : String(e)))); } })) }, async () => {
@@ -951,7 +957,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       el('button', { type: 'button', class: 'a-btn secondary small', 'aria-label': 'Previous year', textContent: '‹', disabled: tableYear <= FIRST_YEAR, onclick: () => { tableYear--; render(); } }),
       el('strong', { textContent: String(tableYear) }),
       el('button', { type: 'button', class: 'a-btn secondary small', 'aria-label': 'Next year', textContent: '›', disabled: tableYear >= thisYear, onclick: () => { tableYear++; render(); } }));
-    const monthly = asyncCard({ title: 'Month by month', sub: 'Jumps by date added to Arc: logged, old jumps added by hand and imported. The split and active users count from migration 0101 on.', wide: true, aside: yearSwitch }, async () => {
+    const monthly = anCard({ title: 'Month by month', sub: 'Jumps by date added to Arc: logged, old jumps added by hand and imported. The split and active users count from migration 0101 on.', wide: true, aside: yearSwitch }, async () => {
       const back = (thisYear - tableYear) * 12 + new Date().getMonth() + 1;
       const r = await cached<Report>('admin_report', () => ({ p_months: back }), String(back))();
       const months = r.monthly.filter((m) => m.month.startsWith(`${tableYear}-`)).reverse();
@@ -968,7 +974,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
 
-    const countries = asyncCard({ title: 'New users by country', sub: 'From the phone\'s region at sign-up. Older accounts use their home DZ\'s country until they next open Arc.' }, async () => {
+    const countries = anCard({ title: 'New users by country', sub: 'From the phone\'s region at sign-up. Older accounts use their home DZ\'s country until they next open Arc.' }, async () => {
       const r = await rep();
       const ms = [...r.monthly].reverse().map((m) => m.month);
       if (countryMonth !== 'all' && !ms.includes(countryMonth)) countryMonth = 'all';
@@ -993,14 +999,14 @@ import AdminShell from '../../layouts/AdminShell.astro';
       ['with_photo', 'Profile photo'], ['with_gear', 'Gear added'], ['with_license', 'License added'],
       ['with_entry', 'First jump or session'], ['with_10_jumps', '10+ jumps in Arc'], ['with_friend', 'Has a friend'], ['with_message', 'Sent a message'],
     ];
-    const setup = asyncCard({ title: 'Profile setup', sub: 'How far accounts get, of all accounts. Shows where people stop setting up.' }, async () => {
+    const setup = anCard({ title: 'Profile setup', sub: 'How far accounts get, of all accounts. Shows where people stop setting up.' }, async () => {
       const s = (await rep()).setup;
       const total = s.accounts ?? 0;
       if (!total) return empty('No accounts yet.');
       return { aside: sampleBadge(total, 'accounts', MIN_N), body: [hbars(SETUP.map(([k, label]) => ({ label, value: s[k] ?? 0, of: total })), { pct: true })] };
     });
 
-    const topDzs = asyncCard({ title: 'Top dropzones', sub: 'Jumps added in the last 30 days.' }, async () => {
+    const topDzs = anCard({ title: 'Top dropzones', sub: 'Jumps added in the last 30 days.' }, async () => {
       const r = await rep();
       if (!r.top_dzs.length) return empty('No jumps in the last 30 days.');
       return {
@@ -1011,7 +1017,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
 
-    const premium = asyncCard({ title: 'Premium funnel', sub: unfilteredSub('People in this period. Real purchases come with the store integration, dev previews count as bought.') }, async () => {
+    const premium = anCard({ title: 'Premium funnel', sub: unfilteredSub('People in this period. Real purchases come with the store integration, dev previews count as bought.') }, async () => {
       const p = (await ux()).paywall;
       if (!p.viewed) return empty('Nobody opened the Premium page in this period.');
       const src = Object.entries(p.sources).map(([k, v]) => `${k} ${nf(v)}`).join(' · ');
@@ -1025,7 +1031,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
     const GROUP_LABEL: Record<string, string> = { belly: 'Belly', freefly: 'Freefly', angle: 'Angle', canopy: 'Canopy', tunnel: 'Bodyfly Indoor', wingsuit: 'Wingsuit Sky', ws_tunnel: 'Wingsuit Indoor', swoop: 'Swoop', crw: 'Canopy formation', accuracy: 'Accuracy' };
     const AT_LABEL: Record<string, string> = { 'skill-intro': 'Intro', 'skill-interests': 'What do you fly?', 'skill-overview': 'Overview', 'skill-total': 'Total tunnel time', 'skill-chart': 'Chart' };
-    const skill = asyncCard({ title: 'Skill assessment', sub: unfilteredSub('Started, finished and typical time, in onboarding and as a re-assessment.'), wide: true }, async () => {
+    const skill = anCard({ title: 'Skill assessment', sub: unfilteredSub('Started, finished and typical time, in onboarding and as a re-assessment.'), wide: true }, async () => {
       const f = (await fr()).skill;
       const on = f.contexts.find((c) => c.context === 'onboarding');
       const re = f.contexts.find((c) => c.context === 'reassess');
@@ -1046,12 +1052,12 @@ import AdminShell from '../../layouts/AdminShell.astro';
         ],
       };
     });
-    const stops = asyncCard({ title: 'Where people stop the assessment', sub: 'The screen they were on when they tapped Finish later, closed it or skipped on.' }, async () => {
+    const stops = anCard({ title: 'Where people stop the assessment', sub: 'The screen they were on when they tapped Finish later, closed it or skipped on.' }, async () => {
       const f = (await fr()).skill;
       if (!f.left_at.length) return empty('Nobody stopped halfway yet.');
       return { aside: sampleBadge(sum(f.left_at, (x) => x.times), 'times', MIN_N), body: [hbars(f.left_at.map((x) => ({ label: `${AT_LABEL[x.at] ?? x.at} · ${x.context === 'reassess' ? 're-assessment' : 'onboarding'}`, value: x.times })))] };
     });
-    const reassess = asyncCard({ title: 'Re-assessments per person' }, async () => {
+    const reassess = anCard({ title: 'Re-assessments per person' }, async () => {
       const f = (await fr()).skill;
       const people = sum(f.reassess_per_person, (x) => x.people);
       if (!people) return empty('No re-assessments yet.');
@@ -1059,7 +1065,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     });
 
     const KIND: Record<string, string> = { scan: 'Photo scan', file: 'Excel / CSV', draft: 'Draft continued' };
-    const imports = asyncCard({ title: 'Logbook import', sub: unfilteredSub('One row per visit of the import. Saved = jumps into the logbook (checked one by one, by a decision, automatically or "Import all").'), wide: true }, async () => {
+    const imports = anCard({ title: 'Logbook import', sub: unfilteredSub('One row per visit of the import. Saved = jumps into the logbook (checked one by one, by a decision, automatically or "Import all").'), wide: true }, async () => {
       const im = (await fr()).import;
       const kind = (k: string) => im.kinds.find((x) => x.kind === k);
       if (!im.kinds.length) return empty('No imports in this period.');
@@ -1080,7 +1086,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
         ],
       };
     });
-    const visits = asyncCard({ title: 'How import visits end' }, async () => {
+    const visits = anCard({ title: 'How import visits end' }, async () => {
       const ks = (await fr()).import.kinds;
       const total = sum(ks, (x) => x.imports);
       if (!total) return empty('No imports yet.');
@@ -1090,7 +1096,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
           .map(([label, value]) => ({ label, value, of: total })), { pct: true })],
       };
     });
-    const pages = asyncCard({ title: 'Scanned pages' }, async () => {
+    const pages = anCard({ title: 'Scanned pages' }, async () => {
       const pg = (await fr()).import.pages;
       if (!pg.pages) return empty('No pages scanned yet.');
       return {

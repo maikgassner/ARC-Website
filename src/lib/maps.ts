@@ -29,7 +29,7 @@ export function parseCoords(text: string): [number, number] | null {
 // no @lat,lng), or people paste one ("8Q995PVV+FCM"): decode the full
 // Open Location Code to the centre of its cell (~14 × 14 m, 11 chars ~3 m).
 const OLC = '23456789CFGHJMPQRVWX';
-export function plusCodeToCoords(text: string): [number, number] | null {
+function plusCodeToCoords(text: string): [number, number] | null {
   let t = text;
   try { t = decodeURIComponent(text); } catch { /* keep as is */ }
   const m = t.match(/(?:^|[^23456789CFGHJMPQRVWX])([23456789CFGHJMPQRVWX]{8})\+([23456789CFGHJMPQRVWX]{2,3})(?![23456789CFGHJMPQRVWX])/i);
@@ -59,13 +59,13 @@ export function formatAddress(p: Record<string, any>): string {
   const town = [p.postcode, cityOf(p)].filter(Boolean).join(' ');
   return [p.name && p.name !== p.street ? p.name : '', street, town, p.country].filter(Boolean).join(', ');
 }
-export const toGeo = (f: any): Geo => ({ lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], p: f.properties ?? {} });
-export const getJson = async (url: string, ms: number) => {
+const toGeo = (f: any): Geo => ({ lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], p: f.properties ?? {} });
+const getJson = async (url: string, ms: number) => {
   const res = await fetch(url, { signal: AbortSignal.timeout(ms) });
   return res.ok ? res.json() : null;
 };
 // Nominatim result → the same shape as Photon's properties.
-export const fromNominatim = (n: any): Geo => {
+const fromNominatim = (n: any): Geo => {
   const a = n.address ?? {};
   return {
     lat: Number(n.lat), lng: Number(n.lon),
@@ -75,7 +75,7 @@ export const fromNominatim = (n: any): Geo => {
     },
   };
 };
-export const NOMINATIM = 'https://nominatim.openstreetmap.org';
+const NOMINATIM = 'https://nominatim.openstreetmap.org';
 export async function searchAddress(q: string): Promise<Geo[]> {
   const d = await getJson(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en`, 8000);
   return (d?.features ?? []).map(toGeo);

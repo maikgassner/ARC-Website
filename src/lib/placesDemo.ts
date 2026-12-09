@@ -62,6 +62,7 @@ export function placesDemoClient(): SupabaseClient {
     const api = {
       select: () => api,
       order: () => api,
+      range: () => api,
       eq: (k: string, v: unknown) => { filters.push((r) => r[k] === v); return api; },
       is: (k: string, v: null) => { filters.push((r) => (r[k] ?? null) === v); return api; },
       not: (k: string, _op: string, v: null) => { filters.push((r) => (r[k] ?? null) !== v); return api; },
