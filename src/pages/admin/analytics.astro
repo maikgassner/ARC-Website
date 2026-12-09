@@ -26,7 +26,8 @@ import AdminShell from '../../layouts/AdminShell.astro';
   .an :global(.an-note) { margin: calc(-1 * var(--s1)) 0 0; font: var(--text-helper); color: var(--fg3); }
   .an :global(.an-view) { display: flex; flex-direction: column; gap: var(--s4); }
   .an :global(.an-kpis) { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--s3); }
-  .an :global(.an-cards) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
+  .an :global(.an-cards) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
+  @media (max-width: 1400px) { .an :global(.an-cards) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .an :global(.an-cards > .a-wide) { grid-column: 1 / -1; }
   @media (max-width: 1000px) { .an :global(.an-cards) { grid-template-columns: minmax(0, 1fr); } }
 

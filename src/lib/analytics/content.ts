@@ -139,7 +139,7 @@ export function content(): Node[] {
 
   const GROUP_LABEL: Record<string, string> = { belly: 'Belly', freefly: 'Freefly', angle: 'Angle', canopy: 'Canopy', tunnel: 'Bodyfly Indoor', wingsuit: 'Wingsuit Sky', ws_tunnel: 'Wingsuit Indoor', swoop: 'Swoop', crw: 'Canopy formation', accuracy: 'Accuracy' };
   const AT_LABEL: Record<string, string> = { 'skill-intro': 'Intro', 'skill-interests': 'What do you fly?', 'skill-overview': 'Overview', 'skill-total': 'Total tunnel time', 'skill-chart': 'Chart' };
-  const skill = anCard({ title: 'Skill assessment', sub: unfilteredSub('Started, finished and typical time, in onboarding and as a re-assessment.'), wide: true }, async () => {
+  const skill = anCard({ title: 'Skill assessment', sub: unfilteredSub('Started, finished and typical time, in onboarding and as a re-assessment.') }, async () => {
     const f = (await fr()).skill;
     const on = f.contexts.find((c) => c.context === 'onboarding');
     const re = f.contexts.find((c) => c.context === 'reassess');

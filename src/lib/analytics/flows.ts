@@ -13,7 +13,7 @@ export const EXIT: Record<string, string> = { back: 'Went back', close: 'Closed 
 export function flows(): Node[] {
   const fl = cached<Flows>('admin_an_flows', () => ({ ...range(), p_flow: flowPick }), flowPick);
   const name = flowName(flowPick);
-  const list = anCard({ title: 'Which flows work, which don\'t?', sub: 'Completion of every flow. Click one to see its steps.', wide: true, aside: info('flow') }, async () => {
+  const list = anCard({ title: 'Which flows work, which don\'t?', sub: 'Completion of every flow. Click one to see its steps.', aside: info('flow') }, async () => {
     const d = await fl();
     if (!d.summary.length) return empty('No flow runs yet.', UPDATE_NOTE);
     return {

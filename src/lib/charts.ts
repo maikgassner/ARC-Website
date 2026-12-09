@@ -1,6 +1,6 @@
 // Small SVG / DOM charts for the admin analytics (no library): line with
 // crosshair, columns (histograms), paired columns, horizontal bars, funnel,
-// heatmap, scatter matrix and a step-flow diagram. Built to the data-viz
+// heatmap, step-flow diagram. Built to the data-viz
 // rules: thin marks, 4 px rounded data ends, 2 px lines, recessive hairline
 // grid, text in text colours (never the series colour), a hover tooltip on
 // every mark, one y-axis only.
@@ -327,38 +327,6 @@ export function weekScale(): HTMLElement {
   for (let i = 0; i <= 6; i++) { const c = document.createElement('i'); c.className = `an-week-cell${i ? ` s${i}` : ''}`; box.append(c); }
   box.append(word('More'));
   return box;
-}
-
-// ── scatter (time on screen × exit rate), quadrants labelled ─────────
-export function scatter(points: { label: string; x: number; y: number; size: number; color?: string; onClick?: () => void }[], opts: { xLabel: string; yLabel: string; xMid: number; yMid: number; quads: [string, string, string, string]; xFmt?: (v: number) => string; yFmt?: (v: number) => string; width?: number }): SVGSVGElement {
-  const W = opts.width ?? 760, H = 360, L = 48, R = 16, T = 16, B = 40;
-  const xMax = niceMax(Math.max(1, ...points.map((p) => p.x)) * 1.05), yMax = niceMax(Math.max(1, ...points.map((p) => p.y)) * 1.05);
-  const x = (v: number) => L + (v / xMax) * (W - L - R), y = (v: number) => T + (1 - v / yMax) * (H - T - B);
-  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'an-chart', role: 'img' });
-  const mx = x(Math.min(opts.xMid, xMax)), my = y(Math.min(opts.yMid, yMax));
-  svg.append(
-    s('rect', { x: mx, y: T, width: W - R - mx, height: my - T, class: 'an-quad-bad' }),
-    s('line', { x1: mx, x2: mx, y1: T, y2: H - B, class: 'an-grid' }), s('line', { x1: L, x2: W - R, y1: my, y2: my, class: 'an-grid' }),
-    s('text', { x: W - R - 6, y: T + 14, class: 'an-quad', 'text-anchor': 'end' }, opts.quads[0]),
-    s('text', { x: L + 6, y: T + 14, class: 'an-quad' }, opts.quads[1]),
-    s('text', { x: L + 6, y: H - B - 8, class: 'an-quad' }, opts.quads[2]),
-    s('text', { x: W - R - 6, y: H - B - 8, class: 'an-quad', 'text-anchor': 'end' }, opts.quads[3]),
-    s('text', { x: (L + W - R) / 2, y: H - 6, class: 'an-axis', 'text-anchor': 'middle' }, opts.xLabel),
-    s('text', { x: 12, y: (T + H - B) / 2, class: 'an-axis', 'text-anchor': 'middle', transform: `rotate(-90 12 ${(T + H - B) / 2})` }, opts.yLabel));
-  for (let k = 0; k <= 4; k++) {
-    svg.append(s('text', { x: x((xMax / 4) * k), y: H - B + 14, class: 'an-axis', 'text-anchor': 'middle' }, (opts.xFmt ?? nf)((xMax / 4) * k)),
-      s('text', { x: L - 6, y: y((yMax / 4) * k) + 4, class: 'an-axis', 'text-anchor': 'end' }, (opts.yFmt ?? nf)((yMax / 4) * k)));
-  }
-  const maxSize = Math.max(1, ...points.map((p) => p.size));
-  for (const p of [...points].sort((a, b) => b.size - a.size)) {
-    const r = 4 + Math.sqrt(p.size / maxSize) * 14;
-    const c = s('circle', { cx: x(p.x), cy: y(p.y), r, fill: p.color ?? 'var(--chartFocus1)', 'fill-opacity': 0.55, stroke: 'var(--surface)', 'stroke-width': 2, class: p.onClick ? 'an-click' : '' });
-    hover(c, () => [p.label, [opts.xLabel, (opts.xFmt ?? nf)(p.x)], [opts.yLabel, (opts.yFmt ?? nf)(p.y)], ['Views', nf(p.size)]]);
-    if (p.onClick) c.addEventListener('click', p.onClick);
-    svg.append(c);
-    if (r > 9) svg.append(s('text', { x: x(p.x), y: y(p.y) - r - 4, class: 'an-val', 'text-anchor': 'middle' }, p.label));
-  }
-  return svg;
 }
 
 // ── flow diagram: steps as columns by order, links as ribbons ────────

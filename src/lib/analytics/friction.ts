@@ -12,7 +12,7 @@ export const PARTS: [PartKey, string, string][] = [
 ];
 export function friction(): Node[] {
   const fr = cached<Friction>('admin_an_friction', range);
-  const issues = anCard({ title: 'Where is it worth working next?', sub: 'Screens by friction score, worst first. The bar shows what the score is made of.', wide: true, aside: info('friction') }, async () => {
+  const issues = anCard({ title: 'Where is it worth working next?', sub: 'Screens by friction score, worst first. The bar shows what the score is made of.', aside: info('friction') }, async () => {
     const d = await fr();
     if (!d.screens.length) return empty('Not enough screen views yet.', 'A screen needs at least 5 views to get a score, 20 to be reliable.');
     return {

@@ -1,9 +1,9 @@
 // Analytics tab Screens.
 import { el } from '../admin';
 import { sampleBadge, countOf, formatPercent } from '../adminUi';
-import { hbars, scatter, nf, dur } from '../charts';
+import { hbars, nf, dur } from '../charts';
 import { type ScreenRow, type Screens } from './types';
-import { MIN_N, UPDATE_NOTE, anCard, cached, chartW, empty, info, page, range, screenName, sum } from './core';
+import { MIN_N, UPDATE_NOTE, anCard, cached, empty, info, page, range, screenName, sum } from './core';
 import { openDrawer } from './drawer';
 
 // ── Screens ────────────────────────────────────────────────────────
@@ -11,18 +11,22 @@ let sortKey: keyof ScreenRow = 'views';
 
 export function screens(): Node[] {
   const scr = cached<Screens>('admin_an_screens', range);
-  const matrix = anCard({ title: 'Where is time well spent, where is it a struggle?', sub: 'Each dot a screen (size = views). Top right: long and often the last screen of a session.', wide: true, aside: info('matrix') }, async () => {
+  // Two short rankings instead of a scatter: one outlier squashed every other
+  // dot into a corner and the names overlapped (Maik 2026-12-09).
+  const ranked = (pick: (r: ScreenRow) => number, fmt: (v: number) => string, sub: (r: ScreenRow) => string) => async () => {
     const d = await scr();
     if (!d.screens.length) return empty('No screen views yet.', UPDATE_NOTE);
-    const rows = d.screens;
-    const med = [...rows].sort((a, b) => (a.median_s ?? 0) - (b.median_s ?? 0))[Math.floor(rows.length / 2)].median_s ?? 0;
+    const rows = d.screens.filter((r) => r.views >= MIN_N && pick(r) > 0).sort((x, y) => pick(y) - pick(x)).slice(0, 8);
+    if (!rows.length) return empty('Not enough views yet.', `Screens show from ${MIN_N} views on.`);
     return {
-      aside: sampleBadge(sum(rows, (r) => r.views), 'views', MIN_N),
-      body: [scatter(rows.filter((r) => r.views >= 3).map((r) => ({ label: screenName(r.screen), x: Number(r.median_s ?? 0), y: Number(r.exit_pct ?? 0), size: r.views,
-        color: r.views < MIN_N ? 'var(--chartNone)' : 'var(--chartFocus1)', onClick: () => openScreen(r) })),
-      { xLabel: 'Typical time on screen (s)', yLabel: 'Exit rate (%)', xMid: med, yMid: 20, quads: ['Struggle?', 'Lost interest?', 'Quick tasks', 'Engagement'], width: chartW(), xFmt: (v) => nf(v), yFmt: (v) => formatPercent(v) })],
+      aside: sampleBadge(sum(d.screens, (r) => r.views), 'views', MIN_N),
+      body: [hbars(rows.map((r) => ({ label: screenName(r.screen), value: pick(r), sub: sub(r), onClick: () => openScreen(r) })), { fmt })],
     };
-  });
+  };
+  const linger = anCard({ title: 'Where do people linger?', sub: 'Typical time on a screen, longest first. Long can mean engaged or stuck.' },
+    ranked((r) => Number(r.median_s ?? 0), (v) => dur(v), (r) => `${countOf(r.views, 'views')} · p90 ${dur(r.p90_s)}`));
+  const ends = anCard({ title: 'Where do sessions end?', sub: 'How often a screen is the last one before Arc is closed.' },
+    ranked((r) => Number(r.exit_pct ?? 0), (v) => formatPercent(v), (r) => `${countOf(r.views, 'views')} · typical ${dur(r.median_s)}`));
   const COLS: [keyof ScreenRow, string, (r: ScreenRow) => string][] = [
     ['screen', 'Screen', (r) => screenName(r.screen)], ['views', 'Views', (r) => nf(r.views)], ['users', 'People', (r) => nf(r.users)],
     ['median_s', 'Typical', (r) => dur(r.median_s)], ['p90_s', 'p90', (r) => dur(r.p90_s)], ['exit_pct', 'Exit', (r) => formatPercent(Number(r.exit_pct ?? 0), 1)],
@@ -41,7 +45,7 @@ export function screens(): Node[] {
         el('tbody', {}, ...sorted.map((r) => el('tr', {}, ...COLS.map(([, , f], i) => el('td', {}, f(r), i === 0 && r.views < MIN_N ? el('span', { class: 'a-sample low an-few', textContent: 'few' }) : null)))))))],
     };
   });
-  const ui = anCard({ title: 'What gets used, what doesn\'t?', sub: 'Named controls by use. Rarely used ones are candidates to move, rename or drop.', wide: true, aside: info('ui') }, async () => {
+  const ui = anCard({ title: 'What gets used, what doesn\'t?', sub: 'Named controls by use. Rarely used ones are candidates to move, rename or drop.', aside: info('ui') }, async () => {
     const d = await scr();
     if (!d.ui.length) return empty('No control usage yet.', UPDATE_NOTE);
     const viewsOf = (prefix: string) => sum(d.screens.filter((r) => screenName(r.screen).toLowerCase().replace(/ /g, '_').startsWith(prefix)), (r) => r.views);
@@ -51,7 +55,7 @@ export function screens(): Node[] {
         tip: [u.el, ['Used', nf(u.times)], ['People', nf(u.users)], ['Views of its screen', nf(viewsOf(u.el.split('.')[0]))]] })))],
     };
   });
-  return [el('div', { class: 'an-cards' }, matrix, table, ui)];
+  return [el('div', { class: 'an-cards' }, linger, ends, ui, table)];
 }
 export function openScreen(r: ScreenRow) {
   openDrawer(screenName(r.screen), [

@@ -58,7 +58,6 @@ export const DEF = {
   steps: 'Runs that reached each step, how many left there, and the time spent in it (median).',
   resumed: 'Runs that were left and then completed by the same person in another session within 7 days.',
   paths: 'How people actually move between steps. Forward links in coral, loops back in violet. Width = how often.',
-  matrix: 'Each dot is a screen: typical time on it (median) against how often a session ended there (exit rate). Long and often the last = likely friction. Long and rarely the last = engagement.',
   screens: 'Views (screen opened and left), median and p90 time, exit rate (last screen of the session), quick back (left with Back in under 3 s), load p90 (until the skeleton is gone).',
   friction: 'Score 0 to 100 per screen from seven signals, each scaled to the worst screen: drop-off 25, errors 20, rage taps 15, quick back 15, hesitation 10, slow (p90 against median time) 10, load time 5. Grey = fewer than 20 views, not reliable.',
   ui: 'How often a named control was used. Compared with the views of its screen, rarely used controls are candidates to move, rename or drop.',

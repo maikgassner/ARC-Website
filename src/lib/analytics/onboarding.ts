@@ -9,7 +9,7 @@ import { openSessions } from './drawer';
 // ── Onboarding ─────────────────────────────────────────────────────
 export function onboarding(): Node[] {
   const onb = cached<Onboarding>('admin_an_onboarding', range);
-  const fun = anCard({ title: 'Where do new people drop off before they arrive?', sub: 'Onboarding steps in order. Click a step for the sessions that left there.', wide: true, aside: info('funnel') }, async () => {
+  const fun = anCard({ title: 'Where do new people drop off before they arrive?', sub: 'Onboarding steps in order. Click a step for the sessions that left there.', aside: info('funnel') }, async () => {
     const d = await onb();
     const steps = orderedSteps(d);
     if (!steps.length) return empty('No onboarding runs yet.', 'They arrive from the app update of 12 Nov 2026 on. Welcome and sign-up are counted per device until the account exists.');
@@ -50,7 +50,7 @@ export function onboarding(): Node[] {
       ]), { fmt: (v) => formatPercent(v) }), legend(['D7', 'var(--chartFocus1)'], ['D30', 'var(--chartFocus2)'])],
     };
   });
-  const skips = anCard({ title: 'Which optional steps are skipped?', sub: 'Skip and later buttons in onboarding, by people.', wide: true }, async () => {
+  const skips = anCard({ title: 'Which optional steps are skipped?', sub: 'Skip and later buttons in onboarding, by people.' }, async () => {
     const d = await onb();
     if (!d.skips.length) return empty('Nothing skipped yet.');
     return { body: [hbars([...d.skips].sort((a, b) => b.people - a.people).map((k) => ({ label: k.el.replace('onboard.', '').replace(/_/g, ' '), value: k.people, of: d.started || undefined })), { pct: !!d.started })] };

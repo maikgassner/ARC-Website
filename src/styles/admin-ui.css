@@ -435,8 +435,6 @@ a.a-tr:hover, .a-tr[role="button"]:hover { background: var(--bg); }
 .an-marker line { stroke: var(--fg3); stroke-width: 1; stroke-dasharray: 3 3; }
 .an-marker circle { fill: var(--fg2); stroke: var(--surface); stroke-width: 2; cursor: help; }
 .an-marker.note circle { fill: var(--chartSeries2); }
-.an-quad { fill: var(--fg3); font: 600 11px var(--font-sans); }
-.an-quad-bad { fill: var(--coral50); opacity: .6; }
 .an-click { cursor: pointer; }
 .an-legend { display: flex; flex-wrap: wrap; gap: var(--s4); font-size: 12px; color: var(--fg2); }
 .an-legend span { display: inline-flex; align-items: center; gap: 6px; }
