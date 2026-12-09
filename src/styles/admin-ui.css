@@ -35,7 +35,7 @@ html.arc-admin [hidden] { display: none !important; }
 .a-tl.end { text-align: right; }
 
 /* ---------- Stat / filter tiles ---------- */
-.a-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--s3); }
+.a-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--s3); }
 .a-tile {
   appearance: none; border: 0; margin: 0; text-align: left; font: inherit; color: var(--fg);
   background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
