@@ -28,6 +28,8 @@ export type Tint = 'coral' | 'slate' | 'amber' | 'green' | 'ink';
 export const EVENT_TYPES: readonly { value: string; label: string; tint: Tint }[] = [
   { value: 'boogie', label: 'Boogie', tint: 'coral' },
   { value: 'skills_camp', label: 'Skills camp', tint: 'slate' },
+  // 0211. Before it runs, saving this type fails on events_category_check (saveError).
+  { value: 'tunnel_camp', label: 'Tunnel camp', tint: 'slate' },
   { value: 'competition', label: 'Competition', tint: 'amber' },
   { value: 'course', label: 'Course', tint: 'green' },
   { value: 'other', label: 'Other', tint: 'ink' },
@@ -298,6 +300,8 @@ export function guessCategory(it: { type: string; title: string }): string {
   if (/boogie|festival|fest\b/.test(t)) return 'boogie';
   // A class (0185): masterclass, course, Kurs. Camps stay skills camps.
   if (/masterclass|course|kurs\b|ausbildung|lehrgang/.test(t)) return 'course';
+  // Tunnel / indoor with camp, clinic, coaching or training (0211), before skills camps.
+  if (/tunnel|indoor/.test(t) && /camp|clinic|coach|training/.test(t)) return 'tunnel_camp';
   if (/camp|skill|clinic|coach|training|week|invitational|experience/.test(t)) return 'skills_camp';
   return '';
 }
@@ -393,6 +397,12 @@ async function uploadCover(sb: SupabaseClient, it: Draft): Promise<string> {
   return path;
 }
 
+// A database without 0211 (PROD until it runs) rejects the new type on its
+// check constraint: say that instead of the raw Postgres message.
+function saveError(message: string): Error {
+  return new Error(message.includes('events_category_check') ? 'Tunnel camp needs database update 0211.' : message);
+}
+
 // Creates (admin_import_event) or updates (own event) one event. Returns a
 // note when it saved without the picture.
 export async function saveDraft(sb: SupabaseClient, it: Draft, places: Place[]): Promise<{ id: string | null; note: string | null }> {
@@ -426,11 +436,11 @@ export async function saveDraft(sb: SupabaseClient, it: Draft, places: Place[]):
   };
   if (it.editId) {
     const { error } = await sb.from('events').update({ ...data, updated_at: new Date().toISOString() }).eq('id', it.editId);
-    if (error) throw new Error(error.message);
+    if (error) throw saveError(error.message);
     return { id: it.editId, note };
   }
   const { data: id, error } = await sb.rpc('admin_import_event', { p_data: { ...data, source: it.src.id, source_id: it.id } });
-  if (error) throw new Error(error.message);
+  if (error) throw saveError(error.message);
   return { id: typeof id === 'string' ? id : null, note };
 }
 

@@ -74,6 +74,7 @@ export function placesDemoClient(): SupabaseClient {
     if (fn === 'admin_save_location') return { data: args.p_original_name ?? data.name, error: null };
     if (fn === 'admin_rename_location') return { data: args.p_new, error: null };
     if (fn === 'admin_convert_location') return { data: 'nothing linked to it yet', error: null };
+    if (fn === 'admin_place_home_count') return { data: args.p_kind === 'dz' ? 12 : null, error: null };
     return { data: null, error: null };
   };
   const invoke = async (_name: string, opts: { body: Record<string, unknown> }) => {

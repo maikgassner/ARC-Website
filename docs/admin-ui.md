@@ -38,7 +38,10 @@ their colours from the `--chart*` tokens: `--chartSingle` for one series
 series (coral, ink, slate, mist), `--chartSeries1` to `--chartSeries8` in
 fixed order when there are more (friction parts), `--chartSeq1` to
 `--chartSeq6` for amounts (retention heatmap, `--chartSeq3` skipped for cells
-with text because neither dark nor white text reaches 4.5:1 on it),
+with text because neither dark nor white text reaches 4.5:1 on it; the
+weekday × hour `weekHeatmap()` has no text in its cells and uses all six,
+with `weekScale()` for "Fewer … More" and `weekPeak()` for the busiest two
+hours),
 `--chartNone` for none / too few, `--chartGrid` for grid lines. Text in a
 chart is always in text colours. Pass the drawing `width` close to the card's
 real width so axis text stays about 11 px.
@@ -52,7 +55,13 @@ real width so axis text stays about 11 px.
   sections Inbox (Moderation, Support), Content (Places, Facts, Events),
   Insights (Analytics), System (Storage), the signed-in admin and Sign out.
   Active item: coral50 fill, coral text. Inbox items have a count badge
-  (`data-nav-badge`), hidden until a cheap count source exists.
+  (`data-nav-badge`): Moderation = `moderation.total`, Support =
+  `support.total` from `admin_inbox_counts()` (0211, counts only). `initAdmin()`
+  loads it after sign-in, on Refresh and env switch, every 60 s while the tab
+  is visible, and when a page calls `inboxChanged()` from `admin.ts` (after a
+  moderation decision, a support status change, a reply, or opening a
+  conversation with new messages). Hidden at 0, on any error, and while the
+  function is missing (PROD before 0211). More than 99 shows "99+".
 - Pages without their own item light up their parent: Import and the place
   editor under Places, the event editor and Import events under Events.
   `/admin/reports` only forwards to `/admin/analytics#content` (stage 8).
@@ -73,7 +82,7 @@ accepts HTML.
 | `card({ title, sub, aside, flush }, ...kids)` | White card, radius 20 | `flush` = no padding (tables, lists) | Every group of content |
 | `statTile({ label, value, unit, note, active, onSelect, tone, meter, delta, info })` | Uppercase label, big number (small grey `unit` after it), note, optional thin bar against a limit. `delta` = change against an earlier period ("↑ +86 new in this period", arrow and text in ink, never red / green). `info` = (i) with how it is counted | static, selectable, active (coral ring), tone `coral` (something to act on), tone `warn` (amber, close to a limit) | Top row of a page. With `onSelect` it filters the list below. Only show a delta when the data has both periods |
 | `asyncTile({ label, info }, load)` | A stat tile that loads its own number | bone, tile, or "Could not load" with Try again | Dashboard KPI rows where tiles come from different queries |
-| `asyncCard({ title, sub, wide, aside }, load)` | A card that loads its own content. `load()` returns `{ body, sub?, aside? }` | bones, content, inline error with "Try again" | Dashboards: one slow or failing query never blanks the other cards |
+| `asyncCard({ title, sub, wide, aside }, load)` | A card that loads its own content. `load()` returns `{ body, sub?, aside? }` | bones, content, inline error with "Try again", hidden when `load()` throws `NotAvailable` | Dashboards: one slow or failing query never blanks the other cards |
 | `inlineEmpty(title, text)`, `inlineError({ message, onRetry })`, `inlineLoading(rows)` | The three states, small, inside a card | | Card bodies |
 | `infoDot(text)` | Small (i), the text as tooltip and for screen readers | focus ring | How a number is counted |
 | `sampleBadge(n, unit, min)` | "n = 86 people" pill, amber "small sample" below `min` (default 20) | | Next to a card title on anything that rests on a count |
@@ -136,6 +145,16 @@ Helpers: `setPageSub(text)` replaces the shell's sub line under the title
 single-key shortcuts (J / K / A / D) that never fire while typing in a field,
 with a modifier key, or while a dialog is open. `errorText(message)` in
 `admin.ts` turns an RPC error into words (not an admin, functions missing).
+`isMissingFunction(error, name)` in `admin.ts` is true for PostgREST's
+PGRST202 / "Could not find the function". Anything built on a migration that
+may not have run on PROD yet uses it and hides that part instead of failing:
+an `asyncTile` / `asyncCard` whose `load()` throws `NotAvailable` (from
+`adminUi.ts`) hides itself. Today that is 0211: sidebar badges, Support's
+"Done this week" (shown only when the inbox rows carry `done_at`), Analytics'
+"Time per day" and "When people use Arc" (Jumps logged and Actions made fall
+back to `admin_ux_report`), Storage's "Growth, last 30 days", the place
+editor's home-DZ count, and the Tunnel camp event type (saving it on a
+database without 0211 says "Tunnel camp needs database update 0211.").
 
 Every page shows `loadingState()` on first load, `errorState()` with
 "Try again" when the load fails, and `emptyState()` when a list is empty.
@@ -166,7 +185,9 @@ Under 700 px tiles go two per row and decision buttons stretch.
    Preview in the app, Checklist). Import (`/admin/events/import`): source
    tiles, toggle pills, candidate cards with Skip / Add to Arc, "Change" or
    the title opens the same form. Event types come from one list,
-   `EVENT_TYPES` in `src/lib/events.ts`. Old `/admin/event-import` forwards
+   `EVENT_TYPES` in `src/lib/events.ts` (Boogie, Skills camp, Tunnel camp
+   (0211), Competition, Course, Other). The guesser picks Tunnel camp when
+   tunnel / indoor comes with camp, clinic, coach or training. Old `/admin/event-import` forwards
    to the list. Form styles: `src/styles/admin-events.css`.
 5. **Dashboard** (Analytics, `/admin/analytics`): period segments (7 / 30 / 90
    days, no 12 months until the nightly aggregates exist) and pill filters
@@ -175,7 +196,11 @@ Under 700 px tiles go two per row and decision buttons stretch.
    notes, Users & content), a row of `asyncTile`s, then `asyncCard`s in two
    columns (`wide` spans both). Each card says n and has an (i). Cards whose
    data ignores the filters say so. One request per RPC, period and filters,
-   shared by the cards and kept across tabs until Refresh. Preview:
+   shared by the cards and kept across tabs until Refresh. Overview also
+   reads `admin_an_usage` (0211, same period and filters): Time per day,
+   Jumps logged (jumps table, logged / imported, filters do not apply),
+   Actions made against the period before, and the weekday × hour card.
+   Preview:
    `/admin/analytics?demo` (`src/lib/analyticsDemo.ts`, dev only).
 
 ## Copy

@@ -23,14 +23,16 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, initAdmin, errorText, toast } from '../../lib/admin';
+  import { el, initAdmin, errorText, toast, isMissingFunction } from '../../lib/admin';
   import {
-    statTile, tileRow, card, meter, dataTable, button, banner, emptyState, loadingState, errorState,
-    timeAgo, formatNumber, formatBytes, setPageSub, MB, GB,
+    statTile, tileRow, card, asyncCard, meter, dataTable, button, banner, emptyState, inlineEmpty, loadingState, errorState,
+    timeAgo, formatNumber, formatBytes, setPageSub, NotAvailable, MB, GB,
   } from '../../lib/adminUi';
+  import { columns } from '../../lib/charts';
 
   type Bucket = { bucket_id: string; files: number; bytes: number; db_bytes: number | null };
   type Orphan = { bucket_id: string; name: string; bytes: number; created_at: string };
+  type GrowthRow = { day: string; bucket_id: string; files: number; bytes: number };
 
   // Supabase Free plan: 1 GB file storage, 500 MB database. Warn from 80 %.
   const FREE_FILES = 1 * GB;
@@ -118,6 +120,56 @@ import AdminShell from '../../layouts/AdminShell.astro';
     );
   }
 
+  // "Growth, last 30 days" from admin_storage_growth (0211): files that still
+  // exist, by upload day in Zurich. Hidden on a database without it (PROD
+  // before 0211). Days without uploads show as 0.
+  const GROWTH_DAYS = 30;
+  const zurichDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit' });
+  function lastDays(n: number): string[] {
+    const [y, m, d] = zurichDay.format(new Date()).split('-').map(Number);
+    return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1, d - (n - 1 - i))).toISOString().slice(0, 10));
+  }
+  const dayLabel = (iso: string, long = false) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', ...(long ? { weekday: 'short' } : {}) });
+
+  function growthCard() {
+    return asyncCard({ title: `Growth, last ${GROWTH_DAYS} days`, sub: 'Space added per day, by upload day (Zurich time). Files deleted since are not counted.' }, async () => {
+      const { data, error } = await sb.rpc('admin_storage_growth', { p_days: GROWTH_DAYS });
+      if (error) {
+        if (isMissingFunction(error, 'admin_storage_growth')) throw new NotAvailable();
+        throw new Error(error.message);
+      }
+      const rows = (data ?? []) as GrowthRow[];
+      const days = lastDays(GROWTH_DAYS);
+      const byDay = new Map(days.map((d) => [d, [] as GrowthRow[]]));
+      for (const r of rows) byDay.get(String(r.day).slice(0, 10))?.push(r);
+      const perBucket = new Map<string, { bytes: number; files: number }>();
+      for (const list of byDay.values()) for (const r of list) {
+        const b = perBucket.get(r.bucket_id) ?? { bytes: 0, files: 0 };
+        b.bytes += Number(r.bytes); b.files += Number(r.files);
+        perBucket.set(r.bucket_id, b);
+      }
+      const added = [...perBucket.values()].reduce((n, b) => n + b.bytes, 0);
+      const files = [...perBucket.values()].reduce((n, b) => n + b.files, 0);
+      if (!files) return { sub: `Nothing uploaded in the last ${GROWTH_DAYS} days that is still stored.`, body: [inlineEmpty('No new files.', 'Uploads from the app and this site show up here by day.')] };
+      const chart = columns({
+        width: Math.max(320, root.clientWidth - 40), height: 200, values: false, labelEvery: 7,
+        items: days.map((d) => {
+          const list = (byDay.get(d) ?? []).slice().sort((a, b) => Number(b.bytes) - Number(a.bytes));
+          const bytes = list.reduce((n, r) => n + Number(r.bytes), 0);
+          const count = list.reduce((n, r) => n + Number(r.files), 0);
+          return {
+            label: dayLabel(d), value: bytes / MB,
+            tip: [dayLabel(d, true), ['Added', formatBytes(bytes)], ['Files', formatNumber(count)],
+              ...list.map((r): [string, string] => [bucketLabel(r.bucket_id), `${formatBytes(Number(r.bytes))} · ${plural(Number(r.files), 'file')}`])],
+          };
+        }),
+      });
+      const legend = el('p', { class: 's-hint' }, `By bucket: ${[...perBucket.entries()].sort((a, b) => b[1].bytes - a[1].bytes)
+        .map(([id, b]) => `${bucketLabel(id)} ${formatBytes(b.bytes)}`).join(' · ')}`);
+      return { sub: `${formatBytes(added)} added in ${plural(files, 'file')}. By upload day (Zurich time), files deleted since are not counted.`, body: [chart, legend] };
+    });
+  }
+
   function paint(buckets: Bucket[]) {
     const files = buckets.reduce((n, b) => n + Number(b.bytes), 0);
     const count = buckets.reduce((n, b) => n + Number(b.files), 0);
@@ -155,7 +207,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       el('p', { class: 's-hint', textContent: 'Bars show each bucket’s share of all files. The reports channel also warns at 700 MB files or 350 MB database (app_settings storage_warn_mb and db_warn_mb).' }));
 
     paintOrphans();
-    root.replaceChildren(tiles, ...(warn ? [warn] : []), perBucket, orphanBox);
+    root.replaceChildren(tiles, ...(warn ? [warn] : []), perBucket, growthCard(), orphanBox);
   }
 
   async function load() {
@@ -191,7 +243,13 @@ import AdminShell from '../../layouts/AdminShell.astro';
       bytes: (0.3 + (i % 7) * 0.6) * MB,
       created_at: ago(8 + i * 2),
     }));
-    const rpc = async (fn: string) => ({ data: fn === 'admin_storage_usage' ? buckets : fn === 'admin_storage_orphans' ? orphanRows : null, error: null });
+    const growth: GrowthRow[] = Array.from({ length: 30 }, (_, i) => new Date(Date.now() - i * 86400000).toISOString().slice(0, 10))
+      .flatMap((day, i) => (i % 6 === 4 ? [] : [
+        { day, bucket_id: 'post-photos', files: 20 + (i * 7) % 30, bytes: (6 + (i * 5) % 14) * MB },
+        ...(i % 3 === 0 ? [{ day, bucket_id: 'location-photos', files: 4, bytes: 2.5 * MB }] : []),
+        ...(i % 5 === 0 ? [{ day, bucket_id: 'avatars', files: 3, bytes: 0.4 * MB }] : []),
+      ]));
+    const rpc = async (fn: string) => ({ data: fn === 'admin_storage_usage' ? buckets : fn === 'admin_storage_orphans' ? orphanRows : fn === 'admin_storage_growth' ? growth : null, error: null });
     const storage = { from: () => ({ remove: async (names: string[]) => ({ data: names.map((name) => ({ name })), error: null }) }) };
     return { rpc, storage } as unknown as SupabaseClient;
   }

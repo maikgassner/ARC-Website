@@ -125,7 +125,7 @@ import AdminShell from '../../../layouts/AdminShell.astro';
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, add, svgIcon, photoUrl, openLightbox, toast, initAdmin, errorText, toAvatar, PROD_ONLY, BUCKET, type Env } from '../../../lib/admin';
+  import { el, add, svgIcon, photoUrl, openLightbox, toast, initAdmin, errorText, isMissingFunction, toAvatar, PROD_ONLY, BUCKET, type Env } from '../../../lib/admin';
   import {
     pageHeader, card, segmented, chip, button, externalLink, progressBar, avatar, fieldTile, fieldGrid, saveBar, thumb,
     toggleSwitch, fileButton, checkList, emptyState, loadingState, errorState, formatNumber,
@@ -154,6 +154,10 @@ import AdminShell from '../../../layouts/AdminShell.astro';
   const fromWeb = new Set<string>();
   let fillStatus = '';
   let saving = false;
+  // How many profiles have this DZ as home DZ (admin_place_home_count, 0211).
+  // A number only. null: not loaded, a tunnel, an error, or a database
+  // without the function (PROD before 0211): then it is simply not shown.
+  let homeCount: { name: string; n: number } | null = null;
 
   // Boxes repainted while typing (the form itself is only rebuilt on open,
   // fill from website and kind switch, so focus is never lost).
@@ -872,7 +876,7 @@ import AdminShell from '../../../layouts/AdminShell.astro';
     document.title = `${title} · Arc admin`;
     const path = str(v.avatar_path);
     const where = e.kind === 'dz' ? [townOf(str(v.address)), str(v.country)].filter(Boolean).join(', ') : str(v.location);
-    const sub = e.original ? [kindLabel(e.kind), where].filter(Boolean).join(' · ') : 'New place. Name and address are required.';
+    const sub = e.original ? [kindLabel(e.kind), where, homeLine(e.original)].filter(Boolean).join(' · ') : 'New place. Name and address are required.';
     const head = pageHeader({
       title, sub,
       back: { href: withDemo('/admin/places'), label: 'Places' },
@@ -952,9 +956,28 @@ import AdminShell from '../../../layouts/AdminShell.astro';
     fromWeb.clear();
     errors = {};
     fillStatus = '';
+    homeCount = null;
     if (place) await loadGallery();
     render();
     window.scrollTo({ top: 0 });
+    if (place && kind === 'dz') void loadHomeCount(place.name);
+  }
+
+  async function loadHomeCount(name: string) {
+    const { data, error } = await sb.rpc('admin_place_home_count', { p_kind: 'dz', p_name: name });
+    if (error) {
+      if (!isMissingFunction(error, 'admin_place_home_count')) console.warn('Home DZ count not loaded:', error.message);
+      return;
+    }
+    const n = Number(data);
+    if (!ed || ed.kind !== 'dz' || ed.original !== name || !Number.isFinite(n)) return;
+    homeCount = { name, n };
+    paintHead();
+  }
+  // "12 jumpers have it as home DZ", or '' (0, not loaded, another place).
+  function homeLine(name: string | null): string {
+    if (!homeCount || !name || homeCount.name !== name || ed?.kind !== 'dz' || homeCount.n <= 0) return '';
+    return `${formatNumber(homeCount.n)} ${homeCount.n === 1 ? 'jumper has' : 'jumpers have'} it as home DZ`;
   }
 
   function discard() {
@@ -1027,7 +1050,8 @@ import AdminShell from '../../../layouts/AdminShell.astro';
     const e = cur();
     const original = e.original;
     if (!original) return;
-    if (!confirm(`Delete “${original}” with its photos, reviews and suggestions? This can’t be undone.`)) return;
+    const home = homeLine(original);
+    if (!confirm(`Delete “${original}” with its photos, reviews and suggestions? This can’t be undone.${home ? ` ${home}.` : ''}`)) return;
     const { error } = await sb.rpc('admin_delete_location', { p_kind: e.kind, p_name: original });
     if (error) { toast(`Not deleted: ${error.message}`); return; }
     discard();
@@ -1126,7 +1150,8 @@ import AdminShell from '../../../layouts/AdminShell.astro';
     // favourites… to the new name), then save the fields under the new name.
     let target = original;
     if (original && newName && newName !== original) {
-      if (!confirm(`Rename “${original}” to “${newName}”? Photos, reviews, favourites and home DZs move along. Logbook entries keep the old name.`)) { busy(false); return; }
+      const home = homeLine(original);
+      if (!confirm(`Rename “${original}” to “${newName}”? Photos, reviews, favourites and home DZs move along. Logbook entries keep the old name.${home ? ` ${home}.` : ''}`)) { busy(false); return; }
       const ren = await sb.rpc('admin_rename_location', { p_kind: kind, p_old: original, p_new: newName });
       if (ren.error) {
         busy(false);

@@ -491,6 +491,22 @@ button.an-fstep:focus-visible { outline: 3px solid var(--focus); outline-offset:
 .an-heat-4 { background: var(--chartSeq5); color: var(--onAction) !important; }
 .an-heat-5 { background: var(--chartSeq6); color: var(--onAction) !important; }
 
+/* Week heatmap (weekday x hour, charts.ts weekHeatmap). No text in the cells,
+   so all six --chartSeq steps are used. Empty hours as the retention 0 cells. */
+.an-week { display: grid; grid-template-columns: 32px repeat(24, minmax(0, 1fr)); gap: 3px; align-items: center; font-variant-numeric: tabular-nums; }
+.an-week-day { font: 500 11px/1 var(--font-sans); color: var(--fg3); }
+.an-week-cell { display: block; aspect-ratio: 1; min-height: 8px; border-radius: 3px; background: var(--ink100); }
+.an-week-cell.s1 { background: var(--chartSeq1); }
+.an-week-cell.s2 { background: var(--chartSeq2); }
+.an-week-cell.s3 { background: var(--chartSeq3); }
+.an-week-cell.s4 { background: var(--chartSeq4); }
+.an-week-cell.s5 { background: var(--chartSeq5); }
+.an-week-cell.s6 { background: var(--chartSeq6); }
+.an-week-hour { font: 500 11px/1 var(--font-sans); color: var(--fg3); white-space: nowrap; }
+.an-week-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2) var(--s4); margin-top: var(--s3); font-size: 12px; color: var(--fg2); }
+.an-week-scale { display: inline-flex; align-items: center; gap: 4px; }
+.an-week-scale .an-week-cell { width: 10px; min-height: 10px; }
+
 /* ---------- Narrow screens ---------- */
 @media (max-width: 700px) {
   .a-grid2 { grid-template-columns: minmax(0, 1fr); }

@@ -34,7 +34,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, svgIcon, initAdmin, errorText, openLightbox, toast } from '../../lib/admin';
+  import { el, svgIcon, initAdmin, inboxChanged, errorText, openLightbox, toast } from '../../lib/admin';
   import {
     statTile, tileRow, inboxLayout, inboxList, inboxItem, avatar, detailPane, button, chip, chips, checkbox, bubble,
     thumb, fieldTile, fieldGrid, emptyState, loadingState, errorState, alertLine, segmented,
@@ -44,8 +44,8 @@ import AdminShell from '../../layouts/AdminShell.astro';
   type Conversation = { user_id: string; name: string | null; last_body: string | null; last_from_arc: boolean; last_at: string; unread: number };
   type Message = { from_arc: boolean; type: string; body: string | null; created_at: string };
   type Status = 'new' | 'triaged' | 'done';
-  type Bug = { id: string; user_id: string | null; area: string | null; description: string; screenshots: string[]; device: string | null; status: Status; created_at: string; name: string | null };
-  type Feedback = { id: string; user_id: string | null; mood: string | null; topic: string | null; message: string; status: Status; created_at: string; name: string | null; email: string | null };
+  type Bug = { id: string; user_id: string | null; area: string | null; description: string; screenshots: string[]; device: string | null; status: Status; created_at: string; done_at?: string | null; name: string | null };
+  type Feedback = { id: string; user_id: string | null; mood: string | null; topic: string | null; message: string; status: Status; created_at: string; done_at?: string | null; name: string | null; email: string | null };
   type Inbox = { bugs: Bug[]; feedback: Feedback[]; support_ready?: boolean };
 
   type View = 'open' | 'bugs' | 'feedback' | 'chats' | 'done';
@@ -123,7 +123,12 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const { error } = await sb.rpc('admin_set_support_status', { p_kind: kind, p_id: id, p_status: status });
     if (error) { err.textContent = `Not saved: ${error.message}`; return false; }
     const item = (kind === 'bug' ? inbox.bugs : inbox.feedback).find((i) => i.id === id);
-    if (item) item.status = status;
+    if (item) {
+      item.status = status;
+      // Same rule as the trigger (0211): set when it becomes done, cleared when opened again.
+      if ('done_at' in item) item.done_at = status === 'done' ? new Date().toISOString() : null;
+    }
+    inboxChanged(); // sidebar badge
     if (!quiet) toast(status === 'done' ? 'Marked done' : 'Opened again');
     return true;
   }
@@ -169,6 +174,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const conv = conversations.find((c) => c.user_id === t.userId);
     if (conv && conv.unread) {
       conv.unread = 0;
+      inboxChanged(); // opening the conversation read it
       paintTiles();
       paintTitle();
       if (view === 'chats') paintChatList();
@@ -203,6 +209,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       if (error) { send.disabled = false; err.textContent = `Not sent: ${error.message}`; return; }
       draft = { key, text: '', markDone: draft.markDone };
       input.value = '';
+      inboxChanged();
       await refreshConversations();
       const closeIt = !!(statusOf && mark && draft.markDone);
       const closed = closeIt && statusOf ? await setStatus(statusOf.kind, statusOf.x.id, 'done', err, true) : false;
@@ -298,11 +305,36 @@ import AdminShell from '../../layouts/AdminShell.astro';
   ];
   const tilesBox = el('div');
 
+  // Zurich wall-clock time of an instant, as a UTC timestamp with the same fields.
+  const zurichFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Zurich', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+  function zurichWall(t: number): number {
+    const p: Record<string, number> = {};
+    for (const x of zurichFmt.formatToParts(new Date(t))) if (x.type !== 'literal') p[x.type] = Number(x.value);
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  }
+  // Monday 00:00 in Zurich (summer and winter time) as an instant.
+  function zurichWeekStart(now = Date.now()): number {
+    const wall = new Date(zurichWall(now));
+    const monday = Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate() - ((wall.getUTCDay() + 6) % 7));
+    let t = monday - (zurichWall(monday) - monday);
+    t = monday - (zurichWall(t) - t);
+    return t;
+  }
+  // done_at comes with 0211. Before it (PROD until it runs) no item has the
+  // key at all, and the tile stays away instead of showing a wrong 0.
+  function doneThisWeek(): number | null {
+    const all: (Bug | Feedback)[] = [...inbox.bugs, ...inbox.feedback];
+    if (!all.some((x) => 'done_at' in x)) return null;
+    const since = zurichWeekStart();
+    return all.filter((x) => x.status === 'done' && x.done_at && new Date(x.done_at).getTime() >= since).length;
+  }
+
   function paintTiles() {
+    const week = doneThisWeek();
     tilesBox.replaceChildren(tileRow(...TILES.map((t) => statTile({
       label: t.label, value: t.count(), note: t.note(t.count()), active: t.view === view,
       onSelect: () => { view = t.view; pickedKey = ''; paint(); },
-    }))));
+    })), week != null && statTile({ label: 'Done this week', value: week, note: 'Since Monday', info: 'Bug reports and feedback marked as done since Monday 00:00, Zurich time. Counted from database update 0211 on.' })));
   }
 
   function paintTitle() {
@@ -413,7 +445,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       bugs: [
         { id: 'b1', user_id: 'u1', area: 'Import jumps', description: "I'm importing my old paper logbook as a PDF. It reads pages 1 and 2, then the spinner keeps going on page 3 and nothing happens. Tried twice.", screenshots: ['u1/b1/0.jpg'], device: 'Arc 1.0.0 · iOS 26.1 · iPhone 15', status: 'new', created_at: ago(35), name: 'Sandro Rietmann' },
         { id: 'b2', user_id: 'u2', area: 'Map', description: 'Wind shows km/h after I picked knots.\nStatistics are fine.', screenshots: [], device: 'Arc 1.0.0 · Android 15 · Pixel 8', status: 'triaged', created_at: ago(180), name: 'Julia Hasler' },
-        { id: 'b3', user_id: null, area: null, description: 'App crashed when I opened a jump.', screenshots: [], device: null, status: 'done', created_at: ago(4000), name: null },
+        { id: 'b3', user_id: null, area: null, description: 'App crashed when I opened a jump.', screenshots: [], device: null, status: 'done', created_at: ago(4000), done_at: ago(60), name: null },
       ],
       feedback: [
         { id: 'f1', user_id: 'u3', mood: 'Happy', topic: 'Logbook', message: 'Would love canopy pattern notes per jump. I write that in the notes now.', status: 'new', created_at: ago(1500), name: 'Tobias Wanger', email: 'tobias@example.com' },

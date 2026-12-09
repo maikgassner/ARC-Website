@@ -127,6 +127,7 @@ export function initAdmin(onReady: Ready, demo?: () => SupabaseClient) {
 
   let env = loadEnv();
   let sb: SupabaseClient;
+  const badges = navBadges();
   const paintEnv = () => {
     envBtns.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.env === env)));
     document.documentElement.dataset.env = env; // switches the sidebar note and the top bar label
@@ -151,6 +152,7 @@ export function initAdmin(onReady: Ready, demo?: () => SupabaseClient) {
   const ready = async () => {
     statusEl.textContent = '';
     app.hidden = false;
+    badges.check(sb);
     await onReady(sb, env);
   };
 
@@ -166,6 +168,7 @@ export function initAdmin(onReady: Ready, demo?: () => SupabaseClient) {
     sb = makeClient(env);
     const { data } = await sb.auth.getSession();
     const signedIn = !!data.session;
+    if (!signedIn) badges.stop();
     loginForm.hidden = signedIn;
     userBox.hidden = refreshBtn.hidden = !signedIn;
     app.hidden = true;
@@ -197,6 +200,71 @@ export function initAdmin(onReady: Ready, demo?: () => SupabaseClient) {
   }));
 
   start();
+}
+
+// A database function that isn't there (yet): PostgREST answers PGRST202
+// "Could not find the function …". Parts built on a migration that may not
+// have run on PROD yet (0211) hide themselves when this is true.
+export function isMissingFunction(error: { code?: string; message?: string } | null | undefined, name?: string): boolean {
+  if (!error) return false;
+  const msg = error.message ?? '';
+  return error.code === 'PGRST202' || msg.includes('Could not find the function') || (!!name && msg.includes(name));
+}
+
+// ---------- Sidebar badges (Moderation, Support) ----------
+// admin_inbox_counts() (0211): counts only, no rows. Loaded after sign-in,
+// on Refresh and env switch, every 60 s while the tab is visible, and when a
+// page says the inbox changed (inboxChanged() after a decision or reply).
+// Hidden at 0, on any error, and for good while the function is missing
+// (PROD before 0211) until the next sign-in, Refresh or env switch.
+export const INBOX_CHANGED = 'arc-admin:inbox-changed';
+export const inboxChanged = () => document.dispatchEvent(new Event(INBOX_CHANGED));
+
+type InboxCounts = { moderation?: { total?: unknown }; support?: { total?: unknown } };
+const BADGE_IDS = ['moderation', 'support'] as const;
+
+function navBadges() {
+  let client: SupabaseClient | null = null;
+  let missing = false;
+  let seq = 0;
+  const paint = (counts: Partial<Record<typeof BADGE_IDS[number], number>>) => {
+    for (const id of BADGE_IDS) {
+      const b = document.querySelector<HTMLElement>(`[data-nav-badge="${id}"]`);
+      if (!b) continue;
+      const n = counts[id] ?? 0;
+      b.hidden = !(n > 0);
+      b.textContent = n > 0 ? (n > 99 ? '99+' : String(n)) : '';
+    }
+  };
+  const hide = () => paint({});
+  const total = (v: { total?: unknown } | undefined) => { const n = Number(v?.total); return Number.isFinite(n) ? n : 0; };
+  async function refresh() {
+    const sb = client;
+    if (!sb || missing) return;
+    const my = ++seq;
+    try {
+      const { data, error } = await sb.rpc('admin_inbox_counts');
+      if (my !== seq) return;
+      if (error) {
+        if (isMissingFunction(error, 'admin_inbox_counts')) missing = true;
+        else console.warn('Sidebar counts not loaded:', error.message);
+        hide();
+        return;
+      }
+      const d = (data ?? null) as InboxCounts | null;
+      paint({ moderation: total(d?.moderation), support: total(d?.support) });
+    } catch (e) {
+      // Demo clients without rpc land here too.
+      if (my === seq) { console.warn('Sidebar counts not loaded:', e); hide(); }
+    }
+  }
+  setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refresh(); });
+  document.addEventListener(INBOX_CHANGED, () => { void refresh(); });
+  return {
+    check(sb: SupabaseClient) { client = sb; missing = false; void refresh(); },
+    stop() { client = null; seq++; hide(); },
+  };
 }
 
 // A failed admin RPC in words: not an admin, functions missing, or the raw message.

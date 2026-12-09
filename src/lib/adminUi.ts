@@ -519,6 +519,11 @@ export function inlineLoading(rows = 3) {
 // or the error with "Try again". Cards of one page load side by side, so
 // one slow or failing query never blanks the others.
 export type CardContent = { body: Child[]; sub?: string; aside?: Node | null };
+
+// Thrown by the load() of an asyncCard / asyncTile when its data source is
+// not on this database yet (a migration that has not run on PROD): the card
+// or tile hides itself instead of showing an error.
+export class NotAvailable extends Error {}
 export function asyncCard(o: { title: string; sub?: string; wide?: boolean; aside?: Node }, load: () => Promise<CardContent>) {
   const sub = el('p', { class: 'a-card-sub', textContent: o.sub ?? '' });
   sub.hidden = !o.sub;
@@ -528,6 +533,7 @@ export function asyncCard(o: { title: string; sub?: string; wide?: boolean; asid
     el('div', { class: 'a-card-head' }, el('div', { class: 'a-card-head-text' }, el('h2', { class: 'a-card-title', textContent: o.title }), sub), aside),
     body);
   const run = () => {
+    node.hidden = false;
     body.replaceChildren(inlineLoading());
     load().then((c) => {
       if (c.sub !== undefined) { sub.textContent = c.sub; sub.hidden = !c.sub; }
@@ -535,6 +541,7 @@ export function asyncCard(o: { title: string; sub?: string; wide?: boolean; asid
       body.replaceChildren();
       add(body, ...c.body);
     }).catch((e: unknown) => {
+      if (e instanceof NotAvailable) { node.hidden = true; return; }
       body.replaceChildren(inlineError({ message: errorText(e instanceof Error ? e.message : String(e)), onRetry: run }));
     });
   };
@@ -548,12 +555,16 @@ export type TileData = { value: number | string; unit?: string; note?: string; d
 export function asyncTile(o: { label: string; info?: string }, load: () => Promise<TileData>) {
   const box = el('div', { class: 'a-tile-slot' });
   const run = () => {
+    box.hidden = false;
     box.replaceChildren(el('div', { class: 'a-tile', 'aria-busy': 'true' }, el('span', { class: 'a-tl', textContent: o.label }), el('span', { class: 'a-bone short' }), el('span', { class: 'a-bone' })));
     load().then((d) => box.replaceChildren(statTile({ label: o.label, info: o.info, ...d })))
-      .catch((e: unknown) => box.replaceChildren(el('div', { class: 'a-tile', role: 'alert' },
-        el('span', { class: 'a-tl', textContent: o.label }),
-        el('span', { class: 'a-tile-note', textContent: errorText(e instanceof Error ? e.message : String(e)) }),
-        button({ label: 'Try again', kind: 'ghost', small: true, onClick: run }))));
+      .catch((e: unknown) => {
+        if (e instanceof NotAvailable) { box.hidden = true; return; }
+        box.replaceChildren(el('div', { class: 'a-tile', role: 'alert' },
+          el('span', { class: 'a-tl', textContent: o.label }),
+          el('span', { class: 'a-tile-note', textContent: errorText(e instanceof Error ? e.message : String(e)) }),
+          button({ label: 'Try again', kind: 'ghost', small: true, onClick: run })));
+      });
   };
   run();
   return box;

@@ -121,7 +121,10 @@ export function lineChart(opts: { labels: string[]; iso?: string[]; series: Seri
 
 // ── columns (histogram / ordered buckets) ────────────────────────────
 // tip: the tooltip lines of a column (defaults to label + value + note).
-export function columns(opts: { items: { label: string; value: number; note?: string; tip?: (string | [string, string])[] }[]; color?: string; height?: number; width?: number; fmt?: (v: number) => string; highlight?: (i: number) => boolean }): SVGSVGElement {
+// values: false leaves the number above each column out (many narrow
+// columns, e.g. 30 days). labelEvery: only every n-th label under the axis
+// (the last one always).
+export function columns(opts: { items: { label: string; value: number; note?: string; tip?: (string | [string, string])[] }[]; color?: string; height?: number; width?: number; fmt?: (v: number) => string; highlight?: (i: number) => boolean; values?: boolean; labelEvery?: number }): SVGSVGElement {
   const W = opts.width ?? 760, H = opts.height ?? 200, L = 8, R = 8, T = 22, B = 26;
   const n = Math.max(1, opts.items.length);
   const max = niceMax(Math.max(1, ...opts.items.map((i) => i.value)));
@@ -135,8 +138,8 @@ export function columns(opts: { items: { label: string; value: number; note?: st
     const r = Math.min(4, h / 2);
     const g = s('g', {},
       s('path', { d: `M${cx - bw / 2},${H - B} V${top + r} q0,-${r} ${r},-${r} H${cx + bw / 2 - r} q${r},0 ${r},${r} V${H - B} Z`, fill: color }),
-      s('text', { x: cx, y: top - 6, class: 'an-val', 'text-anchor': 'middle' }, fmt(it.value)),
-      s('text', { x: cx, y: H - 8, class: 'an-axis', 'text-anchor': 'middle' }, it.label),
+      opts.values === false ? null : s('text', { x: cx, y: top - 6, class: 'an-val', 'text-anchor': 'middle' }, fmt(it.value)),
+      !opts.labelEvery || i % opts.labelEvery === 0 || i === n - 1 ? s('text', { x: cx, y: H - 8, class: 'an-axis', 'text-anchor': 'middle' }, it.label) : null,
       s('rect', { x: cx - band / 2, y: T, width: band, height: H - T - B, fill: 'transparent' }));
     hover(g, () => it.tip ?? [it.label, ['Count', fmt(it.value)], ...(it.note ? [it.note] : [])]);
     svg.append(g);
@@ -265,6 +268,65 @@ export function heatmap(rows: { label: string; n: number; cells: (number | null)
   }
   t.append(body);
   return t;
+}
+
+// ── week heatmap (weekday × hour) ────────────────────────────────────
+// cells: dow 1 (Monday) to 7 (Sunday), hour 0 to 23, sessions. Rows Mon..Sun,
+// columns 0..23. Six steps of --chartSeq against the busiest hour, empty
+// hours grey. Every cell has a tooltip. weekPeak() gives the busiest two hours.
+export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const hh = (h: number) => `${String(h).padStart(2, '0')}:00`;
+function weekGrid(cells: { dow: number; hour: number; sessions: number }[]): number[][] {
+  const g = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
+  for (const c of cells) {
+    const d = Number(c.dow), h = Number(c.hour);
+    if (d >= 1 && d <= 7 && h >= 0 && h <= 23) g[d - 1][h] += Number(c.sessions) || 0;
+  }
+  return g;
+}
+export function weekPeak(cells: { dow: number; hour: number; sessions: number }[]): { day: string; from: string; to: string; sessions: number } | null {
+  const g = weekGrid(cells);
+  let best: { d: number; h: number; n: number } | null = null;
+  for (let d = 0; d < 7; d++) for (let h = 0; h < 23; h++) {
+    const n = g[d][h] + g[d][h + 1];
+    if (n > 0 && (!best || n > best.n)) best = { d, h, n };
+  }
+  return best && { day: WEEKDAYS[best.d], from: hh(best.h), to: hh(best.h + 2), sessions: best.n };
+}
+export function weekHeatmap(cells: { dow: number; hour: number; sessions: number }[], unit = 'Sessions'): HTMLElement {
+  const g = weekGrid(cells);
+  const max = Math.max(0, ...g.flat());
+  const box = document.createElement('div');
+  box.className = 'an-week';
+  const peak = weekPeak(cells);
+  box.setAttribute('role', 'img');
+  box.setAttribute('aria-label', `${unit} by weekday and hour, Zurich time.${peak ? ` Busiest: ${peak.day} ${peak.from} to ${peak.to}.` : ''}`);
+  g.forEach((row, d) => {
+    const day = document.createElement('span'); day.className = 'an-week-day'; day.textContent = WEEKDAYS[d].slice(0, 3); box.append(day);
+    row.forEach((v, h) => {
+      const c = document.createElement('i');
+      const step = v > 0 && max > 0 ? Math.min(6, Math.max(1, Math.ceil((v / max) * 6))) : 0;
+      c.className = `an-week-cell${step ? ` s${step}` : ''}`;
+      hover(c, () => [`${WEEKDAYS[d]} ${hh(h)} to ${hh((h + 1) % 24)}`, [unit, nf(v)]]);
+      box.append(c);
+    });
+  });
+  box.append(document.createElement('span'));
+  for (let h = 0; h < 24; h++) {
+    const t = document.createElement('span'); t.className = 'an-week-hour';
+    if (h % 6 === 0 || h === 23) t.textContent = String(h).padStart(2, '0');
+    box.append(t);
+  }
+  return box;
+}
+// "Fewer ■■■■■■ More" for the week heatmap.
+export function weekScale(): HTMLElement {
+  const box = document.createElement('span'); box.className = 'an-week-scale'; box.setAttribute('aria-hidden', 'true');
+  const word = (t: string) => { const w = document.createElement('span'); w.textContent = t; return w; };
+  box.append(word('Fewer'));
+  for (let i = 0; i <= 6; i++) { const c = document.createElement('i'); c.className = `an-week-cell${i ? ` s${i}` : ''}`; box.append(c); }
+  box.append(word('More'));
+  return box;
 }
 
 // ── scatter (time on screen × exit rate), quadrants labelled ─────────

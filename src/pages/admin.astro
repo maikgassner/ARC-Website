@@ -16,7 +16,7 @@ import AdminShell from '../layouts/AdminShell.astro';
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, photoUrl, openLightbox, toast, initAdmin, errorText, plainMentions, type Env, type Child } from '../lib/admin';
+  import { el, photoUrl, openLightbox, toast, initAdmin, inboxChanged, errorText, plainMentions, type Env, type Child } from '../lib/admin';
   import { FIELDS } from '../lib/places';
   import {
     statTile, tileRow, inboxLayout, inboxList, inboxItem, avatar, detailPane, decisionBar, compareTable, noteBox,
@@ -109,6 +109,7 @@ import AdminShell from '../layouts/AdminShell.astro';
       errBox.textContent = `Failed: ${error.message}`;
       return false;
     }
+    inboxChanged(); // sidebar badge
     return true;
   }
 

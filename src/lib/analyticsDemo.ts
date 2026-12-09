@@ -136,6 +136,25 @@ export function analyticsDemoClient(): SupabaseClient {
     paywall: { viewed: 96, selected: 38, tapped: 19, purchased: 12, sources: { profile: 51, statistics: 30, import: 15 }, plans: { yearly: 9, monthly: 3 } },
   };
 
+  // admin_an_usage (0211): evenings and weekends busier, mornings quiet.
+  const usage: Json = {
+    time_per_day: { median_min: 11, mean_min: 14.2, user_days: 3120 },
+    time_per_day_prev: { median_min: 12, mean_min: 14.9, user_days: 2840 },
+    heatmap: Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, h) => {
+      const weekend = d >= 5;
+      const base = h < 6 ? 0 : h < 9 ? 2 : h < 17 ? (weekend ? 14 : 6) : h < 22 ? (weekend ? 26 : 12) : 4;
+      return { dow: d + 1, hour: h, sessions: base ? base + int(0, 6) : 0 };
+    })).flat().filter((c) => c.sessions > 0),
+    actions: [['jump_logged', 3960, 488, 3480, 455], ['jumps_imported', 52, 41, 37, 30], ['tunnel_logged', 318, 96, 338, 101], ['post_created', 214, 120, 176, 98],
+      ['signature_requested', 176, 90, 134, 77], ['weather_day_opened', 97, 60, 100, 58], ['stats_filter_used', 420, 140, 388, 131], ['paywall_viewed', 160, 96, 150, 90]]
+      .map(([name, times, users, prev_times, prev_users]) => ({ name, times, users, prev_times, prev_users })),
+    jumps: {
+      current: { log: { jumps: 3960, people: 488 }, backfill: { jumps: 310, people: 64 }, import: { jumps: 852, people: 41 } },
+      previous: { log: { jumps: 3480, people: 455 }, backfill: { jumps: 250, people: 51 }, import: { jumps: 610, people: 30 } },
+      filtered: false,
+    },
+  };
+
   const flowReport: Json = {
     skill: {
       contexts: [{ context: 'onboarding', started: 70, users: 70, finished: 58, median_min: 4.2, finish_later: 6 }, { context: 'reassess', started: 41, users: 33, finished: 37, median_min: 2.1, finish_later: 2 }],
@@ -180,6 +199,7 @@ export function analyticsDemoClient(): SupabaseClient {
       admin_report: () => report(Number(args.p_months ?? 12)),
       admin_ux_report: () => ux,
       admin_flow_report: () => flowReport,
+      admin_an_usage: () => usage,
     };
     const make = data[fn];
     return make ? { data: make(), error: null } : { data: null, error: { message: `Could not find the function ${fn}` } };

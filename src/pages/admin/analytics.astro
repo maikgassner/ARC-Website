@@ -93,12 +93,12 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, initAdmin, toast, errorText, type Child } from '../../lib/admin';
+  import { el, initAdmin, toast, errorText, isMissingFunction, type Child } from '../../lib/admin';
   import {
     tabs, segmented, pillSelect, statTile, asyncTile, asyncCard, infoDot, sampleBadge, countOf, inlineEmpty, inlineError, inlineLoading,
-    dataTable, progressBar, button, fieldTile, externalLink, formatNumber, formatPercent, setPageSub, type CardContent, type Delta, type TileData,
+    dataTable, progressBar, button, fieldTile, externalLink, formatNumber, formatPercent, setPageSub, NotAvailable, type CardContent, type Delta, type TileData,
   } from '../../lib/adminUi';
-  import { lineChart, columns, pairColumns, hbars, funnel, heatmap, scatter, stepFlow, nf, dur, hideTip } from '../../lib/charts';
+  import { lineChart, columns, pairColumns, hbars, funnel, heatmap, weekHeatmap, weekPeak, weekScale, scatter, stepFlow, nf, dur, hideTip } from '../../lib/charts';
   import { analyticsDemoClient } from '../../lib/analyticsDemo';
 
   // ── RPC shapes (ARC migrations 0160, 0101, 0121, 0158) ──────────────
@@ -162,6 +162,16 @@ import AdminShell from '../../layouts/AdminShell.astro';
     actions: { name: string; times: number; users: number }[];
     paywall: { viewed: number; selected: number; tapped: number; purchased: number; sources: Record<string, number>; plans: Record<string, number> };
   };
+  // admin_an_usage (0211): time per day, weekday × hour, actions against the
+  // period before, jumps from the jumps table by source.
+  type UsageTime = { median_min: Num; mean_min: Num; user_days: number };
+  type JumpsBySource = Record<string, { jumps: number; people: number }>;
+  type Usage = {
+    time_per_day: UsageTime; time_per_day_prev: UsageTime;
+    heatmap: { dow: number; hour: number; sessions: number }[];
+    actions: { name: string; times: number; users: number; prev_times: number; prev_users: number }[];
+    jumps: { current: JumpsBySource; previous: JumpsBySource; filtered: boolean };
+  };
   type FlowReport = {
     skill: {
       contexts: { context: string; started: number; users: number; finished: number; median_min: Num; finish_later: number }[];
@@ -210,7 +220,9 @@ import AdminShell from '../../layouts/AdminShell.astro';
     today: 'People with a session today so far, compared with the same weekday a week ago.',
     stickiness: 'Average daily active people divided by monthly active people. 100 % would mean everyone opens Arc every day.',
     total: 'All accounts, bots left out. The note counts the accounts created in this period.',
-    jumps: 'Jumps logged in the app in this period, from the usage events. People who switched off "Share usage data" are not counted. Platform, version, people and plan filters do not apply.',
+    jumps: 'Jumps saved to logbooks in this period: logged in the app (old jumps added by hand too) and imported, against the same number of days before. Bots left out. Platform, version, people and plan filters do not apply.',
+    time_day: 'The typical (median) time on screen per person on a day they opened Arc, against the same number of days before. Days in Zurich time. Bots left out.',
+    when: 'Sessions by the weekday and hour they started, Zurich time. Darker = more sessions. The peak is the busiest two hours in a row.',
     median_session: 'The typical session: half are shorter, half longer (median). A session ends after 30 minutes away. Time on screen only, the background does not count.',
     retention: 'Of the people who signed up in a week: who opened Arc again the next day, in their second week (days 7 to 13), in weeks 3 and 4 (days 14 to 29) and in their second month (days 30 to 59). Counted from the daily activity ping, so older app versions count too. "·" = that time has not come yet for this week.',
     funnel: 'People (devices before sign-up) who reached each onboarding step in the period, in the order of the flow. Steps can be skipped, so a later step can have more people.',
@@ -228,7 +240,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     features: 'People who opened the screens of a feature at least once. A feature with several screens counts its busiest screen, so the number is a lower bound.',
     pages: 'Screen views in the period, the typical (median) time on the screen, and its share of all views.',
     hist: 'Sessions by time on screen. The typical one is in the middle, not the average.',
-    actions: 'What people did in the app in this period, from the usage events. Platform, version, people and plan filters do not apply.',
+    actions: 'What people did in the app in this period, from the usage events, against the same number of days before. Bots left out.',
   } as const;
   type DefKey = keyof typeof DEF;
 
@@ -248,11 +260,14 @@ import AdminShell from '../../layouts/AdminShell.astro';
   }
   const filtered = () => Object.values(filter).some(Boolean);
 
-  const MIGRATION: Record<string, string> = { admin_report: '0101', admin_ux_report: '0121', admin_flow_report: '0158' };
+  const MIGRATION: Record<string, string> = { admin_report: '0101', admin_ux_report: '0121', admin_flow_report: '0158', admin_an_usage: '0211' };
+  // The function is not on this database: cards built on a newer migration
+  // (admin_an_usage, 0211) hide or fall back instead of failing.
+  class MissingFunction extends Error {}
   async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {
     const { data, error } = await sb.rpc(name, args);
     if (error) {
-      if (error.message.includes('Could not find the function')) throw new Error(`${name} is missing on this database. It needs migration ${MIGRATION[name] ?? '0160'}.`);
+      if (isMissingFunction(error, name)) throw new MissingFunction(`${name} is missing on this database. It needs migration ${MIGRATION[name] ?? '0160'}.`);
       throw new Error(error.message);
     }
     if (data == null) throw new Error(`${name} returned nothing.`);
@@ -307,8 +322,10 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const w = Math.max(320, root.clientWidth - 40);
     return Math.round(Math.min(half && !window.matchMedia('(max-width: 1000px)').matches ? (root.clientWidth - 16) / 2 - 40 : w, 1100));
   };
-  const mini = (label: string, value: string, note?: string) =>
-    el('div', { class: 'an-mini' }, el('span', { class: 'a-tl', textContent: label }), el('span', { class: 'an-mini-num', textContent: value }), note && el('span', { class: 'an-mini-note', textContent: note }));
+  const mini = (label: string, value: string, note?: string, delta?: Delta) =>
+    el('div', { class: 'an-mini' }, el('span', { class: 'a-tl', textContent: label }), el('span', { class: 'an-mini-num', textContent: value }),
+      delta && el('span', { class: 'a-tile-delta' }, el('span', { 'aria-hidden': 'true', textContent: delta.dir === 'up' ? '↑' : delta.dir === 'down' ? '↓' : '' }), el('span', { textContent: delta.text })),
+      note && el('span', { class: 'an-mini-note', textContent: note }));
   const empty = (title: string, text?: string): CardContent => ({ body: [inlineEmpty(title, text)] });
   const UPDATE_NOTE = 'Usage events arrive from the app update of 12 Nov 2026 on.';
   // Cards that read the server tables or admin_ux_report ignore the filters: say so.
@@ -346,6 +363,10 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const scr = cached<Screens>('admin_an_screens', range);
     const rep = cached<Report>('admin_report', () => ({ p_months: 1 }), '1');
     const ux = cached<Ux>('admin_ux_report', () => ({ p_days: days() }));
+    const usageRpc = cached<Usage>('admin_an_usage', range);
+    // null while this database doesn't have admin_an_usage (PROD before 0211):
+    // its tile and heatmap hide, jumps and actions fall back to admin_ux_report.
+    const usage = (): Promise<Usage | null> => usageRpc().catch((e: unknown) => { if (e instanceof MissingFunction) return null; throw e; });
     void ov().then((d) => fillVersions(d.versions), () => undefined);
 
     const kpis = el('section', { class: 'an-kpis', 'aria-label': 'Key numbers' },
@@ -380,10 +401,30 @@ import AdminShell from '../../layouts/AdminShell.astro';
         const o = await ov();
         return { value: dur(o.totals.median_session_s), delta: deltaPct(o.totals.median_session_s, o.previous.median_session_s), note: `p90 ${dur(o.totals.p90_session_s)}` };
       }),
-      asyncTile({ label: 'Jumps logged', info: DEF.jumps }, async () => {
-        const u = await ux();
-        const a = u.actions.find((x) => x.name === 'jump_logged');
-        return { value: a?.times ?? 0, note: a ? `by ${formatNumber(a.users)} ${a.users === 1 ? 'person' : 'people'} in the app` : 'in the app' };
+      asyncTile({ label: 'Time per day', info: DEF.time_day }, async (): Promise<TileData> => {
+        const u = await usage();
+        if (!u) throw new NotAvailable();
+        const now = u.time_per_day.median_min, before = u.time_per_day_prev.median_min;
+        if (now == null) return { value: '–', note: 'No screen time yet' };
+        const diff = before == null ? null : Number(now) - Number(before);
+        const flat = diff != null && Math.abs(diff) < 0.05;
+        return {
+          value: nf(now, now < 10 ? 1 : 0), unit: 'min', note: 'per active user',
+          delta: diff == null ? undefined : { text: flat ? '±0 min' : `${diff > 0 ? '+' : '−'}${nf(Math.abs(diff), 1)} min`, dir: flat ? 'flat' : diff > 0 ? 'up' : 'down' },
+        };
+      }),
+      asyncTile({ label: 'Jumps logged', info: DEF.jumps }, async (): Promise<TileData> => {
+        const u = await usage();
+        const noFilter = filtered() ? '. Filters do not apply' : '';
+        if (!u) {
+          const x = await ux();
+          const a = x.actions.find((y) => y.name === 'jump_logged');
+          return { value: a?.times ?? 0, note: `${a ? `by ${formatNumber(a.users)} ${a.users === 1 ? 'person' : 'people'} in the app` : 'in the app'}${noFilter}` };
+        }
+        const total = (m: JumpsBySource) => sum(Object.values(m ?? {}), (v) => Number(v.jumps));
+        const now = total(u.jumps.current), before = total(u.jumps.previous);
+        const imported = Number(u.jumps.current?.import?.jumps ?? 0);
+        return { value: now, delta: deltaPct(now, before), note: `${nf(now - imported)} logged · ${nf(imported)} imported${noFilter}` };
       }),
     );
 
@@ -475,11 +516,23 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
 
-    const actions = asyncCard({ title: 'Actions made', sub: unfilteredSub('Key actions in this period.'), wide: true, aside: info('actions') }, async () => {
-      const u = await ux();
-      const list = u.actions.filter((a) => a.name !== 'notification_opened').slice(0, 12);
-      if (!list.length) return empty('Nothing done in this period yet.', UPDATE_NOTE);
-      return { body: [el('div', { class: 'an-minis' }, ...list.map((a) => mini(ACTION_LABEL[a.name] ?? a.name.replace(/_/g, ' '), formatNumber(a.times), `${formatNumber(a.users)} ${a.users === 1 ? 'person' : 'people'}`)))] };
+    const actionName = (name: string) => ACTION_LABEL[name] ?? name.replace(/_/g, ' ');
+    const people = (n: number) => `${formatNumber(n)} ${n === 1 ? 'person' : 'people'}`;
+    const actions = asyncCard({ title: 'Actions made', sub: 'Key actions in this period.', wide: true, aside: info('actions') }, async () => {
+      const u = await usage();
+      if (u) {
+        // admin_an_usage: period and filters apply, with the period before.
+        const list = u.actions.filter((a) => a.times > 0).slice(0, 12);
+        const sub = `Key actions in this period, compared with the ${days()} days before.`;
+        if (!list.length) return { sub, body: [inlineEmpty('Nothing done in this period yet.', UPDATE_NOTE)] };
+        return { sub, body: [el('div', { class: 'an-minis' }, ...list.map((a) => mini(actionName(a.name), formatNumber(a.times), people(a.users), deltaPct(a.times, a.prev_times))))] };
+      }
+      // Before 0211: admin_ux_report, without filters and without the period before.
+      const x = await ux();
+      const list = x.actions.filter((a) => a.name !== 'notification_opened').slice(0, 12);
+      const sub = unfilteredSub('Key actions in this period.');
+      if (!list.length) return { sub, body: [inlineEmpty('Nothing done in this period yet.', UPDATE_NOTE)] };
+      return { sub, body: [el('div', { class: 'an-minis' }, ...list.map((a) => mini(actionName(a.name), formatNumber(a.times), people(a.users))))] };
     });
 
     const hist = asyncCard({ title: 'Time spent per session', aside: info('hist') }, async () => {
@@ -494,6 +547,18 @@ import AdminShell from '../../layouts/AdminShell.astro';
           const n = d.session_hist[b] ?? 0;
           return { label: b, value: pct(n, counted), tip: [b, ['Sessions', nf(n)], ['Share', formatPercent(pct(n, counted))]] };
         }) })],
+      };
+    });
+
+    const when = asyncCard({ title: 'When people use Arc', sub: 'Sessions by weekday and hour, Zurich time', aside: info('when') }, async () => {
+      const u = await usage();
+      if (!u) throw new NotAvailable();
+      const total = sum(u.heatmap, (c) => c.sessions);
+      if (!total) return { body: [inlineEmpty('No sessions yet.', UPDATE_NOTE)] };
+      const peak = weekPeak(u.heatmap);
+      return {
+        aside: sampleBadge(total, 'sessions', MIN_N),
+        body: [weekHeatmap(u.heatmap), el('div', { class: 'an-week-foot' }, weekScale(), peak && el('span', { textContent: `Peak: ${peak.day} ${peak.from} to ${peak.to}` }))],
       };
     });
 
@@ -534,7 +599,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       };
     });
 
-    return [kpis, el('div', { class: 'an-cards' }, active, funnelCard, mix, features, pages, actions, hist, changes, retention)];
+    return [kpis, el('div', { class: 'an-cards' }, active, funnelCard, mix, features, pages, actions, hist, when, changes, retention)];
   }
 
   function orderedSteps(d: Onboarding) {
