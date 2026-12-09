@@ -1,0 +1,14 @@
+---
+// A new event, made in the portal (source 'admin'). The page script and the
+// form: lib/eventEditorPage.ts, lib/eventForm.ts. /admin/events/edit
+// opens an event that is already in Arc with the same form.
+import AdminShell from '../../../layouts/AdminShell.astro';
+import '../../../styles/admin-events.css';
+---
+<AdminShell title="New event" sub="Create an event in Arc." active="events" header={false}>
+  <div data-editor></div>
+</AdminShell>
+
+<script>
+  import '../../../lib/eventEditorPage';
+</script>

@@ -16,6 +16,7 @@ const ICON = {
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5',
   warning: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
   check: 'M20 6 9 17l-5-5',
+  image: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21',
 };
 
 // 1'284, 4'000, 12'500.5 (Swiss style, as in the app and the template).
@@ -107,6 +108,32 @@ export function chip(o: { label: string; kind?: 'rest' | 'selected' | 'suggest';
 
 export const chips = (...kids: Child[]) => el('div', { class: 'a-chips' }, ...kids);
 
+// On / off pill: grey at rest, coral when pressed. For filters that are a
+// yes / no ("Hide club meetings", "Show skipped") and for picking values
+// (event type, disciplines). aria-pressed carries the state.
+export function togglePill(o: { label: string; pressed: boolean; onChange: (pressed: boolean) => void }) {
+  const b = el('button', { type: 'button', class: 'a-chip a-toggle', 'aria-pressed': String(o.pressed), textContent: o.label });
+  b.addEventListener('click', () => {
+    const next = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', String(next));
+    o.onChange(next);
+  });
+  return b;
+}
+
+// Pick one of a few big options (Import: where from). Each a title and a
+// sub line. The picked one has a coral tint and ring.
+export function optionTiles<T extends string>(o: { label: string; options: { value: T; title: string; sub?: string }[]; value: T; onChange: (v: T) => void }) {
+  const group = el('div', { class: 'a-options', role: 'radiogroup', 'aria-label': o.label });
+  const paint = (v: T) => Array.from(group.children).forEach((b) => b.setAttribute('aria-checked', String((b as HTMLElement).dataset.value === v)));
+  o.options.forEach((opt) => add(group, el('button', {
+    type: 'button', role: 'radio', class: 'a-option', 'data-value': opt.value,
+    onclick: () => { paint(opt.value); o.onChange(opt.value); },
+  }, el('span', { class: 'a-option-title', textContent: opt.title }), opt.sub && el('span', { class: 'a-option-sub', textContent: opt.sub }))));
+  paint(o.value);
+  return group;
+}
+
 // ---------- Buttons ----------
 
 // primary: one per view, the main action. secondary: grey fill. ghost: text
@@ -126,6 +153,38 @@ export function externalLink(label: string, url: string) {
   if (!/^https?:\/\//i.test(href)) return el('span', { textContent: label });
   return el('a', { class: 'a-link', href, target: '_blank', rel: 'noopener noreferrer', textContent: label });
 }
+
+// ---------- Media cards (events) ----------
+
+// A card with a picture on top (media: mediaCover()) and text under it.
+// href: the whole card is a link. Without it the body can hold buttons.
+export function mediaCard(o: { href?: string; label?: string; dim?: boolean }, media: Node, ...body: Child[]) {
+  const cls = 'a-media-card' + (o.dim ? ' dim' : '');
+  const inner = el('div', { class: 'a-media-body' }, ...body);
+  return o.href
+    ? el('a', { class: cls, href: o.href, 'aria-label': o.label }, media, inner)
+    : el('article', { class: cls, 'aria-label': o.label }, media, inner);
+}
+
+export const mediaGrid = (...cards: Child[]) => el('div', { class: 'a-media-grid' }, ...cards);
+
+// The picture area: a picture (img node) or a tinted placeholder with an
+// image icon. topLeft: a dateChip(). bottomLeft: a mediaTag().
+export type MediaTint = 'coral' | 'slate' | 'amber' | 'green' | 'ink';
+export function mediaCover(o: { picture?: Node | null; tint?: MediaTint; topLeft?: Node; bottomLeft?: Node; tall?: boolean }) {
+  return el('div', { class: `a-media${o.tall ? ' tall' : ''}${o.picture ? '' : ` tint-${o.tint ?? 'ink'}`}` },
+    o.picture ?? el('span', { class: 'a-media-icon' }, svgIcon(ICON.image, 22, 1.8)),
+    o.topLeft && el('span', { class: 'a-media-tl' }, o.topLeft),
+    o.bottomLeft && el('span', { class: 'a-media-bl' }, o.bottomLeft));
+}
+
+// White pill on a picture ("By Arc", "19 to 21 Mar").
+export const mediaTag = (text: string) => el('span', { class: 'a-media-tag', textContent: text });
+
+// "DEC / 25" calendar chip (event cards and rows).
+export const dateChip = (o: { month: string; day: string; tinted?: boolean }) =>
+  el('span', { class: 'a-datechip' + (o.tinted ? ' tinted' : ''), 'aria-hidden': 'true' },
+    el('span', { class: 'a-datechip-m', textContent: o.month }), el('span', { class: 'a-datechip-d', textContent: o.day }));
 
 // ---------- Badge, progress, avatar ----------
 

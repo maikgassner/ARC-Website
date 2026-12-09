@@ -9,7 +9,7 @@ type Row = Values;
 const dz = (name: string, country: string, extra: Row = {}): Row => ({ name, country, lat: 47 + Math.random(), lng: 8 + Math.random(), facilities: [], stay: [], webcams: [], created_at: '2026-10-01T10:00:00Z', ...extra });
 const tunnel = (name: string, location: string, extra: Row = {}): Row => ({ name, location, lat: 47 + Math.random(), lng: 8 + Math.random(), facilities: [], created_at: '2026-10-01T10:00:00Z', ...extra });
 
-const ROWS: Record<string, Row[]> = {
+const demoRows = (): Record<string, Row[]> => ({
   dropzones: [
     dz('Skydive Hohenems', 'Austria', {
       address: 'Flugplatz 1, 6845 Hohenems, Austria', lat: 47.3847, lng: 9.6997, altitude_ft: 13500, aircraft: '1× Cessna 208', hours: 'Wed–Sun 09:00–sunset · Mon–Tue Closed',
@@ -39,10 +39,10 @@ const ROWS: Record<string, Row[]> = {
   ],
   dz_photos: [{ id: 'p1', dz_name: 'Skydive Hohenems', photo_path: '/img/landing/dz-preview.jpg', status: 'approved' }, { id: 'p2', dz_name: 'Skydive Hohenems', photo_path: '/img/landing/dz-body.jpg', status: 'approved' }],
   tunnel_photos: [{ id: 't1', tunnel_name: 'Windwerk Winterthur', photo_path: '/img/landing/logtun-foot.jpg', status: 'approved' }],
-};
+});
 
 // The web search ("discover") finds these for any area.
-const FOUND = [
+const demoFound = () => [
   { name: 'Skydive Nordsee', website: 'https://skydive-nordsee.de', town: 'Wangerooge' },
   { name: 'Fallschirmsport Marl', website: 'https://fallschirmsport-marl.de', town: 'Marl' },
   { name: 'Skydive Saar', website: 'https://skydive-saar.de', town: 'Saarlouis' },
@@ -54,6 +54,8 @@ const FOUND = [
 type Filter = (r: Row) => boolean;
 
 export function placesDemoClient(): SupabaseClient {
+  const ROWS = demoRows();
+  const FOUND = demoFound();
   const query = (table: string) => {
     const filters: Filter[] = [];
     const result = () => ({ data: (ROWS[table] ?? []).filter((r) => filters.every((f) => f(r))), error: null });

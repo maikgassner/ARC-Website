@@ -2,8 +2,9 @@
 // Admin sidebar: logo, PROD/TEST switch, section nav, signed-in admin.
 // Static markup only. lib/admin.ts (initAdmin) wires the [data-env]
 // buttons, [data-user] and [data-signout]; html[data-env] switches the note.
-// Reports, Import and Event import have no item of their own: they are
-// reached by URL and light up their parent (see AdminShell's `active`).
+// Reports, Import, the place editor and the event pages (new, edit,
+// import) have no item of their own: they light up their parent (see
+// AdminShell's `active`).
 export type NavId = 'moderation' | 'support' | 'places' | 'facts' | 'events' | 'analytics' | 'storage';
 
 interface Props { active?: NavId }
@@ -29,7 +30,7 @@ const GROUPS: { label: string; items: { id: NavId; label: string; href: string; 
   { label: 'Content', items: [
     { id: 'places', label: 'Places', href: '/admin/places' },
     { id: 'facts', label: 'Facts', href: '/admin/facts' },
-    { id: 'events', label: 'Events', href: '/admin/event-import' },
+    { id: 'events', label: 'Events', href: '/admin/events' },
   ] },
   { label: 'Insights', items: [{ id: 'analytics', label: 'Analytics', href: '/admin/analytics' }] },
   { label: 'System', items: [{ id: 'storage', label: 'Storage', href: '/admin/storage' }] },

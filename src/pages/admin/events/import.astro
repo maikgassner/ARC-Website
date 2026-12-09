@@ -1,0 +1,381 @@
+---
+// Import events from other calendars into Arc (ARC/supabase/migrations/
+// 0126_event_import.sql). Sources (lib/events.ts SOURCES): Swiss Skydive's
+// Eventskalendar (an Elfsight widget whose settings JSON is public) and
+// teams' / organisers' events pages, read on the server by Claude
+// (admin-fill-from-website, mode 'events', PROD only; poster images when the
+// dates are only on those). "All sources" reads every one at once. Each
+// upcoming event is matched to an Arc dropzone / tunnel, checked here and
+// added one by one (admin_import_event); its cover picture is copied into
+// event-photos. Events already in Arc (events.source + source_id, or the
+// same title on overlapping days) are left out. "Skip" hides one for every
+// admin (event_import_skips, 0135). What a source returned stays in this tab
+// (sessionStorage) until "Read again".
+import AdminShell from '../../../layouts/AdminShell.astro';
+import '../../../styles/admin-events.css';
+---
+<AdminShell title="Import events" sub="Events from other calendars. Check each one, then add it to Arc." active="event-import" back={{ href: '/admin/events', label: 'Events' }}>
+  <div class="evi" data-import></div>
+</AdminShell>
+
+<style>
+  .evi { display: flex; flex-direction: column; gap: var(--s4); }
+  .evi :global(.evi-read) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); font-size: 13px; color: var(--fg3); }
+  .evi :global(.evi-read .a-link) { font-size: 13px; overflow-wrap: anywhere; }
+  .evi :global(.evi-bar) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+  .evi :global(.evi-count) { font-size: 14px; font-weight: 700; color: var(--fg); margin-right: var(--s1); }
+  .evi :global(.evi-title) {
+    all: unset; cursor: pointer; display: block; font-size: 15px; font-weight: 700; line-height: 1.35;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .evi :global(.evi-title:hover) { text-decoration: underline; }
+  .evi :global(.evi-title:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+  .evi :global(.evi-place) { flex-direction: row; align-items: center; gap: var(--s2); margin-top: var(--s2); padding: 7px var(--s3); }
+  .evi :global(.evi-place-text) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .evi :global(.evi-place-text .a-field-value) { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .evi :global(.evi-change) { flex-shrink: 0; border: 0; background: none; padding: 0; cursor: pointer; font: 600 13px/1.4 var(--font-sans); color: var(--action); }
+  .evi :global(.evi-actions) { display: flex; gap: var(--s2); margin-top: var(--s3); }
+  .evi :global(.evi-actions .a-btn) { flex: 1 1 0; padding-left: var(--s2); padding-right: var(--s2); }
+  .evi :global(.evi-actions .a-btn.primary) { flex-grow: 1.8; }
+  .evi :global(.evi-done) { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s3); min-height: 40px; font-size: 14px; font-weight: 600; }
+  .evi :global(.evi-tick) { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--successFill); color: var(--onAction); }
+  .evi :global(.evi-src) { font-size: 12px; margin-top: 2px; align-self: flex-start; }
+</style>
+
+<script>
+  import type { SupabaseClient } from '@supabase/supabase-js';
+  import { el, svgIcon, initAdmin, errorText, toast, PROD_ONLY, type Env } from '../../../lib/admin';
+  import {
+    card, button, optionTiles, togglePill, alertLine, mediaCard, mediaGrid, mediaCover, mediaTag, externalLink,
+    emptyState, loadingState, errorState, formatNumber, setPageSub,
+  } from '../../../lib/adminUi';
+  import {
+    SOURCES, typeOf, draftFrom, checkDraft, saveDraft, loadEventPlaces, dateRange, today, hostOf, setGeocoder, importUrl, eventsUrl,
+    obj, arr, txt, type Source, type Found, type Draft, type Place,
+  } from '../../../lib/events';
+  import { eventEditor, framed, probeFit, readPageEvents } from '../../../lib/eventForm';
+  import { eventsDemoClient, demoFound, demoGeocoder } from '../../../lib/eventsDemo';
+
+  const ALL = '__all';
+  const root = document.querySelector('[data-import]') as HTMLElement;
+  const shellHead = document.querySelector<HTMLElement>('.a-head-wrap');
+  const params = new URLSearchParams(location.search);
+  const demo = import.meta.env.DEV && params.has('demo');
+  let sb: SupabaseClient;
+  let env: Env = 'prod';
+  let pick = SOURCES.some((s) => s.id === params.get('source')) ? params.get('source') ?? ALL : ALL;
+  let items: Draft[] = [];
+  let failed: string[] = [];
+  let places: Place[] = [];
+  let inArc: { title: string; start: string; end: string }[] = [];
+  let imported = new Set<string>(); // `${source}|${source_id}` already in Arc
+  const added = new Set<string>(); // added on this page: shown as "In Arc"
+  let skipped = new Set<string>(); // event_import_skips
+  let hideAssoc = true;
+  let showSkipped = false;
+  let readAt: number | null = null;
+  let reading = false;
+  let checking: { dirty: () => boolean; discard: () => void } | null = null;
+  const key = (it: Pick<Draft, 'src' | 'id'>) => `${it.src.id}|${it.id}`;
+  const selected = () => (pick === ALL ? SOURCES : SOURCES.filter((s) => s.id === pick));
+
+  const sourceBox = el('div');
+  const barBox = el('div');
+  const listBox = el('div');
+
+  // ---------- Reading the sources ----------
+  const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  // HTML description to plain text with paragraph breaks (never put in the DOM as HTML).
+  function htmlToText(html: string) {
+    const doc = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n'), 'text/html');
+    return (doc.body.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  async function fetchSource(src: Source): Promise<Found[]> {
+    if (demo) return demoFound(src);
+    if (src.kind === 'manual') return [];
+    if (src.kind === 'page') {
+      if (env === 'test') throw new Error(PROD_ONLY);
+      const { data, error } = await sb.functions.invoke('admin-fill-from-website', { body: { mode: 'events', url: src.page } });
+      if (error) {
+        const ctx = (error as { context?: unknown }).context;
+        let msg = error.message;
+        if (ctx instanceof Response) {
+          try { const m = obj(await ctx.clone().json()).error; if (typeof m === 'string' && m) msg = m; } catch (e) { console.warn('Edge function error without a JSON body', e); }
+        }
+        throw new Error(msg);
+      }
+      return readPageEvents(data).map((e): Found => ({
+        src, id: `${slug(e.title)}-${e.start}`, title: e.title, start: e.start, end: e.end, type: '',
+        locName: e.place, locAddress: '', locWebsite: '', description: e.description, image: null, link: e.link, price: e.price ?? '',
+      }));
+    }
+    const res = await fetch(`https://core.service.elfsight.com/p/boot/?page=${encodeURIComponent(src.page)}&w=${src.widget}`);
+    if (!res.ok) throw new Error(`The calendar did not load (${res.status}).`);
+    const settings = obj(obj(obj(obj(obj(await res.json()).data).widgets)[src.widget]).data).settings;
+    const st = obj(settings);
+    if (!Array.isArray(st.events)) throw new Error('The calendar has no events. Did the widget change?');
+    const types = new Map(arr(st.eventTypes).map((t) => [txt(obj(t).id), txt(obj(t).name)]));
+    const locs = new Map(arr(st.locations).map((l) => [txt(obj(l).id), obj(l)]));
+    const from = today();
+    const day = (v: unknown) => { const d = txt(obj(v).date); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ''; };
+    const web = (v: unknown) => (/^https?:\/\//i.test(txt(v)) ? txt(v) : null);
+    return arr(st.events).map((raw): Found => {
+      const e = obj(raw);
+      const loc = locs.get(txt(arr(e.location)[0])) ?? {};
+      const start = day(e.start), end = day(e.end);
+      const link = arr(e.actions).map((a) => web(obj(obj(a).link).value)).find((u): u is string => !!u) ?? null;
+      return {
+        src, id: txt(e.id), title: txt(e.name).trim().slice(0, 200), start, end: end && end !== start ? end : null,
+        type: types.get(txt(arr(e.eventType)[0])) ?? '',
+        locName: txt(loc.name), locAddress: txt(loc.address), locWebsite: txt(loc.website),
+        description: htmlToText(txt(e.description)).slice(0, 4000),
+        image: web(obj(e.coverImage).url) ?? web(obj(arr(e.images)[0]).url), link, price: '',
+      };
+    }).filter((e) => e.id && e.title && e.start && (e.end ?? e.start) >= from).sort((a, b) => a.start.localeCompare(b.start));
+  }
+
+  // What a source returned stays in this tab until "Read again": switching
+  // sources or reloading doesn't read the pages (a Claude call each) again.
+  const cacheKey = (src: Source) => `arc-evimport:${env}:${src.id}`;
+  async function readSource(src: Source, fresh: boolean): Promise<Found[]> {
+    if (!fresh) {
+      try {
+        const raw = sessionStorage.getItem(cacheKey(src));
+        if (raw) {
+          const cached = obj(JSON.parse(raw));
+          const at = typeof cached.at === 'number' ? cached.at : Date.now();
+          readAt = Math.min(readAt ?? at, at);
+          // Our own cache, but read back with the same care as the source.
+          return arr(cached.items).map((v) => {
+            const f = obj(v);
+            return {
+              src, id: txt(f.id), title: txt(f.title), start: txt(f.start), end: txt(f.end) || null, type: txt(f.type),
+              locName: txt(f.locName), locAddress: txt(f.locAddress), locWebsite: txt(f.locWebsite), description: txt(f.description),
+              image: txt(f.image) || null, link: txt(f.link) || null, price: txt(f.price),
+            };
+          }).filter((f) => f.id && f.start);
+        }
+      } catch (e) { console.warn('Import cache not readable, reading the source', e); }
+    }
+    const list = await fetchSource(src);
+    const at = Date.now();
+    readAt = Math.min(readAt ?? at, at);
+    try {
+      sessionStorage.setItem(cacheKey(src), JSON.stringify({ at, items: list.map(({ src: _s, ...rest }) => rest) }));
+    } catch (e) { console.warn('Import cache not saved (storage full or blocked)', e); }
+    return list;
+  }
+
+  // Already in Arc under another id (made by hand, or the source's title
+  // changed since): the days overlap and the titles share most words.
+  const words = (t: string) => new Set(t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/\b(20\d\d|the|and|der|die|das|und|de|la|le|el|by|with|at|in)\b/g, ' ')
+    .split(/[^a-z0-9]+/).filter((w) => w.length > 1));
+  function sameInArc(it: Draft): boolean {
+    const mine = words(it.title);
+    if (!mine.size || !it.start) return false;
+    const itEnd = it.end ?? it.start;
+    return inArc.some((e) => {
+      if (!e.start || e.start > itEnd || e.end < it.start) return false;
+      const theirs = words(e.title);
+      const shared = [...mine].filter((w) => theirs.has(w)).length;
+      return shared > 0 && shared / Math.min(mine.size, theirs.size || 1) >= 0.6;
+    });
+  }
+
+  async function load(fresh = false) {
+    if (reading) return;
+    reading = true;
+    readAt = null;
+    const srcs = selected();
+    paintSources();
+    barBox.replaceChildren();
+    listBox.replaceChildren(el('p', { class: 'a-hint', role: 'status', textContent: srcs.length > 1 ? `Reading ${srcs.length} sources. The pages take a few seconds each.` : `Reading ${srcs[0].label}…` }), loadingState(4));
+    try {
+      const [fetched, evRes, skipRes, placesRes] = await Promise.all([
+        Promise.allSettled(srcs.map((src) => readSource(src, fresh))),
+        sb.from('events').select('source, source_id, title, event_date, end_date'),
+        sb.from('event_import_skips').select('source, source_id').in('source', srcs.map((s) => s.id)),
+        places.length ? Promise.resolve(places) : loadEventPlaces(sb),
+      ]);
+      if (evRes.error) throw new Error(evRes.error.message);
+      if ('error' in placesRes) throw new Error(placesRes.error);
+      places = placesRes;
+      const evRows = arr(evRes.data).map(obj);
+      imported = new Set(evRows.filter((r) => txt(r.source)).map((r) => `${txt(r.source)}|${txt(r.source_id)}`));
+      inArc = evRows.map((r) => ({ title: txt(r.title), start: txt(r.event_date), end: txt(r.end_date) || txt(r.event_date) }));
+      // Before 0135 is on a database there is no table: nothing skipped.
+      if (skipRes.error) console.warn('Skips not loaded:', skipRes.error.message);
+      skipped = new Set(arr(skipRes.data).map((r) => `${txt(obj(r).source)}|${txt(obj(r).source_id)}`));
+      // One source failing (site down) does not hide the others.
+      failed = fetched.flatMap((r, i) => (r.status === 'rejected' ? [`Could not read ${srcs[i].label}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`] : []));
+      items = fetched.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])).sort((a, b) => a.start.localeCompare(b.start)).map((f) => draftFrom(f, places));
+      reading = false;
+      paintSources();
+      paint();
+    } catch (e) {
+      reading = false;
+      paintSources();
+      listBox.replaceChildren(errorState({ message: errorText(e instanceof Error ? e.message : String(e)), onRetry: () => void load(fresh) }));
+    }
+  }
+
+  // ---------- Sources card ----------
+  function paintSources() {
+    const srcs = selected();
+    const single = srcs.length === 1 ? srcs[0] : null;
+    const time = readAt ? new Date(readAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+    const again = button({ label: 'Read again', kind: 'secondary', small: true, disabled: reading, onClick: () => void load(true) });
+    sourceBox.replaceChildren(card({ title: 'Where from?' },
+      optionTiles({
+        label: 'Source', value: pick,
+        options: [
+          { value: ALL, title: 'All sources', sub: `Reads all ${SOURCES.length} at once` },
+          ...SOURCES.map((s) => ({ value: s.id, title: s.label, sub: s.kind === 'elfsight' ? 'Reads the Eventskalendar' : `Claude reads ${hostOf(s.page)}` })),
+        ],
+        onChange: (v) => { if (reading) { paintSources(); return; } pick = v; void load(); },
+      }),
+      el('div', { class: 'evi-read' },
+        single ? el('span', {}, 'Reads ', externalLink(hostOf(single.page) || single.page, single.page)) : el('span', { textContent: 'Reads the calendar and every organiser page.' }),
+        env === 'test' && srcs.some((s) => s.kind === 'page') && el('span', { textContent: 'Organiser pages are only read on PROD.' }),
+        time && el('span', { textContent: `Read at ${time}` }),
+        again)));
+  }
+
+  // ---------- Candidates ----------
+  function visible() {
+    const relevant = items.filter((it) => !(hideAssoc && it.src.skipTypes?.includes(it.type)));
+    const notInArc = relevant.filter((it) => added.has(key(it)) || (!imported.has(key(it)) && !sameInArc(it)));
+    const nSkipped = notInArc.filter((it) => skipped.has(key(it))).length;
+    const shown = showSkipped ? notInArc : notInArc.filter((it) => !skipped.has(key(it)));
+    return { relevant, notInArc, nSkipped, shown, inArcCount: relevant.length - notInArc.length };
+  }
+
+  function paint() {
+    const v = visible();
+    const toImport = v.notInArc.filter((it) => !added.has(key(it))).length - v.nSkipped;
+    setPageSub(`${formatNumber(toImport)} to import${v.inArcCount ? ` · ${formatNumber(v.inArcCount)} already in Arc` : ''}${v.nSkipped ? ` · ${formatNumber(v.nSkipped)} skipped` : ''}`);
+    const hasAssoc = selected().some((s) => s.skipTypes?.length);
+    barBox.replaceChildren(el('div', { class: 'evi-bar' },
+      el('span', { class: 'evi-count', textContent: `${formatNumber(v.shown.length)} found` }),
+      hasAssoc && togglePill({ label: 'Hide association meetings', pressed: hideAssoc, onChange: (on) => { hideAssoc = on; paint(); } }),
+      togglePill({ label: v.nSkipped ? `Show skipped (${formatNumber(v.nSkipped)})` : 'Show skipped', pressed: showSkipped, onChange: (on) => { showSkipped = on; paint(); } })));
+    const problems = failed.map((f) => alertLine(f));
+    listBox.replaceChildren(...problems, v.shown.length
+      ? mediaGrid(...v.shown.map(candidate))
+      : emptyState(v.inArcCount
+        ? { title: 'All in Arc', text: 'Everything upcoming from here is in Arc already.' }
+        : { title: 'Nothing to import', text: failed.length ? 'The source could not be read. Try again later.' : 'No upcoming events here.' }));
+  }
+
+  function candidate(it: Draft) {
+    const done = added.has(key(it));
+    const isSkipped = !done && skipped.has(key(it));
+    const onArc = places.find((p) => p.name === it.arcPlace.trim());
+    const placeText = onArc ? onArc.name : it.arcPlace.trim() || it.address.trim();
+    const typeLabel = typeOf(it.category)?.label ?? it.type;
+    const from = it.src.kind === 'page' ? hostOf(it.src.page) : it.src.short;
+    probeFit(it, paint);
+    const addBtn = button({ label: 'Add to Arc', onClick: (ev) => void quickAdd(it, ev.currentTarget as HTMLButtonElement) });
+    return mediaCard({ label: it.title, dim: done || isSkipped },
+      mediaCover({
+        picture: it.image ? framed(it.image, it.fit, '') : null, tint: typeOf(it.category)?.tint ?? 'ink', tall: true,
+        bottomLeft: mediaTag(dateRange(it.start, it.end).toUpperCase()),
+      }),
+      el('button', { type: 'button', class: 'evi-title', textContent: it.title, title: 'Check details', onclick: () => openCheck(it) }),
+      el('span', { class: 'a-media-sub', textContent: [typeLabel, `from ${from}`].filter(Boolean).join(' · ') }),
+      el('div', { class: `a-field evi-place${onArc ? '' : ' flagged'}` },
+        el('span', { class: 'evi-place-text' },
+          el('span', { class: 'a-field-label', textContent: onArc ? 'Place' : 'Place · Check' }),
+          el('span', { class: 'a-field-value', textContent: placeText || 'Not matched yet' })),
+        !done && el('button', { type: 'button', class: 'evi-change', textContent: 'Change', 'aria-label': `Change the place of ${it.title}`, onclick: () => openCheck(it) })),
+      done
+        ? el('div', { class: 'evi-done' }, el('span', { class: 'evi-tick' }, svgIcon('M20 6 9 17l-5-5', 12, 3.2)), 'In Arc')
+        : el('div', { class: 'evi-actions' },
+          button({ label: isSkipped ? 'Unskip' : 'Skip', kind: 'secondary', onClick: (ev) => void toggleSkip(it, ev.currentTarget as HTMLButtonElement) }),
+          !isSkipped && addBtn),
+      it.link && el('span', { class: 'evi-src' }, externalLink(`Open on ${it.src.short}`, it.link)));
+  }
+
+  // Not for Arc: hidden from this list for every admin ("Show skipped" brings it back).
+  async function toggleSkip(it: Draft, btn?: HTMLButtonElement): Promise<boolean> {
+    const was = skipped.has(key(it));
+    if (btn) btn.disabled = true;
+    const k = { source: it.src.id, source_id: it.id };
+    const { error } = was
+      ? await sb.from('event_import_skips').delete().match(k)
+      : await sb.from('event_import_skips').insert({ ...k, title: it.title, event_date: it.start });
+    if (error) { if (btn) btn.disabled = false; toast(`Not changed: ${errorText(error.message)}`); return false; }
+    if (was) skipped.delete(key(it)); else skipped.add(key(it));
+    toast(was ? `Back in the list: ${it.title}` : `Skipped: ${it.title}`);
+    if (!checking) paint();
+    return true;
+  }
+
+  // "Add to Arc" with what the source said and the guesses. Anything
+  // missing opens the check view instead.
+  async function quickAdd(it: Draft, btn: HTMLButtonElement) {
+    const errs = Object.values(checkDraft(it));
+    if (errs.length) { toast(errs[0] ?? 'Check the details first.'); openCheck(it); return; }
+    btn.disabled = true; btn.textContent = 'Adding…';
+    try {
+      const { note } = await saveDraft(sb, it, places);
+      added.add(key(it)); imported.add(key(it));
+      toast(`Added: ${it.title}${note ? `. ${note}` : ''}`);
+      paint();
+    } catch (e) {
+      btn.disabled = false; btn.textContent = 'Add to Arc';
+      const msg = e instanceof Error ? e.message : String(e);
+      toast(msg.includes('Already imported') ? 'This event is in Arc already.' : `Not added: ${msg}`);
+    }
+  }
+
+  // ---------- Check details: the full form for one candidate ----------
+  function openCheck(it: Draft) {
+    // A copy: Cancel throws the changes away.
+    const copy: Draft = { ...it, discs: [...it.discs] };
+    const editor = eventEditor({ sb, env, places }, copy, {
+      mode: 'import',
+      back: { href: importUrl(), label: 'Import events' },
+      onLeave: closeCheck,
+      onSaved: ({ note }) => {
+        Object.assign(it, copy);
+        added.add(key(it)); imported.add(key(it));
+        toast(`Added: ${copy.title.trim()}${note ? `. ${note}` : ''}`);
+        closeCheck();
+      },
+      onSkip: async () => { if (await toggleSkip(it)) closeCheck(); },
+    });
+    checking = editor;
+    if (shellHead) shellHead.hidden = true;
+    root.replaceChildren(editor.node);
+    window.scrollTo({ top: 0 });
+  }
+  function closeCheck() {
+    checking?.discard();
+    checking = null;
+    if (shellHead) shellHead.hidden = false;
+    document.title = 'Import events · Arc admin';
+    root.replaceChildren(sourceBox, barBox, listBox);
+    paint();
+    window.scrollTo({ top: 0 });
+  }
+
+  window.addEventListener('beforeunload', (e) => { if (checking?.dirty()) e.preventDefault(); });
+
+  initAdmin((client, e) => {
+    if (checking?.dirty() && !confirm('Reload and discard your changes?')) return;
+    sb = client; env = e;
+    if (demo) setGeocoder(demoGeocoder);
+    const back = shellHead?.querySelector<HTMLAnchorElement>('.a-back');
+    if (back) back.href = eventsUrl();
+    checking = null;
+    if (shellHead) shellHead.hidden = false;
+    places = [];
+    added.clear();
+    root.replaceChildren(sourceBox, barBox, listBox);
+    // Dev preview of the check view: &check opens the first candidate.
+    return load().then(() => { if (demo && params.has('check') && items[0]) openCheck(items[0]); });
+  }, import.meta.env.DEV ? eventsDemoClient : undefined);
+</script>

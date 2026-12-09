@@ -45,8 +45,9 @@ Analytics keeps its own chart colours as `--cat1` to `--cat4` on `.an`
   Insights (Analytics), System (Storage), the signed-in admin and Sign out.
   Active item: coral50 fill, coral text. Inbox items have a count badge
   (`data-nav-badge`), hidden until a cheap count source exists.
-- Pages without their own item light up their parent: Import under Places,
-  Event import under Events, Reports under Analytics. They are reached by URL.
+- Pages without their own item light up their parent: Import and the place
+  editor under Places, the event editor and Import events under Events,
+  Reports under Analytics.
 - **Page header** with title, sub line and the Refresh button.
 - Login card, status line, lightbox, toast. `initAdmin()` wires all of it.
 - Under 900 px: a top bar (menu button, "Arc ADMIN", PROD / TEST tag) and the
@@ -68,9 +69,14 @@ accepts HTML.
 | `pillSelect({ label, options, value, onChange })` | "Country: All" pill on a native select | focus ring | Filters with many values |
 | `searchField({ label, placeholder, onInput })` | Round search field | focus ring | First item of a filter row |
 | `filterRow(...)` | Wrapping row for search, segments, pills | | |
+| `togglePill({ label, pressed, onChange })` | Grey pill, coral when pressed (`aria-pressed`) | focus ring | Yes / no filters ("Show skipped") and picking values (event type, disciplines) |
+| `optionTiles({ label, options, value, onChange })` | Big radio tiles with title and sub line, picked one coral tint + ring | focus ring | Picking one of a few sources or modes (Import events: where from) |
 | `chip({ label, kind, onClick, onRemove })`, `chips(...)` | rest (grey), selected (coral, x), suggest (coral tint, "+") | | Picked values and suggestions (aircraft) |
-| `button({ label, kind, plus, href, onClick, disabled, small, title })` | primary (coral fill), secondary (grey fill), ghost (coral text), danger (coral text) | disabled, `small` (inside table rows) | One primary per view. Danger only for delete / decline and always with a confirm (exception: Decline in Moderation, see below) |
+| `button({ label, kind, plus, href, onClick, disabled, small, title })` | primary (coral fill), secondary (grey fill), ghost (coral text), danger (coral text) | disabled, `small` (inside table rows) | One primary per view. Danger only for delete / decline and always with a confirm |
 | `externalLink(label, url)` | Link to another site | non-http(s) shows as plain text | Any URL from data |
+| `mediaCard({ href, label, dim }, media, ...body)`, `mediaGrid(...)` | Card with a picture on top, text under it. `href`: the whole card is a link | hover, `dim` (past, skipped, done) | Things with a picture (events) |
+| `mediaCover({ picture, tint, topLeft, bottomLeft, tall })` | The picture area, or a tinted placeholder with an image icon (tints coral, slate, amber, green, ink) | | Top of a media card |
+| `mediaTag(text)`, `dateChip({ month, day, tinted })` | White pill on a picture ("By Arc"). "DEC / 25" calendar chip (white on a picture, `tinted` coral50 in a table) | | Event cards and rows |
 | `badge(text, tone)` | Neutral pill, tones neutral / coral / slate | | Kind of thing ("Dropzone", "Tunnel", "By Arc"). Not for status |
 | `progressBar({ value, max, label, showCount, tone })` | Thin coral bar with "4/8" | tone `warn` (amber) | Completeness, use against a limit |
 | `meter({ label, sub, amount, value, max, tone })` | Grey tile: label and amount on top, note, bar | tone `warn` | A share of a whole (storage per bucket) |
@@ -129,14 +135,24 @@ Under 700 px tiles go two per row and decision buttons stretch.
    tiles by kind, inbox layout. Decisions in the detail: danger left, primary
    right, a line saying who gets told (only when we know it) and the keys.
    J / K move through the list. In Moderation A approves and D declines
-   photos, new places and edit suggestions. Decline there has no confirm,
-   as before the redesign (the submitter can send it again). Removing a
-   place and deleting a post always ask first.
+   photos, new places and edit suggestions. Decline asks first (button and
+   D key, owner's call 2026-12-09). Removing a place and deleting a post
+   always ask first.
 3. **Edit page** (place: `/admin/places/edit?kind=dz&name=…`, `?new`;
    `/admin/places?open=<name>` still works and forwards there): back link, title with avatar, cards with
    field tiles in a two-column grid, a helper rail on the right (fill from
    website, checklist), save bar at the bottom.
-4. **Dashboard** (Analytics): header with period segments and pill filters,
+4. **Events** (`/admin/events`, shared code in `src/lib/events.ts`): list
+   page with Cards / List view, a banner when imported events have no place
+   on Arc. The editor (`/admin/events/new`, `/admin/events/edit?id=…`,
+   `src/lib/eventForm.ts`) follows the edit page pattern (cards Basics,
+   When and where, Details, Cover, Link, rail with Start from a link,
+   Preview in the app, Checklist). Import (`/admin/events/import`): source
+   tiles, toggle pills, candidate cards with Skip / Add to Arc, "Change" or
+   the title opens the same form. Event types come from one list,
+   `EVENT_TYPES` in `src/lib/events.ts`. Old `/admin/event-import` forwards
+   to the list. Form styles: `src/styles/admin-events.css`.
+5. **Dashboard** (Analytics): header with period segments and pill filters,
    stat tiles, cards with charts.
 
 ## Copy

@@ -1,0 +1,233 @@
+---
+// Events in Arc: every event the admin can see (public ones and their own),
+// as cards or a list, with who made it (By Arc, imported, a jumper in the
+// app) and how many are going (event_attendees). Opening one goes to the
+// editor (/admin/events/edit). "Import events" reads other calendars
+// (/admin/events/import), "New event" makes one here (/admin/events/new).
+// Shared code: lib/events.ts.
+import AdminShell from '../../layouts/AdminShell.astro';
+import '../../styles/admin-events.css';
+---
+<AdminShell title="Events" sub="Events in Arc: check, edit, create or import from other calendars." active="events">
+  <a slot="actions" class="a-btn secondary" href="/admin/events/import" data-import-link hidden>Import events</a>
+  <a slot="actions" class="a-btn primary" href="/admin/events/new" data-new hidden>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+    New event
+  </a>
+  <div class="evl" data-events></div>
+</AdminShell>
+
+<style>
+  .evl { display: flex; flex-direction: column; gap: var(--s4); }
+  .evl :global(.evl-foot) { display: flex; align-items: baseline; gap: var(--s2); margin-top: 6px; }
+  .evl :global(.evl-place) { flex: 1; min-width: 0; font-size: 14px; color: var(--ink700); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .evl :global(.evl-going) { flex-shrink: 0; font-size: 12px; color: var(--fg3); }
+  .evl :global(.evl-going strong) { font-size: 15px; color: var(--fg); }
+  .evl :global(.evl-two) { display: flex; flex-direction: column; min-width: 0; }
+  .evl :global(.evl-title) { font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .evl :global(.evl-sub) { font-size: 13px; line-height: 1.4; color: var(--fg3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .evl :global(.evl-cell) { display: block; font-size: 14px; color: var(--ink700); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .evl :global(.evl-num) { font-size: 15px; font-weight: 700; color: var(--fg); }
+  /* Badges in a table cell sit at the start, not centred (.a-badge has align-self: center). */
+  .evl :global(.a-td .a-badge) { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .evl :global(.a-tr.past) { opacity: .65; }
+  .evl :global(.evl-going-word) { display: none; font-size: 12px; font-weight: 500; color: var(--fg3); }
+  .evl :global(.evl-more) { border: 0; background: none; padding: 0; cursor: pointer; font: var(--text-link); color: var(--action); }
+  .evl :global(.evl-foot-row) { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2); font-size: 13px; color: var(--fg3); padding: 0 var(--s1); }
+  @media (max-width: 700px) {
+    /* Stacked rows: the date chip and the event side by side, the rest under it. */
+    .evl :global(.a-tr > .a-td:first-child) { flex: 0 0 auto; }
+    .evl :global(.a-tr > .a-td:nth-child(2)) { flex: 1 1 0; }
+    .evl :global(.a-tr > .a-td:nth-child(3)) { flex: 1 1 100%; }
+    .evl :global(.a-media-grid) { grid-template-columns: minmax(0, 1fr); }
+    .evl :global(.evl-going-word) { display: inline; }
+  }
+</style>
+
+<script>
+  import type { SupabaseClient } from '@supabase/supabase-js';
+  import { el, initAdmin, errorText, type Env } from '../../lib/admin';
+  import {
+    searchField, segmented, pillSelect, filterRow, dataTable, badge, banner, mediaCard, mediaGrid, mediaCover, mediaTag, dateChip,
+    emptyState, loadingState, errorState, formatNumber, setPageSub,
+  } from '../../lib/adminUi';
+  import {
+    EVENT_TYPES, loadEvents, loadEventPlaces, placeOfEvent, placeLabel, originOf, typeOf, isPast, today, dateRange, dateChip as chipOf,
+    eventPhotoUrl, sourceName, fold, editEventUrl, newEventUrl, importUrl, type EventRow, type Place,
+  } from '../../lib/events';
+  import { framed } from '../../lib/eventForm';
+  import { eventsDemoClient } from '../../lib/eventsDemo';
+
+  type When = 'upcoming' | 'past' | 'all';
+  type View = 'cards' | 'list';
+  const PAGE = 48;
+  const root = document.querySelector('[data-events]') as HTMLElement;
+  let sb: SupabaseClient;
+  let env: Env = 'prod';
+  let myId = '';
+  let rows: EventRow[] = [];
+  let places: Place[] | null = null;
+  let when: When = 'upcoming';
+  let type = '';
+  let source = '';
+  let search = '';
+  let checkOnly = false;
+  let shownCount = PAGE;
+  let loaded = false;
+  const params = new URLSearchParams(location.search);
+  let view: View = params.get('view') === 'list' ? 'list' : 'cards';
+  const bannerBox = el('div');
+  const filtersBox = el('div');
+  const listBox = el('div');
+
+  const originKey = (e: EventRow) => { const o = originOf(e, myId); return o.arc ? 'arc' : o.app ? 'app' : e.source ?? ''; };
+  // Imported, still to come, and its place is not a dropzone / tunnel on
+  // Arc: it shows without a place page. Needs the place list.
+  const toCheck = (e: EventRow, from: string) =>
+    !!places && !!e.source && originKey(e) === e.source && !isPast(e, from) && !placeOfEvent(e, places);
+
+  function paintBanner(from: string) {
+    const n = rows.filter((e) => toCheck(e, from)).length;
+    bannerBox.replaceChildren(n || checkOnly ? banner({
+      title: `${formatNumber(n)} imported ${n === 1 ? 'event' : 'events'} to check`,
+      text: 'Their place is not a dropzone or tunnel on Arc, so they show without a place page. Pick the place in each.',
+      action: checkOnly
+        ? { label: 'Show all events', onClick: () => { checkOnly = false; shownCount = PAGE; paint(); } }
+        : { label: 'Show them', onClick: () => { checkOnly = true; when = 'upcoming'; type = ''; source = ''; search = ''; shownCount = PAGE; paint(); } },
+    }) : '');
+  }
+
+  function paintFilters() {
+    const sources = new Map<string, number>();
+    for (const e of rows) { const k = originKey(e); if (k !== 'arc' && k !== 'app') sources.set(k, (sources.get(k) ?? 0) + 1); }
+    const hasApp = rows.some((e) => originKey(e) === 'app');
+    if (source && source !== 'arc' && source !== 'app' && !sources.has(source)) source = '';
+    const reset = () => { checkOnly = false; shownCount = PAGE; };
+    filtersBox.replaceChildren(filterRow(
+      searchField({ label: 'Search events', placeholder: 'Search title, place or organiser', value: search, onInput: (v) => { search = v; reset(); paintBanner(today()); paintList(); } }),
+      segmented<When>({ label: 'When', value: when, options: [{ value: 'upcoming', label: 'Upcoming' }, { value: 'past', label: 'Past' }, { value: 'all', label: 'All' }], onChange: (v) => { when = v; reset(); paintBanner(today()); paintList(); } }),
+      pillSelect({
+        label: 'Type', value: type,
+        options: [{ value: '', label: 'All' }, ...EVENT_TYPES.map((t) => ({ value: t.value, label: t.label })), { value: 'none', label: 'No type' }],
+        onChange: (v) => { type = v; reset(); paintBanner(today()); paintList(); },
+      }),
+      pillSelect({
+        label: 'Source', value: source,
+        options: [
+          { value: '', label: 'All' }, { value: 'arc', label: 'By Arc' },
+          ...(hasApp ? [{ value: 'app', label: 'Made in the app' }] : []),
+          ...[...sources.keys()].sort((a, b) => sourceName(a).localeCompare(sourceName(b))).map((k) => ({ value: k, label: `Imported · ${sourceName(k)}` })),
+        ],
+        onChange: (v) => { source = v; reset(); paintBanner(today()); paintList(); },
+      }),
+      segmented<View>({ label: 'View', value: view, options: [{ value: 'cards', label: 'Cards' }, { value: 'list', label: 'List' }], onChange: (v) => { view = v; paintList(); } }),
+    ));
+  }
+
+  const typeLine = (e: EventRow) => [dateRange(e.event_date, e.end_date), typeOf(e.category)?.label, e.visibility === 'private' && 'Private'].filter(Boolean).join(' · ');
+
+  function eventCard(e: EventRow, from: string) {
+    const o = originOf(e, myId);
+    const chip = chipOf(e.event_date);
+    return mediaCard({ href: editEventUrl(e.id), label: `Open ${e.title}`, dim: isPast(e, from) },
+      mediaCover({
+        picture: e.photo_path ? framed(eventPhotoUrl(env, e.photo_path), e.photo_fit, '') : null,
+        tint: typeOf(e.category)?.tint ?? 'ink',
+        topLeft: dateChip(chip), bottomLeft: mediaTag(o.label),
+      }),
+      el('span', { class: 'a-media-title', textContent: e.title || 'Untitled event' }),
+      el('span', { class: 'a-media-sub', textContent: typeLine(e) }),
+      el('div', { class: 'evl-foot' },
+        el('span', { class: 'evl-place', textContent: placeLabel(e) || 'No place' }),
+        e.going != null && el('span', { class: 'evl-going' }, el('strong', { textContent: formatNumber(e.going) }), ' going')));
+  }
+
+  function paintList() {
+    const from = today();
+    const q = fold(search);
+    let shown = rows.filter((e) =>
+      (checkOnly ? toCheck(e, from) : when === 'all' || (when === 'past') === isPast(e, from)) &&
+      (!type || (type === 'none' ? !e.category : e.category === type)) &&
+      (!source || originKey(e) === source) &&
+      (!q || fold([e.title, e.place, e.dz_name, e.organizer_name].filter(Boolean).join(' ')).includes(q)));
+    if (when === 'past' && !checkOnly) shown = [...shown].reverse();
+    const page = shown.slice(0, shownCount);
+    const more = Math.min(PAGE, shown.length - page.length);
+    const footer = document.createDocumentFragment();
+    footer.append(`Showing ${formatNumber(page.length)} of ${formatNumber(shown.length)}`);
+    if (more > 0) footer.append(el('button', { type: 'button', class: 'evl-more', textContent: `Show ${formatNumber(more)} more`, onclick: () => { shownCount += PAGE; paintList(); } }));
+    const filtered = !!q || !!type || !!source || checkOnly;
+    const empty = emptyState(filtered
+      ? { title: 'No matches', text: 'No event fits this search or filter.' }
+      : when === 'past' ? { title: 'No past events', text: 'Events show here once their last day is over.' }
+        : { title: 'No upcoming events', text: 'Import some from other calendars or create one.' });
+
+    if (view === 'list') {
+      listBox.replaceChildren(dataTable({
+        columns: [
+          { label: 'Date', width: '52px' },
+          { label: 'Event', width: 'minmax(0,2.2fr)' },
+          { label: 'Place', width: 'minmax(0,1.2fr)' },
+          { label: 'Source', width: 'minmax(0,1.3fr)' },
+          { label: 'Going', width: '64px', align: 'end' },
+        ],
+        rows: page.map((e) => ({
+          cells: [
+            dateChip({ ...chipOf(e.event_date), tinted: true }),
+            el('div', { class: 'evl-two' }, el('span', { class: 'evl-title', textContent: e.title || 'Untitled event' }), el('span', { class: 'evl-sub', textContent: typeLine(e) })),
+            el('span', { class: 'evl-cell', textContent: placeLabel(e) || 'No place' }),
+            badge(originOf(e, myId).label),
+            e.going != null && el('span', { class: 'evl-num' }, formatNumber(e.going), el('span', { class: 'evl-going-word', textContent: ' going' })),
+          ],
+          href: editEventUrl(e.id), label: `Open ${e.title}`,
+        })),
+        footer, empty,
+      }));
+      listBox.querySelectorAll('a.a-tr').forEach((r, i) => r.classList.toggle('past', !!page[i] && isPast(page[i], from)));
+      return;
+    }
+    listBox.replaceChildren(page.length
+      ? el('div', { class: 'evl' }, mediaGrid(...page.map((e) => eventCard(e, from))), el('div', { class: 'evl-foot-row' }, footer))
+      : empty);
+  }
+
+  function paint() {
+    const from = today();
+    paintBanner(from);
+    paintFilters();
+    paintList();
+  }
+
+  async function load() {
+    if (!loaded) root.replaceChildren(loadingState(8));
+    const [res, placesRes, user] = await Promise.all([
+      loadEvents(sb),
+      loadEventPlaces(sb),
+      sb.auth.getUser(),
+    ]);
+    if ('error' in res) {
+      root.replaceChildren(errorState({ message: errorText(res.error), onRetry: () => { loaded = false; void load(); } }));
+      return;
+    }
+    myId = user.data.user?.id ?? '';
+    rows = res;
+    // The place list only feeds the "to check" banner: without it the list still works.
+    if ('error' in placesRes) { console.warn('Places not loaded, no check banner:', placesRes.error); places = null; } else places = placesRes;
+    const from = today();
+    const upcoming = rows.filter((e) => !isPast(e, from)).length;
+    const check = rows.filter((e) => toCheck(e, from)).length;
+    setPageSub([`${formatNumber(upcoming)} upcoming`, `${formatNumber(rows.length - upcoming)} past`, check && `${formatNumber(check)} imported to check`].filter(Boolean).join(' · '));
+    if (!loaded) root.replaceChildren(bannerBox, filtersBox, listBox);
+    loaded = true;
+    paint();
+  }
+
+  initAdmin((client, e) => {
+    sb = client; env = e;
+    const newLink = document.querySelector<HTMLAnchorElement>('[data-new]');
+    const importLink = document.querySelector<HTMLAnchorElement>('[data-import-link]');
+    if (newLink) { newLink.hidden = false; newLink.href = newEventUrl(); }
+    if (importLink) { importLink.hidden = false; importLink.href = importUrl(); }
+    return load();
+  }, import.meta.env.DEV ? eventsDemoClient : undefined);
+</script>

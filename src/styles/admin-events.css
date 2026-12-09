@@ -1,0 +1,72 @@
+/* The event form (lib/eventForm.ts): /admin/events/new, /admin/events/edit
+   and the import's "Check details" view. Imported by those pages only.
+   Built on the tokens (admin-tokens.css) and the a- components. */
+
+.ef { display: flex; flex-direction: column; gap: 20px; }
+.ef-layout { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.ef-main {
+  flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: var(--s4);
+  margin: 0; padding: 0; border: 0;
+}
+.ef-rail { flex: 1 1 260px; min-width: 0; }
+.ef-rail-live { display: flex; flex-direction: column; gap: var(--s4); }
+.ef-rail .a-card-head-text { flex-basis: 0; }
+@media (min-width: 1100px) { .ef-rail { position: sticky; top: 24px; } }
+.ef-main:disabled .a-field { opacity: .75; }
+.ef .a-grid2 { align-items: start; }
+.ef-alert:empty { display: none; }
+.ef-group { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.ef-group > .a-tl { padding-left: var(--s1); }
+.ef-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.ef-warn { color: var(--warnFg); }
+.ef-warn a { color: inherit; font-weight: 600; }
+.ef-linkbtn { border: 0; background: none; padding: 0; cursor: pointer; font: 600 12px/1.4 var(--font-sans); color: var(--action); }
+.ef-status { margin: 0; font: var(--text-helper); color: var(--fg3); }
+.ef-status.err { color: var(--dangerFg); font-weight: 600; }
+.ef .a-savebar .a-btn.danger, .ef .a-savebar .a-btn.ghost { padding-left: 0; }
+
+/* Fill from a link: several events found, pick one */
+.ef-picks { display: flex; flex-direction: column; gap: var(--s1); }
+.ef-pick {
+  all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 2px;
+  padding: 10px var(--s3); border-radius: var(--radius-sm); background: var(--surface2);
+}
+.ef-pick:hover { background: var(--coral50); }
+.ef-pick:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ef-pick strong { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.ef-pick span { font-size: 12px; line-height: 1.4; color: var(--fg3); overflow-wrap: anywhere; }
+
+/* Cover */
+.ef-cover {
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s4); padding: var(--s3);
+  border-radius: var(--radius-md); border: 1.5px dashed var(--border);
+}
+.ef-cover-open { all: unset; cursor: zoom-in; line-height: 0; border-radius: var(--radius-sm); }
+.ef-cover-open:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ef-cover-img, .ef-cover-empty { width: 148px; height: 148px; border-radius: var(--radius-sm); flex-shrink: 0; }
+.ef-cover-empty { display: grid; place-items: center; background: var(--ink100); color: var(--fg3); font-size: 13px; }
+.ef-cover-side { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); }
+.ef-cover-text { margin: 0; font-size: 13px; line-height: 1.4; color: var(--fg2); }
+
+/* Preview in the app */
+.ef-preview { display: flex; flex-direction: column; gap: 2px; padding: var(--s3); border-radius: var(--radius-md); background: var(--surface2); }
+.ef-preview-img { width: 100%; aspect-ratio: 1; border-radius: var(--radius-sm); margin-bottom: var(--s2); }
+.ef-preview-none { display: grid; place-items: center; background: var(--ink100); color: var(--fg3); font-size: 13px; }
+.ef-preview-when { font: var(--text-tile-label); letter-spacing: .8px; color: var(--fg3); }
+.ef-preview-title { font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.ef-preview-sub { font-size: 13px; line-height: 1.4; color: var(--fg3); overflow-wrap: anywhere; }
+
+/* A picture in its square frame, as the app shows it (events.photo_fit). */
+.ef-fit { position: relative; overflow: hidden; background-size: cover; background-position: center; background-color: var(--ink100); }
+.ef-fit > img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.ef-fit.top > img { object-position: top; }
+.ef-fit.bottom > img { object-position: bottom; }
+.ef-fit.whole::before { content: ''; position: absolute; inset: -12px; background: inherit; filter: blur(10px); }
+.ef-fit.whole > img { position: relative; object-fit: contain; }
+
+@media (max-width: 700px) {
+  .ef-cover-img, .ef-cover-empty { width: 112px; height: 112px; }
+}
+
+/* A framed picture as a media card's cover (events list, import). */
+.a-media > .ef-fit { position: absolute; inset: 0; }

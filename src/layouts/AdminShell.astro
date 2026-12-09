@@ -11,7 +11,7 @@ import '../styles/admin-ui.css';
 import Sidebar, { type NavId } from '../components/admin/Sidebar.astro';
 import PageHeader from '../components/admin/PageHeader.astro';
 
-type Page = 'moderation' | 'places' | 'facts' | 'import' | 'event-import' | 'reports' | 'analytics' | 'support' | 'storage';
+type Page = 'moderation' | 'places' | 'facts' | 'import' | 'events' | 'event-import' | 'reports' | 'analytics' | 'support' | 'storage';
 // back: a link above the title (Import goes back to Places).
 // header={false}: the page builds its own header in the browser (an edit
 // view, with pageHeader() from lib/adminUi.ts). The static one stays in the
@@ -24,7 +24,7 @@ const { title, sub, active, back, header = true } = Astro.props;
 // Pages without their own sidebar item light up their parent.
 const NAV: Record<Page, NavId> = {
   moderation: 'moderation', support: 'support', places: 'places', import: 'places', facts: 'facts',
-  'event-import': 'events', analytics: 'analytics', reports: 'analytics', storage: 'storage',
+  events: 'events', 'event-import': 'events', analytics: 'analytics', reports: 'analytics', storage: 'storage',
 };
 ---
 <!doctype html>

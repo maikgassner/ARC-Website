@@ -95,6 +95,23 @@ button.a-tile:hover { box-shadow: var(--shadow-card), inset 0 0 0 1px var(--bord
 .a-chip.suggest { background: var(--coral50); color: var(--accentText); }
 .a-chip-x { border: 0; background: none; padding: 0; cursor: pointer; color: inherit; display: flex; }
 
+/* On / off pill (togglePill) */
+.a-toggle[aria-pressed="true"] { background: var(--action); color: var(--onAction); }
+.a-toggle:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* Pick one of a few big options (optionTiles) */
+.a-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s2); }
+.a-option {
+  all: unset; box-sizing: border-box; cursor: pointer; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+  padding: var(--s3) 14px; border-radius: var(--radius-md); background: var(--surface2);
+  border: var(--focus-border) solid transparent;
+}
+.a-option:hover { background: var(--ink100); }
+.a-option[aria-checked="true"] { background: var(--coral50); border-color: var(--action); }
+.a-option:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.a-option-title { font-size: 15px; font-weight: 700; line-height: 1.4; color: var(--fg); overflow-wrap: anywhere; }
+.a-option-sub { font-size: 12px; line-height: 1.4; color: var(--fg3); overflow-wrap: anywhere; }
+
 /* ---------- Buttons ---------- */
 .a-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -135,6 +152,43 @@ button.a-tile:hover { box-shadow: var(--shadow-card), inset 0 0 0 1px var(--bord
   display: inline-grid; place-items: center; flex-shrink: 0; border-radius: 50%;
   font-weight: 700; color: var(--onAction); background: var(--avatar6);
 }
+
+/* ---------- Media cards (mediaCard, mediaCover, mediaTag, dateChip) ---------- */
+.a-media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s4); }
+.a-media-card {
+  display: flex; flex-direction: column; min-width: 0; background: var(--surface); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card); color: var(--fg) !important; text-decoration: none;
+}
+a.a-media-card:hover { box-shadow: var(--shadow-md); }
+a.a-media-card:hover .a-media-title { text-decoration: underline; }
+.a-media-card.dim { opacity: .6; }
+.a-media {
+  position: relative; height: 116px; display: grid; place-items: center; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  overflow: hidden; background: var(--ink100); color: var(--fg3);
+}
+.a-media.tall { height: 140px; }
+.a-media > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.a-media.tint-coral { background: var(--coral50); color: var(--accentText); }
+.a-media.tint-slate { background: var(--slate50); color: var(--slate600); }
+.a-media.tint-amber { background: var(--amber50); color: var(--warnFg); }
+.a-media.tint-green { background: var(--successTint); color: var(--green700); }
+.a-media.tint-ink { background: var(--ink100); color: var(--fg3); }
+.a-media-tl { position: absolute; top: 10px; left: 10px; }
+.a-media-bl { position: absolute; bottom: 10px; left: 10px; right: 10px; display: flex; }
+.a-media-tag {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px var(--s2);
+  border-radius: var(--radius-pill); background: var(--surface); color: var(--fg); font-size: 11px; font-weight: 600; line-height: 1.4;
+}
+.a-media-body { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: var(--s3) var(--s3) 14px; min-width: 0; }
+.a-media-title { font-size: 15px; font-weight: 700; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-media-sub { font-size: 12px; line-height: 1.4; color: var(--fg3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-datechip {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 38px; padding: 4px 6px;
+  box-sizing: border-box; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-sm); line-height: 1.1;
+}
+.a-datechip.tinted { background: var(--coral50); box-shadow: none; min-width: 48px; padding: 6px; }
+.a-datechip-m { font-size: 10px; font-weight: 700; letter-spacing: .8px; color: var(--accentText); }
+.a-datechip-d { font-size: 18px; font-weight: 800; color: var(--fg); }
 
 /* ---------- Field tile ---------- */
 .a-field-wrap { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -344,4 +398,7 @@ a.a-tr:hover, .a-tr[role="button"]:hover { background: var(--bg); }
   .a-decide > .a-btn.primary, .a-decide > .a-btn.secondary { flex: 1 1 auto; }
   .a-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
   .a-tile { padding: var(--s3) 14px; }
+}
+@media (max-width: 700px) {
+  .a-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

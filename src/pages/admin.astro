@@ -118,7 +118,8 @@ import AdminShell from '../layouts/AdminShell.astro';
       if (thenEdit && opts.editAfter) { location.href = `/admin/places?open=${encodeURIComponent(opts.editAfter)}`; return; }
       done(list, id, `${ok ? 'Approved' : 'Declined'} · ${label}`);
     };
-    decline.onclick = () => review(false);
+    const what = list === 'photos' ? 'photo' : list === 'creates' ? 'new place' : 'suggestion';
+    decline.onclick = () => { if (confirm(`Decline this ${what} for “${label}”?`)) review(false); };
     approve.onclick = () => review(true);
     if (editThen) editThen.onclick = () => review(true, true);
     keyActions = { approve: () => approve.click(), decline: () => decline.click() };
