@@ -1,418 +1,411 @@
 ---
-// Moderation: everything waiting for approval, with photo previews.
-// Data + actions go through admin_moderation_queue() / admin_review()
-// (ARC/supabase/migrations/0087_admin_moderation.sql) — only users in the
-// admins table get past them. Not linked anywhere, noindex.
+// Moderation: everything waiting for approval, as an inbox (list left,
+// detail right). Data + actions go through admin_moderation_queue(),
+// admin_review(), admin_resolve_report() and admin_resolve_removal()
+// (ARC/supabase/migrations/0087, 0092, 0098). Only users in the admins table
+// get past them. Not linked anywhere, noindex.
 import AdminShell from '../layouts/AdminShell.astro';
 ---
 <AdminShell title="Moderation" sub="Everything waiting for your approval." active="moderation">
-    <div data-queue>
-      <!-- Summary tiles double as filters -->
-      <div class="tiles" role="tablist">
-        <button type="button" class="tile" role="tab" data-filter="all">
-          <span class="tile-num" data-count="all">0</span><span class="tile-label">All pending</span>
-        </button>
-        <button type="button" class="tile" role="tab" data-filter="photos">
-          <span class="tile-num" data-count="photos">0</span><span class="tile-label">Photos</span>
-        </button>
-        <button type="button" class="tile" role="tab" data-filter="creates">
-          <span class="tile-num" data-count="creates">0</span><span class="tile-label">New places</span>
-        </button>
-        <button type="button" class="tile" role="tab" data-filter="edits">
-          <span class="tile-num" data-count="edits">0</span><span class="tile-label">Edits</span>
-        </button>
-        <button type="button" class="tile" role="tab" data-filter="reports">
-          <span class="tile-num" data-count="reports">0</span><span class="tile-label">Reports</span>
-        </button>
-        <button type="button" class="tile" role="tab" data-filter="removals">
-          <span class="tile-num" data-count="removals">0</span><span class="tile-label">Removals</span>
-        </button>
-      </div>
-
-      <section data-section="reports">
-        <h2>Reports</h2>
-        <div class="stack" data-list="reports"></div>
-      </section>
-
-      <section data-section="photos">
-        <h2>Photos</h2>
-        <div class="grid" data-list="photos"></div>
-      </section>
-      <section data-section="creates">
-        <h2>New dropzones &amp; tunnels</h2>
-        <div class="stack" data-list="creates"></div>
-      </section>
-      <section data-section="edits">
-        <h2>Edit suggestions</h2>
-        <div class="stack" data-list="edits"></div>
-      </section>
-      <section data-section="removals">
-        <h2>Removal requests</h2>
-        <div class="stack" data-list="removals"></div>
-      </section>
-
-      <div class="all-clear" data-allclear hidden>
-        <div class="all-clear-icon">✓</div>
-        <h2>All clear</h2>
-        <p data-allclear-text>Nothing waiting for approval. Go jump.</p>
-      </div>
-    </div>
+  <div class="mod" data-mod></div>
 </AdminShell>
 
 <style>
-  /* ---------- Tiles ---------- */
-  .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-top: 8px; }
-  .tile {
-    display: grid; gap: 2px; text-align: left; cursor: pointer; padding: 16px 18px; border-radius: 18px;
-    border: 2px solid transparent; background: var(--surface); box-shadow: var(--shadow); color: var(--fg);
-    font-family: var(--font); transition: border-color .15s, transform .15s;
-  }
-  .tile:hover { transform: translateY(-2px); }
-  .tile[aria-selected="true"] { border-color: var(--fg); }
-  .tile-num { font-size: 2rem; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-  .tile-label { font-size: .85rem; font-weight: 700; color: var(--fg-3); }
-  .tile.has-items .tile-num { color: var(--action); }
-  @media (max-width: 860px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
-  @media (max-width: 640px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
-
-  /* ---------- Sections ---------- */
-  section { margin-top: 36px; }
-  section > h2 { font-size: 1.15rem; margin: 0 0 14px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
-  .stack { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; }
-
-  .all-clear { text-align: center; padding: 64px 20px; }
-  .all-clear-icon {
-    width: 64px; height: 64px; margin: 0 auto 12px; border-radius: 50%; display: grid; place-items: center;
-    background: #e8f4ef; color: var(--ok); font-size: 1.8rem; font-weight: 800;
-  }
-  .all-clear h2 { margin: 0; }
-  .all-clear p { margin: 6px 0 0; color: var(--fg-2); }
-
-  /* ---------- Cards (built in JS) ---------- */
-  :global(.mod-card) {
-    background: var(--surface); border-radius: 20px; box-shadow: var(--shadow); padding: 14px;
-    display: grid; gap: 10px; align-content: start;
-    transition: opacity .3s, transform .3s;
-  }
-  :global(.mod-card.leaving) { opacity: 0; transform: scale(.96); }
-  :global(.mod-card .kind) {
-    justify-self: start; font-size: .7rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
-    padding: 4px 10px; border-radius: 999px; background: var(--coral-50); color: var(--accent-text);
-  }
-  :global(.mod-card .kind.tunnel) { background: #eef1f3; color: #54626c; }
-  :global(.mod-card h3) { margin: 0; font-size: 1.05rem; line-height: 1.3; }
-  :global(.mod-card .meta) { margin: 0; font-size: .82rem; color: var(--fg-3); }
-  :global(.mod-card .meta a) { color: var(--accent-text); font-weight: 600; }
-  :global(.mod-card .note) {
-    margin: 0; font-size: .92rem; color: var(--fg-2); white-space: pre-wrap;
-    padding: 10px 12px; border-radius: 12px; background: var(--bg);
-  }
-  :global(.thumb) {
-    display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px;
-    background: var(--ink-100); cursor: zoom-in; transition: filter .15s;
-  }
-  :global(.thumb:hover) { filter: brightness(.92); }
-  :global(.thumbs) { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
-  :global(.thumb-label) { font-size: .7rem; font-weight: 800; color: var(--fg-3); text-transform: uppercase; letter-spacing: .08em; margin: 4px 0 -2px; }
-  :global(.changes) { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-  :global(.changes li) { font-size: .88rem; padding: 8px 10px; border-radius: 10px; background: var(--bg); color: var(--fg-2); }
-  :global(.changes .k) { display: block; font-size: .7rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3); margin-bottom: 2px; }
-  :global(.changes .from) { text-decoration: line-through; color: var(--fg-3); }
-  :global(.changes .to) { color: var(--fg); font-weight: 600; }
-
-  :global(.actions) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
-  :global(.actions.three) { grid-template-columns: 1fr 1fr 1fr; }
-  :global(.actions .neutral) { border: 1.5px solid var(--border); background: var(--surface); color: var(--fg-2); }
-  :global(.actions .neutral:hover) { border-color: var(--fg-3); color: var(--fg); }
-  :global(.quote) { margin: 0; padding: 10px 12px; border-left: 3px solid var(--border); background: var(--bg); border-radius: 0 12px 12px 0; font-size: .92rem; color: var(--fg-2); white-space: pre-wrap; }
-  :global(.hidden-badge) { justify-self: start; font-size: .7rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; background: var(--no-tint); color: var(--no); }
-  :global(.actions button) {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
-    font: 800 .9rem var(--font); padding: 11px 12px; border-radius: 999px; transition: background .15s, transform .1s, opacity .15s;
-  }
-  :global(.actions button:active) { transform: scale(.97); }
-  :global(.actions button:disabled) { opacity: .5; cursor: default; }
-  :global(.actions .approve) { border: 0; background: var(--ok); color: #fff; }
-  :global(.actions .approve:hover) { background: var(--ok-press); }
-  :global(.actions .reject) { border: 1.5px solid var(--border); background: var(--surface); color: var(--no); }
-  :global(.actions .reject:hover) { border-color: var(--no); background: var(--no-tint); }
-  :global(.empty) { margin: 0; padding: 18px; border-radius: 16px; border: 1.5px dashed var(--border); color: var(--fg-3); text-align: center; font-size: .92rem; }
-
+  .mod { display: flex; flex-direction: column; gap: var(--s4); }
 </style>
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, add, svgIcon as svg, photoUrl, openLightbox, toast, initAdmin, showError, type Env } from '../lib/admin';
+  import { el, photoUrl, openLightbox, toast, initAdmin, errorText, type Env, type Child } from '../lib/admin';
+  import {
+    statTile, tileRow, inboxLayout, inboxList, inboxItem, avatar, detailPane, decisionBar, compareTable, noteBox,
+    thumb, thumbs, button, externalLink, badge, fieldTile, fieldGrid, emptyState, loadingState, errorState, alertLine,
+    timeAgo, formatNumber, setPageSub, onShortcut,
+  } from '../lib/adminUi';
 
-  type List = 'photos' | 'creates' | 'edits' | 'reports' | 'removals';
+  type Photo = { source: 'dz_photos' | 'tunnel_photos'; id: string; location: string; photo_path: string; created_at: string; submitter: string | null };
+  type Create = { source: string; id: string; kind: 'dz' | 'tunnel'; name: string; country: string | null; lat: number; lng: number; fields: Record<string, unknown> | null; note: string | null; photo_paths: string[] | null; created_at: string; submitter: string | null };
+  type Change = { from?: unknown; to?: unknown };
+  type Edit = { source: 'dz_edit_submissions' | 'tunnel_edit_submissions'; id: string; location: string; changes: Record<string, Change> | null; note: string | null; created_at: string; submitter: string | null };
+  type Report = { id: string; reason: string; details: string | null; created_at: string; post_id: string | null; comment_id: string | null; reporter: string | null; reported: string | null; post_body: string | null; comment_body: string | null; hidden: boolean; report_count: number };
+  type Removal = { source: string; id: string; kind: 'dz' | 'tunnel'; location: string; reason: string; note: string | null; duplicate_of: string | null; still_exists: boolean; created_at: string; submitter: string | null };
+  type Queue = { photos: Photo[]; creates: Create[]; edits: Edit[]; reports?: Report[]; removals?: Removal[] };
 
-  const $ = <T extends Element>(sel: string) => document.querySelector(sel) as T;
-  const $$ = <T extends Element>(sel: string) => Array.from(document.querySelectorAll(sel)) as T[];
-  const allClear = $<HTMLElement>('[data-allclear]');
+  type List = 'edits' | 'creates' | 'photos' | 'removals' | 'reports';
+  type Item =
+    | { list: 'edits'; x: Edit } | { list: 'creates'; x: Create } | { list: 'photos'; x: Photo }
+    | { list: 'removals'; x: Removal } | { list: 'reports'; x: Report };
 
-  let filter: 'all' | List = 'all';
-  let counts: Record<List, number> = { photos: 0, creates: 0, edits: 0, reports: 0, removals: 0 };
+  const TILES: { list: List; label: string; note: string; clear: string }[] = [
+    { list: 'edits', label: 'Edit suggestions', note: 'Changes to DZs and tunnels', clear: 'No edit suggestions to review. Go jump.' },
+    { list: 'creates', label: 'New places', note: 'Dropzones and tunnels to add', clear: 'No new dropzones or tunnels to review. Go jump.' },
+    { list: 'photos', label: 'Photos', note: 'Uploaded place photos', clear: 'No photos waiting for approval. Go jump.' },
+    { list: 'removals', label: 'Removal requests', note: 'Asks to take a place down', clear: 'No removal requests. Go jump.' },
+    { list: 'reports', label: 'Reports', note: 'Flagged posts and people', clear: 'No open reports. Go jump.' },
+  ];
+
+  const root = document.querySelector('[data-mod]') as HTMLElement;
   let sb: SupabaseClient;
   let env: Env = 'prod';
+  let items: Record<List, Item[]> = { edits: [], creates: [], photos: [], removals: [], reports: [] };
+  let filter: List = 'edits';
+  let picked = 0;
+  let loaded = false;
+  let busy = false;
+  // The buttons of the shown item, for the A / D keys.
+  let keyActions: { approve?: () => void; decline?: () => void } = {};
 
-  function thumb(path: string) {
-    const src = photoUrl(env, path);
-    return el('img', { class: 'thumb', src, alt: '', loading: 'lazy', onclick: () => openLightbox(src) });
-  }
-
-  const when = (iso: string) => new Date(iso).toLocaleString('de-CH', { dateStyle: 'medium', timeStyle: 'short' });
-  const show = (v: unknown) =>
-    v == null || v === '' ? '—' : Array.isArray(v) ? (v.length ? v.join(', ') : '—') : typeof v === 'object' ? JSON.stringify(v) : String(v);
-  const kindTag = (tunnel: boolean, extra = '') =>
-    el('span', { class: `kind${tunnel ? ' tunnel' : ''}`, textContent: `${tunnel ? 'Tunnel' : 'Dropzone'}${extra}` });
-
-  function actions(list: List, source: string, id: string, label: string, card: HTMLElement) {
-    const approve = el('button', { class: 'approve', type: 'button' }, svg('M5 12.5l4.5 4.5L19 7.5'), 'Approve') as HTMLButtonElement;
-    const reject = el('button', { class: 'reject', type: 'button' }, svg('M6 6l12 12M18 6L6 18'), 'Reject') as HTMLButtonElement;
-    const review = async (ok: boolean) => {
-      approve.disabled = reject.disabled = true;
-      const { error } = await sb.rpc('admin_review', { p_source: source, p_id: id, p_approve: ok });
-      if (error) {
-        approve.disabled = reject.disabled = false;
-        toast(`Failed: ${error.message}`);
-        return;
-      }
-      toast(`${ok ? '✓ Approved' : '✕ Rejected'} · ${label}`);
-      card.classList.add('leaving');
-      setTimeout(() => {
-        card.remove();
-        counts[list]--;
-        if (counts[list] === 0) render(list, [], () => el('div'));
-        updateCounts();
-      }, 300);
-    };
-    approve.onclick = () => review(true);
-    reject.onclick = () => review(false);
-    return el('div', { class: 'actions' }, approve, reject);
-  }
-
-  function photoCard(p: any) {
-    const card = el('div', { class: 'mod-card' });
-    add(card,
-      thumb(p.photo_path),
-      kindTag(p.source === 'tunnel_photos'),
-      el('h3', { textContent: p.location }),
-      el('p', { class: 'meta', textContent: `${p.submitter || 'Unknown'} · ${when(p.created_at)}` }),
-      actions('photos', p.source, p.id, p.location, card),
-    );
-    return card;
-  }
+  const narrow = window.matchMedia('(max-width: 900px)');
+  const who = (name: string | null) => name?.trim() || 'Unknown';
+  const firstName = (name: string | null) => who(name).split(/\s+/)[0];
+  const placeKind = (tunnel: boolean) => (tunnel ? 'Tunnel' : 'Dropzone');
+  const photoSrc = (path: string) => photoUrl(env, path);
+  const openPhoto = (path: string, alt: string) => thumb({ src: photoSrc(path), alt, onOpen: () => openLightbox(photoSrc(path)) });
 
   // Altitude is stored in feet (altitude_ft) but entered and read in metres
-  // everywhere else in the admin — show it the same way here.
+  // everywhere else in the admin, so it shows in metres here too.
   const isFt = (key: string) => key === 'altitude_ft';
+  const fieldName = (key: string) => {
+    const t = isFt(key) ? 'altitude' : key.replace(/_/g, ' ');
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  };
+  const show = (v: unknown): string =>
+    v == null || v === '' ? 'Not set'
+      : Array.isArray(v) ? (v.length ? v.join(', ') : 'Not set')
+        : typeof v === 'object' ? JSON.stringify(v) : String(v);
   const showField = (key: string, v: unknown) =>
-    isFt(key) && v != null && v !== '' && !isNaN(Number(v)) ? `${Math.round(Number(v) * 0.3048).toLocaleString('de-CH')} m` : show(v);
+    isFt(key) && v != null && v !== '' && !isNaN(Number(v)) ? `${formatNumber(Math.round(Number(v) * 0.3048))} m` : show(v);
+  const mapLink = (label: string, lat: unknown, lng: unknown) =>
+    externalLink(label, `https://www.google.com/maps?q=${encodeURIComponent(`${Number(lat)},${Number(lng)}`)}`);
+  const placesLink = (name: string, label = 'Open place') => el('a', { class: 'a-link', href: `/admin/places?open=${encodeURIComponent(name)}`, textContent: label });
 
-  function changeItem(key: string, value: Node | string) {
-    return el('li', {}, el('span', { class: 'k', textContent: isFt(key) ? 'altitude' : key.replace(/_/g, ' ') }), value);
+  const total = () => TILES.reduce((n, t) => n + items[t.list].length, 0);
+  const current = () => items[filter][picked];
+
+  // ---------- Decisions ----------
+
+  // Takes the decided item out of the list and moves on to the next one.
+  function done(list: List, id: string, msg: string) {
+    toast(msg);
+    items[list] = items[list].filter((it) => it.x.id !== id);
+    if (picked >= items[filter].length) picked = Math.max(0, items[filter].length - 1);
+    paint();
   }
 
-  function createCard(c: any) {
-    const card = el('div', { class: 'mod-card' });
-    const fields = c.fields || {};
-    const avatar = fields.avatar_path as string | undefined;
-    const rest = Object.entries(fields).filter(([k]) => k !== 'avatar_path');
-    add(card,
-      kindTag(c.kind === 'tunnel', ' · new'),
-      el('h3', { textContent: `${c.name}${c.country ? ` (${c.country})` : ''}` }),
-      el('p', { class: 'meta' },
-        `${c.submitter || 'Unknown'} · ${when(c.created_at)} · `,
-        el('a', { href: `https://www.google.com/maps?q=${c.lat},${c.lng}`, target: '_blank', rel: 'noopener', textContent: 'Show on map ↗' }),
-      ),
-      c.note && el('p', { class: 'note', textContent: c.note }),
-      rest.length > 0 && el('ul', { class: 'changes' }, ...rest.map(([k, v]) => changeItem(k, el('span', { class: 'to', textContent: showField(k, v) })))),
-      avatar && el('p', { class: 'thumb-label', textContent: 'Profile photo' }),
-      avatar && el('div', { class: 'thumbs' }, thumb(avatar)),
-      c.photo_paths?.length > 0 && el('p', { class: 'thumb-label', textContent: `Gallery · ${c.photo_paths.length}` }),
-      c.photo_paths?.length > 0 && el('div', { class: 'thumbs' }, ...c.photo_paths.map(thumb)),
-      actions('creates', c.source, c.id, c.name, card),
-    );
-    return card;
+  async function guarded(btns: HTMLButtonElement[], errBox: HTMLElement, call: () => PromiseLike<{ error: { message: string } | null }>): Promise<boolean> {
+    if (busy) return false;
+    busy = true;
+    btns.forEach((b) => (b.disabled = true));
+    errBox.textContent = '';
+    const { error } = await call();
+    busy = false;
+    if (error) {
+      btns.forEach((b) => (b.disabled = false));
+      errBox.textContent = `Failed: ${error.message}`;
+      return false;
+    }
+    return true;
   }
 
-  function editCard(e: any) {
-    const card = el('div', { class: 'mod-card' });
-    const changes = Object.entries(e.changes || {}) as [string, any][];
-    const avatar = changes.find(([k]) => k === 'avatar_path')?.[1]?.to as string | undefined;
-    add(card,
-      kindTag(e.source === 'tunnel_edit_submissions', ' · edit'),
-      el('h3', { textContent: e.location }),
-      el('p', { class: 'meta', textContent: `${e.submitter || 'Unknown'} · ${when(e.created_at)}` }),
-      e.note && el('p', { class: 'note', textContent: e.note }),
-      el('ul', { class: 'changes' },
-        ...changes.filter(([k]) => k !== 'avatar_path').map(([k, v]) =>
-          changeItem(k, el('span', {},
-            el('span', { class: 'from', textContent: showField(k, v?.from) }), '  →  ',
-            el('span', { class: 'to', textContent: showField(k, v?.to) }),
-          ))),
-      ),
-      // A suggested new map pin (app: "Map pin → Remove" + new address): link both spots.
-      e.changes?.lat && e.changes?.lng && el('p', { class: 'meta' },
-        el('a', { href: `https://www.google.com/maps?q=${e.changes.lat.from},${e.changes.lng.from}`, target: '_blank', rel: 'noopener', textContent: 'Current pin ↗' }),
-        '  →  ',
-        el('a', { href: `https://www.google.com/maps?q=${e.changes.lat.to},${e.changes.lng.to}`, target: '_blank', rel: 'noopener', textContent: 'Suggested pin ↗' })),
-      avatar && el('p', { class: 'thumb-label', textContent: 'New profile photo' }),
-      avatar && el('div', { class: 'thumbs' }, thumb(avatar)),
-      actions('edits', e.source, e.id, e.location, card),
-    );
-    return card;
-  }
-
-  // A report: who reported whom, why, the post/comment text, and whether the
-  // content is already auto-hidden (2+ reporters). Resolving one resolves all
-  // open reports on the same target (admin_resolve_report).
-  const REASON: Record<string, string> = { spam: 'Spam', harassment: 'Harassment', fake: 'Fake / impersonation', inappropriate: 'Inappropriate content', safety: 'Safety-relevant false claim', other: 'Other' };
-  function reportCard(r: any) {
-    const card = el('div', { class: 'mod-card' });
-    const target = r.comment_id ? 'Comment' : r.post_id ? 'Post' : 'Person';
-    const text = r.comment_body ?? r.post_body;
-    const resolve = async (action: 'dismiss' | 'remove' | 'actioned', label: string, btns: HTMLButtonElement[]) => {
-      if (action === 'remove' && !confirm(`Delete this ${target.toLowerCase()} for everyone?`)) return;
-      btns.forEach((b) => (b.disabled = true));
-      const { error } = await sb.rpc('admin_resolve_report', { p_id: r.id, p_action: action });
-      if (error) { btns.forEach((b) => (b.disabled = false)); toast(`Failed: ${error.message}`); return; }
-      toast(`${label} · ${r.reported || 'report'}`);
-      card.classList.add('leaving');
-      setTimeout(() => { card.remove(); load(); }, 300);
+  // Photos, new places and edit suggestions: admin_review approves or declines.
+  function reviewBar(list: 'photos' | 'creates' | 'edits', source: string, id: string, label: string, errBox: HTMLElement, opts: { editAfter?: string; approveLabel?: string } = {}) {
+    const decline = button({ label: 'Decline', kind: 'danger' }) as HTMLButtonElement;
+    const approve = button({ label: opts.approveLabel ?? 'Approve' }) as HTMLButtonElement;
+    const editThen = opts.editAfter ? button({ label: 'Approve and edit', kind: 'secondary', title: 'Approves the suggestion, then opens the place so you can fix it' }) as HTMLButtonElement : null;
+    const btns = [decline, approve, ...(editThen ? [editThen] : [])];
+    const review = async (ok: boolean, thenEdit = false) => {
+      if (!(await guarded(btns, errBox, () => sb.rpc('admin_review', { p_source: source, p_id: id, p_approve: ok })))) return;
+      if (thenEdit && opts.editAfter) { location.href = `/admin/places?open=${encodeURIComponent(opts.editAfter)}`; return; }
+      done(list, id, `${ok ? 'Approved' : 'Declined'} · ${label}`);
     };
-    // Labels say what happens (2026-11-25): a post/comment is kept or deleted;
-    // a person report is only closed (Arc has no ban).
-    const thing = target.toLowerCase();
-    const dismiss = el('button', { class: 'neutral', type: 'button' }, svg('M5 12.5l4.5 4.5L19 7.5'), text != null ? `Keep ${thing}` : 'No action') as HTMLButtonElement;
-    const remove = el('button', { class: 'reject', type: 'button' }, svg('M6 6l12 12M18 6L6 18'), text != null ? `Delete ${thing}` : 'Handled') as HTMLButtonElement;
-    dismiss.onclick = () => resolve('dismiss', text != null ? `✓ ${target} kept` : '✓ Closed, no action', [dismiss, remove]);
-    remove.onclick = () => resolve(text != null ? 'remove' : 'actioned', text != null ? `✕ ${target} deleted` : '✓ Closed as handled', [dismiss, remove]);
-    const consequence = text != null
-      ? `Keep: stays visible${r.hidden ? ' (shown again)' : ''}, the report is closed. Delete: removed for everyone, can't be undone.`
-      : 'Arc has no ban yet. Both only close the report: No action = nothing wrong, Handled = you dealt with it (e.g. wrote to them).';
-    add(card,
-      el('span', { class: 'kind tunnel', textContent: `${target} · ${REASON[r.reason] ?? r.reason}` }),
-      r.hidden && el('span', { class: 'hidden-badge', textContent: `Hidden automatically · ${r.report_count} reports` }),
-      el('h3', { textContent: r.reported || 'Unknown user' }),
-      el('p', { class: 'meta', textContent: `Reported by ${r.reporter || 'unknown'} · ${when(r.created_at)}${r.report_count > 1 ? ` · ${r.report_count} people reported this` : ''}` }),
-      text != null && el('p', { class: 'quote', textContent: text }),
-      r.details && el('p', { class: 'note', textContent: `“${r.details}”` }),
-      el('div', { class: 'actions' }, dismiss, remove),
-      el('p', { class: 'meta', textContent: consequence }),
+    decline.onclick = () => review(false);
+    approve.onclick = () => review(true);
+    if (editThen) editThen.onclick = () => review(true, true);
+    keyActions = { approve: () => approve.click(), decline: () => decline.click() };
+    return decisionBar({ start: decline, actions: editThen ? [editThen, approve] : [approve], note: 'Keys: A approve, D decline, J next, K previous.' });
+  }
+
+  // ---------- Details ----------
+
+  function editDetail(e: Edit) {
+    const err = alertLine('');
+    const changes = Object.entries(e.changes ?? {});
+    const avatarTo = changes.find(([k]) => k === 'avatar_path')?.[1]?.to;
+    const avatarFrom = changes.find(([k]) => k === 'avatar_path')?.[1]?.from;
+    const rows: { label: string; now: Child; next: Child }[] = changes.filter(([k]) => k !== 'avatar_path').map(([k, v]) => ({ label: fieldName(k), now: showField(k, v?.from), next: showField(k, v?.to) }));
+    if (typeof avatarTo === 'string') rows.push({
+      label: 'Profile photo',
+      now: typeof avatarFrom === 'string' && avatarFrom ? openPhoto(avatarFrom, 'current profile photo') : 'Not set',
+      next: openPhoto(avatarTo, 'suggested profile photo'),
+    });
+    const tunnel = e.source === 'tunnel_edit_submissions';
+    // A suggested new map pin (app: "Map pin → Remove" + new address): link both spots.
+    const pin = e.changes?.lat && e.changes?.lng;
+    return detailPane({
+      kicker: `Suggested edit · ${placeKind(tunnel)}`,
+      title: e.location,
+      sub: `By ${who(e.submitter)} · ${timeAgo(e.created_at)}`,
+      aside: placesLink(e.location),
+    },
+      compareTable({ headers: ['Field', 'Now', 'Suggested'], rows }),
+      pin && el('p', { class: 'a-detail-sub' }, mapLink('Current pin', e.changes!.lat.from, e.changes!.lng.from), ' · ', mapLink('Suggested pin', e.changes!.lat.to, e.changes!.lng.to)),
+      e.note && noteBox({ label: `Note from ${firstName(e.submitter)}`, text: e.note }),
+      err,
+      reviewBar('edits', e.source, e.id, e.location, err, { editAfter: e.location }),
     );
-    return card;
+  }
+
+  function createDetail(c: Create) {
+    const err = alertLine('');
+    const fields = Object.entries(c.fields ?? {}).filter(([k]) => k !== 'avatar_path');
+    const avatarPath = c.fields?.avatar_path;
+    const tunnel = c.kind === 'tunnel';
+    const title = `${c.name}${c.country ? ` (${c.country})` : ''}`;
+    return detailPane({
+      kicker: `New ${tunnel ? 'tunnel' : 'dropzone'}`,
+      title,
+      sub: el('span', {}, `By ${who(c.submitter)} · ${timeAgo(c.created_at)} · `, mapLink('Show on map', c.lat, c.lng)),
+    },
+      fields.length > 0 && fieldGrid(...fields.map(([k, v]) => fieldTile({ label: fieldName(k), value: showField(k, v) }))),
+      typeof avatarPath === 'string' && avatarPath && el('div', { class: 'a-field-wrap' }, el('span', { class: 'a-tl', textContent: 'Profile photo' }), thumbs(openPhoto(avatarPath, 'profile photo'))),
+      (c.photo_paths?.length ?? 0) > 0 && el('div', { class: 'a-field-wrap' },
+        el('span', { class: 'a-tl', textContent: `Gallery · ${c.photo_paths!.length}` }),
+        thumbs(...c.photo_paths!.map((p, i) => openPhoto(p, `gallery photo ${i + 1}`)))),
+      c.note && noteBox({ label: `Note from ${firstName(c.submitter)}`, text: c.note }),
+      err,
+      reviewBar('creates', c.source, c.id, c.name, err),
+    );
+  }
+
+  function photoDetail(p: Photo) {
+    const err = alertLine('');
+    const src = photoSrc(p.photo_path);
+    return detailPane({
+      kicker: `Photo · ${placeKind(p.source === 'tunnel_photos')}`,
+      title: p.location,
+      sub: `By ${who(p.submitter)} · ${timeAgo(p.created_at)}`,
+      aside: placesLink(p.location),
+    },
+      thumb({ src, alt: `photo of ${p.location}`, onOpen: () => openLightbox(src), size: 'wide' }),
+      err,
+      reviewBar('photos', p.source, p.id, p.location, err),
+    );
   }
 
   // "This place shouldn't be on Arc" from the app (0098): Remove place deletes
   // it (photos, reviews, suggestions go with it) and closes every open
-  // request for it; Keep rejects them.
+  // request for it. Keep rejects them.
   const REMOVAL_REASON: Record<string, string> = {
-    closed: 'Permanently closed', does_not_exist: 'Doesn’t exist / wrong place', duplicate: 'Duplicate',
+    closed: 'Permanently closed', does_not_exist: 'Doesn’t exist or wrong place', duplicate: 'Duplicate',
     tandem_only: 'Tandem only', not_skydiving: 'Not a skydiving place', other: 'Other',
   };
-  function removalCard(q: any) {
-    const card = el('div', { class: 'mod-card' });
-    const resolve = async (remove: boolean, btns: HTMLButtonElement[]) => {
-      if (remove && !confirm(`Delete “${q.location}” with its photos, reviews and suggestions? This can’t be undone.`)) return;
-      btns.forEach((b) => (b.disabled = true));
-      const { error } = await sb.rpc('admin_resolve_removal', { p_id: q.id, p_remove: remove });
-      if (error) { btns.forEach((b) => (b.disabled = false)); toast(`Failed: ${error.message}`); return; }
-      toast(`${remove ? '✕ Removed' : '✓ Kept'} · ${q.location}`);
-      card.classList.add('leaving');
-      setTimeout(() => { card.remove(); load(); }, 300);
+  function removalDetail(r: Removal) {
+    const err = alertLine('');
+    const keep = button({ label: 'Keep', kind: 'secondary' }) as HTMLButtonElement;
+    const remove = button({ label: 'Remove place', kind: 'danger' }) as HTMLButtonElement;
+    const resolve = async (doRemove: boolean) => {
+      if (doRemove && !confirm(`Delete “${r.location}” with its photos, reviews and suggestions? This can’t be undone.`)) return;
+      if (!(await guarded([keep, remove], err, () => sb.rpc('admin_resolve_removal', { p_id: r.id, p_remove: doRemove })))) return;
+      toast(`${doRemove ? 'Removed' : 'Kept'} · ${r.location}`);
+      await load(); // one decision closes every open request for the same place
     };
-    const keep = el('button', { class: 'neutral', type: 'button' }, svg('M5 12.5l4.5 4.5L19 7.5'), 'Keep') as HTMLButtonElement;
-    const remove = el('button', { class: 'reject', type: 'button' }, svg('M6 6l12 12M18 6L6 18'), 'Remove place') as HTMLButtonElement;
-    keep.onclick = () => resolve(false, [keep, remove]);
-    remove.onclick = () => resolve(true, [keep, remove]);
-    add(card,
-      kindTag(q.kind === 'tunnel', ` · ${REMOVAL_REASON[q.reason] ?? q.reason}`),
-      el('h3', { textContent: q.location }),
-      el('p', { class: 'meta' },
-        `${q.submitter || 'Unknown'} · ${when(q.created_at)} · `,
-        q.still_exists
-          ? el('a', { href: `/admin/places?open=${encodeURIComponent(q.location)}`, textContent: 'Open in Places ↗' })
-          : 'already removed'),
-      q.duplicate_of && el('p', { class: 'meta', textContent: `Duplicate of: ${q.duplicate_of}` }),
-      q.note && el('p', { class: 'note', textContent: `“${q.note}”` }),
-      el('div', { class: 'actions' }, keep, remove),
+    keep.onclick = () => resolve(false);
+    remove.onclick = () => resolve(true);
+    keyActions = {};
+    return detailPane({
+      kicker: `Removal request · ${placeKind(r.kind === 'tunnel')}`,
+      title: r.location,
+      sub: `By ${who(r.submitter)} · ${timeAgo(r.created_at)}`,
+      aside: r.still_exists ? placesLink(r.location, 'Open in Places') : badge('Already removed'),
+    },
+      fieldGrid(
+        fieldTile({ label: 'Reason', value: REMOVAL_REASON[r.reason] ?? r.reason }),
+        r.duplicate_of ? fieldTile({ label: 'Duplicate of', value: r.duplicate_of }) : null,
+      ),
+      r.note && noteBox({ label: `Note from ${firstName(r.submitter)}`, text: r.note }),
+      err,
+      decisionBar({ start: remove, actions: [keep], note: 'Keep closes the request. Remove place deletes it for everyone. Keys: J next, K previous.' }),
     );
-    return card;
   }
 
-  function render(list: List, items: any[], make: (x: any) => HTMLElement) {
-    const box = $<HTMLElement>(`[data-list="${list}"]`);
-    box.replaceChildren(...(items.length ? items.map(make) : [el('p', { class: 'empty', textContent: 'Nothing pending here.' })]));
+  // A report: who reported whom, why, the post / comment text, and whether
+  // it is already hidden automatically (2+ reporters). Resolving one resolves
+  // all open reports on the same target (admin_resolve_report).
+  const REASON: Record<string, string> = { spam: 'Spam', harassment: 'Harassment', fake: 'Fake or impersonation', inappropriate: 'Inappropriate content', safety: 'Safety-relevant false claim', other: 'Other' };
+  const reportTarget = (r: Report) => (r.comment_id ? 'Comment' : r.post_id ? 'Post' : 'Person');
+  function reportDetail(r: Report) {
+    const err = alertLine('');
+    const target = reportTarget(r);
+    const thing = target.toLowerCase();
+    const text = r.comment_body ?? r.post_body;
+    // Labels say what happens (2026-11-25): a post / comment is kept or
+    // deleted. A person report is only closed (Arc has no ban).
+    const keep = button({ label: text != null ? `Keep ${thing}` : 'No action', kind: 'secondary' }) as HTMLButtonElement;
+    const remove = button({ label: text != null ? `Delete ${thing}` : 'Handled', kind: text != null ? 'danger' : 'secondary' }) as HTMLButtonElement;
+    const resolve = async (action: 'dismiss' | 'remove' | 'actioned', label: string) => {
+      if (action === 'remove' && !confirm(`Delete this ${thing} for everyone?`)) return;
+      if (!(await guarded([keep, remove], err, () => sb.rpc('admin_resolve_report', { p_id: r.id, p_action: action })))) return;
+      toast(`${label} · ${r.reported || 'report'}`);
+      await load();
+    };
+    keep.onclick = () => resolve('dismiss', text != null ? `${target} kept` : 'Closed, no action');
+    remove.onclick = () => resolve(text != null ? 'remove' : 'actioned', text != null ? `${target} deleted` : 'Closed as handled');
+    keyActions = {};
+    const consequence = text != null
+      ? `Keep: stays visible${r.hidden ? ' (shown again)' : ''}, the report is closed. Delete: removed for everyone, can’t be undone.`
+      : 'Arc has no ban yet. Both only close the report. No action means nothing was wrong, Handled means you dealt with it (for example wrote to them).';
+    return detailPane({
+      kicker: `Report · ${target} · ${REASON[r.reason] ?? r.reason}`,
+      title: r.reported || 'Unknown user',
+      sub: `Reported by ${r.reporter || 'unknown'} · ${timeAgo(r.created_at)}${r.report_count > 1 ? ` · ${r.report_count} people reported this` : ''}`,
+      aside: r.hidden ? badge(`Hidden automatically · ${r.report_count} reports`, 'coral') : undefined,
+    },
+      text != null && noteBox({ label: `The ${thing}`, text, quote: true }),
+      r.details && noteBox({ label: `Note from ${firstName(r.reporter)}`, text: r.details }),
+      err,
+      decisionBar({ start: text != null ? remove : undefined, actions: text != null ? [keep] : [keep, remove], note: `${consequence} Keys: J next, K previous.` }),
+    );
   }
 
-  function updateCounts() {
-    const total = counts.photos + counts.creates + counts.edits + counts.reports + counts.removals;
-    const all: Record<string, number> = { ...counts, all: total };
-    for (const [k, n] of Object.entries(all)) {
-      $<HTMLElement>(`[data-count="${k}"]`).textContent = String(n);
-      $<HTMLElement>(`[data-filter="${k}"]`).classList.toggle('has-items', n > 0);
+  function detail(it: Item) {
+    keyActions = {};
+    switch (it.list) {
+      case 'edits': return editDetail(it.x);
+      case 'creates': return createDetail(it.x);
+      case 'photos': return photoDetail(it.x);
+      case 'removals': return removalDetail(it.x);
+      case 'reports': return reportDetail(it.x);
     }
-    applyFilter();
   }
 
-  const CLEAR_TEXT: Record<'all' | List, string> = {
-    all: 'Nothing waiting for approval. Go jump.',
-    photos: 'No photos waiting for approval. Go jump.',
-    creates: 'No new dropzones or tunnels to review. Go jump.',
-    edits: 'No edit suggestions to review. Go jump.',
-    reports: 'No open reports. Go jump.',
-    removals: 'No removal requests. Go jump.',
-  };
+  // ---------- List ----------
 
-  function applyFilter() {
-    const shown = filter === 'all' ? counts.photos + counts.creates + counts.edits + counts.reports + counts.removals : counts[filter];
-    $$<HTMLElement>('[data-filter]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.filter === filter)));
-    // Empty sections are always hidden; when the current view is empty, the
-    // same "All clear" screen shows for every filter.
-    $$<HTMLElement>('[data-section]').forEach((s) => {
-      const list = s.dataset.section as List;
-      s.hidden = counts[list] === 0 || (filter !== 'all' && filter !== list);
-    });
-    $<HTMLElement>('[data-allclear-text]').textContent = CLEAR_TEXT[filter];
-    allClear.hidden = shown > 0;
+  const plural = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
+
+  function listItem(it: Item, i: number) {
+    const pick = () => select(i);
+    const active = i === picked;
+    switch (it.list) {
+      case 'edits': {
+        const n = Object.keys(it.x.changes ?? {}).filter((k) => k !== 'lng').length;
+        return inboxItem({ lead: avatar({ id: it.x.submitter ?? it.x.id, name: who(it.x.submitter) }), title: it.x.location, meta: timeAgo(it.x.created_at), sub: `${plural(n, 'change')} · by ${who(it.x.submitter)}`, active, onClick: pick });
+      }
+      case 'creates':
+        return inboxItem({ lead: avatar({ id: it.x.submitter ?? it.x.id, name: who(it.x.submitter) }), title: it.x.name, meta: timeAgo(it.x.created_at), sub: `New ${it.x.kind === 'tunnel' ? 'tunnel' : 'dropzone'} · by ${who(it.x.submitter)}`, active, onClick: pick });
+      case 'photos':
+        return inboxItem({ lead: el('img', { class: 'a-inbox-lead', src: photoSrc(it.x.photo_path), alt: '', loading: 'lazy' }), title: it.x.location, meta: timeAgo(it.x.created_at), sub: `Photo · by ${who(it.x.submitter)}`, active, onClick: pick });
+      case 'removals':
+        return inboxItem({ lead: avatar({ id: it.x.submitter ?? it.x.id, name: who(it.x.submitter) }), title: it.x.location, meta: timeAgo(it.x.created_at), sub: `${REMOVAL_REASON[it.x.reason] ?? it.x.reason} · by ${who(it.x.submitter)}`, active, onClick: pick });
+      case 'reports':
+        return inboxItem({ lead: avatar({ id: it.x.reported ?? it.x.id, name: it.x.reported || 'Unknown' }), title: it.x.reported || 'Unknown user', meta: timeAgo(it.x.created_at), sub: `${reportTarget(it.x)} · ${REASON[it.x.reason] ?? it.x.reason} · by ${it.x.reporter || 'unknown'}`, tag: it.x.hidden ? 'Hidden' : undefined, active, onClick: pick });
+    }
   }
-  $$<HTMLButtonElement>('[data-filter]').forEach((t) =>
-    t.addEventListener('click', () => { filter = t.dataset.filter as typeof filter; applyFilter(); }));
+
+  function select(i: number) {
+    if (i < 0 || i >= items[filter].length) return;
+    picked = i;
+    paint();
+    const list = root.querySelector<HTMLElement>('.a-inbox-list');
+    (list?.children[i] as HTMLElement | undefined)?.focus({ preventScroll: true });
+    (list?.children[i] as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' });
+    // Under 900 px the detail sits below the list: bring it into view.
+    if (narrow.matches) root.querySelector('.a-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function paintSub() {
+    const n = total();
+    if (!n) { setPageSub('Nothing waiting for you. All clear.'); return; }
+    const oldest = TILES.flatMap((t) => items[t.list].map((it) => it.x.created_at)).sort()[0];
+    setPageSub(`${formatNumber(n)} waiting for you · oldest from ${timeAgo(oldest).toLowerCase()}`);
+  }
+
+  function paint() {
+    paintSub();
+    const tiles = tileRow(...TILES.map((t) => statTile({
+      label: t.label, value: items[t.list].length, note: t.note, active: t.list === filter,
+      onSelect: () => { filter = t.list; picked = 0; paint(); },
+    })));
+    keyActions = {};
+    if (!total()) {
+      root.replaceChildren(tiles, emptyState({ title: 'All clear', text: 'Nothing waiting for approval. Go jump.' }));
+      return;
+    }
+    const list = items[filter];
+    const tile = TILES.find((t) => t.list === filter)!;
+    if (!list.length) {
+      const next = TILES.find((t) => items[t.list].length);
+      root.replaceChildren(tiles, emptyState({
+        title: 'All clear',
+        text: tile.clear,
+        action: next ? button({ label: `Show ${next.label.toLowerCase()}`, kind: 'secondary', onClick: () => { filter = next.list; picked = 0; paint(); } }) : undefined,
+      }));
+      return;
+    }
+    root.replaceChildren(tiles, inboxLayout(inboxList(...list.map(listItem)), detail(list[picked])));
+  }
 
   async function load() {
+    if (!loaded) root.replaceChildren(loadingState(5));
     const { data, error } = await sb.rpc('admin_moderation_queue');
-    if (error) return showError(error.message);
-    render('photos', data.photos, photoCard);
-    render('creates', data.creates, createCard);
-    render('edits', data.edits, editCard);
-    render('reports', data.reports ?? [], reportCard);
-    render('removals', data.removals ?? [], removalCard);
-    counts = { photos: data.photos.length, creates: data.creates.length, edits: data.edits.length, reports: (data.reports ?? []).length, removals: (data.removals ?? []).length };
-    updateCounts();
+    if (error) {
+      root.replaceChildren(errorState({ message: errorText(error.message), onRetry: () => { loaded = false; load(); } }));
+      return;
+    }
+    const q = data as Queue;
+    const keepId = loaded ? current()?.x.id : undefined;
+    items = {
+      edits: q.edits.map((x) => ({ list: 'edits' as const, x })),
+      creates: q.creates.map((x) => ({ list: 'creates' as const, x })),
+      photos: q.photos.map((x) => ({ list: 'photos' as const, x })),
+      removals: (q.removals ?? []).map((x) => ({ list: 'removals' as const, x })),
+      reports: (q.reports ?? []).map((x) => ({ list: 'reports' as const, x })),
+    };
+    // First load: open the first queue that has something in it.
+    if (!loaded) filter = TILES.find((t) => items[t.list].length)?.list ?? 'edits';
+    const at = keepId ? items[filter].findIndex((it) => it.x.id === keepId) : -1;
+    picked = at >= 0 ? at : Math.min(picked, Math.max(0, items[filter].length - 1));
+    loaded = true;
+    paint();
   }
+
+  onShortcut((key) => {
+    if (!loaded || !items[filter].length) return;
+    if (key === 'j') { select(Math.min(picked + 1, items[filter].length - 1)); return true; }
+    if (key === 'k') { select(Math.max(picked - 1, 0)); return true; }
+    if (key === 'a' && keyActions.approve) { keyActions.approve(); return true; }
+    if (key === 'd' && keyActions.decline) { keyActions.decline(); return true; }
+  });
 
   // Local preview with fake data: `npm run dev`, then /admin?demo.
   // import.meta.env.DEV is false in the build, so this never ships.
   function demoClient(): SupabaseClient {
-    const now = new Date().toISOString();
-    const queue = {
+    const ago = (h: number) => new Date(Date.now() - h * 3600000).toISOString();
+    const queue: Queue = {
       photos: [
-        { source: 'dz_photos', id: '1', location: 'Skydive Hohenems', photo_path: '/img/landing/post.jpg', created_at: now, submitter: 'Lena Frei' },
-        { source: 'tunnel_photos', id: '2', location: 'Windwerk Winterthur', photo_path: '/img/landing/post.jpg', created_at: now, submitter: 'Tom Berger' },
+        { source: 'dz_photos', id: '1', location: 'Skydive Hohenems', photo_path: '/img/landing/post.jpg', created_at: ago(3), submitter: 'Lena Frei' },
+        { source: 'tunnel_photos', id: '2', location: 'Windwerk Winterthur', photo_path: '/img/landing/dz-day.jpg', created_at: ago(30), submitter: 'Tom Berger' },
       ],
       creates: [{ source: 'dz_create_submissions', id: '3', kind: 'dz', name: 'Skydive Ticino', country: 'CH', lat: 46.16, lng: 8.88,
         fields: { altitude_ft: 13000, aircraft: 'Pilatus Porter', website: 'skydive-ticino.ch', avatar_path: '/img/landing/map.jpg' },
-        note: 'Opened this season, weekends only.', photo_paths: ['/img/landing/events.jpg', '/img/landing/dz-day.jpg'], created_at: now, submitter: 'Marco Rossi' }],
-      edits: [{ source: 'dz_edit_submissions', id: '4', location: 'Skydive Zürich', note: 'New prices since September',
-        changes: { altitude_ft: { from: 12000, to: 13000 }, facilities: { from: ['Bar'], to: ['Bar', 'Packing area'] } }, created_at: now, submitter: 'Sara K.' }],
+        note: 'Opened this season, weekends only.', photo_paths: ['/img/landing/events.jpg', '/img/landing/dz-day.jpg'], created_at: ago(20), submitter: 'Marco Rossi' }],
+      edits: [
+        { source: 'dz_edit_submissions', id: '4', location: 'Skydive Zürich', note: 'We got the Caravan back for the season, and Thursdays are open from April.',
+          changes: { aircraft: { from: '1x Pilatus Porter', to: '1x Pilatus Porter, 1x Cessna 208' }, altitude_ft: { from: 12000, to: 13000 }, facilities: { from: ['Bar'], to: ['Bar', 'Packing area'] } }, created_at: ago(2), submitter: 'Sara Keller' },
+        { source: 'tunnel_edit_submissions', id: '5', location: 'Windwerk Winterthur', note: null,
+          changes: { website: { from: 'windwerk.ch', to: 'windwerk.com' } }, created_at: ago(28), submitter: 'Tobias Wanger' },
+        { source: 'dz_edit_submissions', id: '6', location: 'Skydive Hohenems', note: 'Moved to the other side of the airfield.',
+          changes: { lat: { from: 47.3847, to: 47.386 }, lng: { from: 9.6997, to: 9.701 }, avatar_path: { from: null, to: '/img/landing/map.jpg' } }, created_at: ago(50), submitter: 'Eva Marxer' },
+      ],
       reports: [
-        { id: 'r1', reason: 'harassment', details: 'Keeps insulting people in the comments.', created_at: now, post_id: 'p1', comment_id: null, reporter: 'Lena Frei', reported: 'Tom Berger', post_body: 'lol you call that a track? my grandma flies better 🙄', comment_body: null, hidden: true, report_count: 2 },
-        { id: 'r2', reason: 'fake', details: null, created_at: now, post_id: null, comment_id: null, reporter: 'Marco Rossi', reported: 'Fake Account', post_body: null, comment_body: null, hidden: false, report_count: 1 },
+        { id: 'r1', reason: 'harassment', details: 'Keeps insulting people in the comments.', created_at: ago(5), post_id: 'p1', comment_id: null, reporter: 'Lena Frei', reported: 'Tom Berger', post_body: 'lol you call that a track? my grandma flies better', comment_body: null, hidden: true, report_count: 2 },
+        { id: 'r2', reason: 'fake', details: null, created_at: ago(40), post_id: null, comment_id: null, reporter: 'Marco Rossi', reported: 'Fake Account', post_body: null, comment_body: null, hidden: false, report_count: 1 },
+      ],
+      removals: [
+        { source: 'location_removal_requests', id: 'q1', kind: 'dz', location: 'Skydive Algarve', reason: 'duplicate', note: 'Same place as Skydive Portugal.', duplicate_of: 'Skydive Portugal', still_exists: true, created_at: ago(70), submitter: 'Julia Hasler' },
       ],
     };
-    return { rpc: async (fn: string) => ({ data: fn === 'admin_moderation_queue' ? queue : null, error: null }) } as any;
+    const rpc = async (fn: string) => ({ data: fn === 'admin_moderation_queue' ? queue : null, error: null });
+    return { rpc } as unknown as SupabaseClient;
   }
 
   initAdmin((client, e) => { sb = client; env = e; return load(); }, import.meta.env.DEV ? demoClient : undefined);

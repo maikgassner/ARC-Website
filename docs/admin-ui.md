@@ -62,29 +62,53 @@ accepts HTML.
 |---|---|---|---|
 | `pageHeader({ title, sub, back, lead, actions })` | Back link, title, sub line, actions right | with or without back / lead avatar | Pages that build their header in the browser (edit views). The shell renders the static one |
 | `card({ title, sub, aside, flush }, ...kids)` | White card, radius 20 | `flush` = no padding (tables, lists) | Every group of content |
-| `statTile({ label, value, note, active, onSelect })` | Uppercase label, big number, note | static, selectable, active (coral ring) | Top row of a page. With `onSelect` it filters the list below |
+| `statTile({ label, value, unit, note, active, onSelect, tone, meter })` | Uppercase label, big number (small grey `unit` after it), note, optional thin bar against a limit | static, selectable, active (coral ring), tone `coral` (something to act on), tone `warn` (amber, close to a limit) | Top row of a page. With `onSelect` it filters the list below |
 | `tileRow(...)` | Responsive grid of tiles | | |
 | `segmented({ label, options, value, onChange })` | Grey track, white thumb | | 2 to 4 exclusive views (All / Dropzones / Tunnels) |
 | `pillSelect({ label, options, value, onChange })` | "Country: All" pill on a native select | focus ring | Filters with many values |
 | `searchField({ label, placeholder, onInput })` | Round search field | focus ring | First item of a filter row |
 | `filterRow(...)` | Wrapping row for search, segments, pills | | |
 | `chip({ label, kind, onClick, onRemove })`, `chips(...)` | rest (grey), selected (coral, x), suggest (coral tint, "+") | | Picked values and suggestions (aircraft) |
-| `button({ label, kind, plus, href, onClick, disabled })` | primary (coral fill), secondary (grey fill), ghost (coral text), danger (coral text) | disabled | One primary per view. Danger only for delete / decline and always with a confirm |
+| `button({ label, kind, plus, href, onClick, disabled, small, title })` | primary (coral fill), secondary (grey fill), ghost (coral text), danger (coral text) | disabled, `small` (inside table rows) | One primary per view. Danger only for delete / decline and always with a confirm (exception: Decline in Moderation, see below) |
 | `externalLink(label, url)` | Link to another site | non-http(s) shows as plain text | Any URL from data |
 | `badge(text, tone)` | Neutral pill, tones neutral / coral / slate | | Kind of thing ("Dropzone", "Tunnel", "By Arc"). Not for status |
-| `progressBar({ value, max, label })` | Thin coral bar with "4/8" | | Completeness |
+| `progressBar({ value, max, label, showCount, tone })` | Thin coral bar with "4/8" | tone `warn` (amber) | Completeness, use against a limit |
+| `meter({ label, sub, amount, value, max, tone })` | Grey tile: label and amount on top, note, bar | tone `warn` | A share of a whole (storage per bucket) |
 | `avatar({ id, name, size })` | Initials on `--avatarN` | | People and places without a photo |
-| `fieldTile({ label, control, value, flagged, hint, error })`, `fieldGrid(...)` | Uppercase label above the value, grey tile | focus (coral ring), flagged (amber, "check this"), error (coral ring + line), read-only | Every form field and read-only value |
+| `fieldTile({ label, control, value, flagged, hint, error })`, `fieldGrid(...)` (`value` may be a node, e.g. a mail link) | Uppercase label above the value, grey tile | focus (coral ring), flagged (amber, "check this"), error (coral ring + line), read-only | Every form field and read-only value |
 | `dataTable({ columns, rows, footer, empty })` | Header row in uppercase, rows as links or buttons with a chevron | hover, empty | Lists of things you open (places, events). Under 700 px rows stack |
 | `banner({ title, text, action })` | Amber warning box with icon | | Something needs a check before it reaches users |
 | `saveBar({ start, status, actions })` | Sticky footer | | Edit pages: Delete left, "3 unsaved changes", Cancel, Save |
-| `inboxLayout(list, detail)`, `inboxList(...)`, `inboxItem(...)` | List left, detail right | active item (coral50) | Moderation, Support |
+| `inboxLayout(list, detail)`, `inboxList(...)`, `inboxItem({ lead, title, meta, sub, tag, active, onClick })` | List left, detail right. `tag` = small grey pill under the sub line ("Bug · Map", "2 new"). A photo as `lead`: `img.a-inbox-lead` | active item (coral50) | Moderation, Support. Under 900 px the detail sits below the list; scroll it into view on pick |
+| `detailPane({ kicker, title, sub, aside }, ...kids)` | The inbox's right side: uppercase kicker, title, sub line, a link or button on the right | | One detail per inbox |
+| `decisionBar({ start, actions, note })` | Hairline, danger left, the rest right, a small line under it | | Bottom of a detail: Decline / Approve, Keep / Delete |
+| `compareTable({ headers, rows })` | Field / Now / Suggested, now grey, suggested coral50 | under 700 px the label goes above the two values | Edit suggestions |
+| `noteBox({ label, text, quote })` | Grey box with an uppercase label, line breaks kept | `quote`: left rule (a reported post) | Anything a person wrote. Plain text only |
+| `thumb({ src, alt, onOpen, size })`, `thumbs(...)` | Image button that opens the lightbox | size in px or `'wide'` | Photos to review, screenshots |
+| `bubble({ text, meta, mine })` in a `.a-thread` box | Chat message, ours right in coral | | Support conversations |
+| `checkbox({ label, checked, onChange })` | Coral checkbox with a label | | "Mark as done after sending" |
+| `alertLine(text)` | Coral-tint line with role alert, hidden while empty | | A failed action where it happened (the list stays) |
 | `emptyState({ title, text, action })` | | | A list with nothing in it. Say why and what next |
 | `loadingState(rows)` | Grey bones | reduced motion: no pulse | While loading. Never an endless skeleton |
 | `errorState({ message, onRetry })` | Coral tint, "Try again" | | A load failed. Never show an empty list instead |
 | `toast(msg)` (in `admin.ts`) | Dark pill at the bottom | | Short confirmation after an action |
 
-Formatting: `formatNumber(1284)` gives `1'284`.
+Formatting: `formatNumber(1284)` gives `1'284`. `formatBytes(n)` gives
+`212 MB` / `1.4 GB` (binary units, `MB` and `GB` constants exported).
+`timeAgo(iso)` gives "Just now", "35 min ago", "5 h ago", "Yesterday",
+"3 days ago", then a date.
+
+Helpers: `setPageSub(text)` replaces the shell's sub line under the title
+(PageHeader marks it `data-page-sub`), so pages can put real numbers there
+("12 waiting for you · oldest from 2 days ago"). `onShortcut(handler)` wires
+single-key shortcuts (J / K / A / D) that never fire while typing in a field,
+with a modifier key, or while a dialog is open. `errorText(message)` in
+`admin.ts` turns an RPC error into words (not an admin, functions missing).
+
+Every page shows `loadingState()` on first load, `errorState()` with
+"Try again" when the load fails, and `emptyState()` when a list is empty.
+
+Under 700 px tiles go two per row and decision buttons stretch.
 
 ## Page patterns
 
@@ -93,7 +117,11 @@ Formatting: `formatNumber(1284)` gives `1'284`.
    table with "Showing N of M" and "Show more" in the footer.
 2. **Inbox** (Moderation, Support): header with "N waiting for you", filter
    tiles by kind, inbox layout. Decisions in the detail: danger left, primary
-   right, a line saying who gets told.
+   right, a line saying who gets told (only when we know it) and the keys.
+   J / K move through the list. In Moderation A approves and D declines
+   photos, new places and edit suggestions. Decline there has no confirm,
+   as before the redesign (the submitter can send it again). Removing a
+   place and deleting a post always ask first.
 3. **Edit page** (place, event): back link, title with avatar, cards with
    field tiles in a two-column grid, a helper rail on the right (fill from
    website, checklist), save bar at the bottom.

@@ -1,98 +1,70 @@
 ---
 // Storage housekeeping (ARC/supabase/migrations/0117_storage_housekeeping.sql):
-// how much the files and the database use, and the files no row points at
-// any more — deleted here through the Storage API (admins may delete any
-// file). The reports channel warns when a threshold is passed.
+// how much the files and the database use against the Supabase Free plan,
+// and the files no row points at any more, deleted here through the Storage
+// API (admins may delete any file). The reports channel warns when a
+// threshold is passed.
 import AdminShell from '../../layouts/AdminShell.astro';
 ---
-<AdminShell title="Storage" sub="Files and database — and the files nothing uses any more." active="storage">
-  <div class="tiles" data-tiles></div>
-
-  <section>
-    <h2>Files by bucket</h2>
-    <div class="card scroll"><table class="table" data-buckets></table></div>
-    <p class="note">Plan limits: Supabase Free has 1 GB files and 500 MB database, Pro 100 GB and 8 GB (check the dashboard → Usage for the current numbers). The reports channel warns at app_settings <code>storage_warn_mb</code> / <code>db_warn_mb</code> (default 700 / 350 MB).</p>
-  </section>
-
-  <section>
-    <div class="sec-head">
-      <h2>Unused files</h2>
-      <button type="button" class="primary-btn small" data-delete hidden></button>
-    </div>
-    <div class="card scroll"><table class="table" data-orphans></table></div>
-    <p class="note">Files older than 7 days that no logbook, profile, place, post, event, document or suggestion points at — mostly earlier versions of a photo that was replaced. Deleting can't be undone.</p>
-  </section>
+<AdminShell title="Storage" sub="Files and space per bucket, and how big the database is." active="storage">
+  <div class="sto" data-storage></div>
 </AdminShell>
 
 <style>
-  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }
-  :global(.r-tile) { display: grid; gap: 2px; padding: 16px 18px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
-  :global(.r-tile strong) { font-size: 1.8rem; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-  :global(.r-tile span) { font-size: .85rem; font-weight: 700; color: var(--fg-3); }
-  @media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
-  section { margin-top: 36px; }
-  section h2 { font-size: 1.15rem; margin: 0 0 14px; }
-  .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
-  .sec-head h2 { margin: 0; }
-  .card { background: var(--surface); box-shadow: var(--shadow); border-radius: 18px; padding: 18px; }
-  .card.scroll { overflow-x: auto; padding: 6px 0; }
-  .note { color: var(--fg-3); font-size: .85rem; margin: 10px 0 0; }
-  :global(.table) { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
-  :global(.table th) { text-align: left; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: var(--fg-3); padding: 10px 14px; white-space: nowrap; }
-  :global(.table td) { padding: 9px 14px; border-top: 1px solid var(--ink-100); }
-  :global(.table td.num), :global(.table th.num) { text-align: right; }
-  :global(.table td.path) { font-family: ui-monospace, monospace; font-size: .78rem; color: var(--fg-2); word-break: break-all; }
+  .sto { display: flex; flex-direction: column; gap: var(--s4); }
+  .sto :global(.s-meters) { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s2); }
+  .sto :global(.s-stack) { display: flex; flex-direction: column; gap: var(--s3); }
+  .sto :global(.s-hint) { margin: 0; font: var(--text-helper); color: var(--fg3); }
+  .sto :global(.s-two) { display: flex; flex-direction: column; min-width: 0; }
+  .sto :global(.s-name) { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sto :global(.s-path) { font-family: ui-monospace, monospace; font-size: 11px; line-height: 1.5; color: var(--fg3); overflow-wrap: anywhere; }
+  .sto :global(.s-more) { border: 0; background: none; padding: 0; cursor: pointer; font: var(--text-link); color: var(--action); }
 </style>
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, initAdmin, showError, toast } from '../../lib/admin';
+  import { el, initAdmin, errorText, toast } from '../../lib/admin';
+  import {
+    statTile, tileRow, card, meter, dataTable, button, banner, emptyState, loadingState, errorState,
+    timeAgo, formatNumber, formatBytes, setPageSub, MB, GB,
+  } from '../../lib/adminUi';
 
-  type Bucket = { bucket_id: string; files: number; bytes: number; db_bytes: number };
+  type Bucket = { bucket_id: string; files: number; bytes: number; db_bytes: number | null };
   type Orphan = { bucket_id: string; name: string; bytes: number; created_at: string };
 
+  // Supabase Free plan: 1 GB file storage, 500 MB database. Warn from 80 %.
+  const FREE_FILES = 1 * GB;
+  const FREE_DB = 500 * MB;
+  const WARN = 0.8;
+  const PAGE = 50;
+
+  const BUCKET_LABEL: Record<string, string> = {
+    'post-photos': 'Post photos',
+    'location-photos': 'Place photos',
+    avatars: 'Profile photos and logos',
+    'event-photos': 'Event covers',
+    'event-attachments': 'Event files',
+    'bug-screenshots': 'Bug screenshots',
+    'document-photos': 'Private documents',
+  };
+  const bucketLabel = (id: string) => BUCKET_LABEL[id] ?? id;
+
+  const root = document.querySelector('[data-storage]') as HTMLElement;
   let sb: SupabaseClient;
   let orphans: Orphan[] = [];
-  const q = <T extends Element>(s: string) => document.querySelector<T>(s)!;
-  const nf = (n: number) => n.toLocaleString('de-CH');
-  const size = (b: number) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
-  const tile = (value: string, label: string) => el('div', { class: 'r-tile' }, el('strong', { textContent: value }), el('span', { textContent: label }));
-  const row = (cells: (string | [string, string])[], tag: 'td' | 'th' = 'td') =>
-    el('tr', {}, ...cells.map((c) => (Array.isArray(c) ? el(tag, { class: c[1], textContent: c[0] }) : el(tag, { textContent: c }))));
+  let showAll = false;
+  let loaded = false;
+  const orphanBox = el('div', { class: 's-stack' });
 
-  async function load() {
-    const [u, o] = await Promise.all([sb.rpc('admin_storage_usage'), sb.rpc('admin_storage_orphans')]);
-    if (u.error || o.error) return showError((u.error || o.error)!.message);
-    const buckets = (u.data ?? []) as Bucket[];
-    orphans = (o.data ?? []) as Orphan[];
-    const files = buckets.reduce((n, b) => n + Number(b.bytes), 0);
-    const db = Number(buckets[0]?.db_bytes ?? 0);
-    const orphanBytes = orphans.reduce((n, x) => n + Number(x.bytes), 0);
-    q<HTMLElement>('[data-tiles]').replaceChildren(
-      tile(size(files), `Files · ${nf(buckets.reduce((n, b) => n + Number(b.files), 0))}`),
-      tile(size(db), 'Database'),
-      tile(nf(orphans.length), 'Unused files'),
-      tile(size(orphanBytes), 'Unused, to free'),
-    );
-    q<HTMLElement>('[data-buckets]').replaceChildren(
-      el('thead', {}, row(['Bucket', ['Files', 'num'], ['Size', 'num']], 'th')),
-      el('tbody', {}, ...buckets.map((b) => row([b.bucket_id, [nf(Number(b.files)), 'num'], [size(Number(b.bytes)), 'num']]))),
-    );
-    q<HTMLElement>('[data-orphans]').replaceChildren(
-      el('thead', {}, row(['Bucket', 'File', ['Size', 'num'], 'Uploaded'], 'th')),
-      el('tbody', {}, ...(orphans.length
-        ? orphans.slice(0, 200).map((x) => row([x.bucket_id, [x.name, 'path'], [size(Number(x.bytes)), 'num'], new Date(x.created_at).toLocaleDateString('de-CH')]))
-        : [row(['Nothing to clean up.'])])),
-    );
-    const btn = q<HTMLButtonElement>('[data-delete]');
-    btn.hidden = !orphans.length;
-    btn.textContent = `Delete ${nf(orphans.length)} unused files (${size(orphanBytes)})`;
-  }
+  const pct = (v: number, max: number) => Math.round((v / max) * 100);
+  // "6.4 GB" → value "6.4", unit "GB" for a stat tile.
+  const split = (b: number) => { const [v, u] = formatBytes(b).split(' '); return { value: v, unit: u }; };
+  const plural = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
-  q<HTMLButtonElement>('[data-delete]').addEventListener('click', async () => {
-    if (!orphans.length || !confirm(`Delete ${orphans.length} unused files? This can't be undone.`)) return;
-    const btn = q<HTMLButtonElement>('[data-delete]');
+  async function deleteOrphans(btn: HTMLButtonElement) {
+    if (!orphans.length || !confirm(`Delete ${plural(orphans.length, 'unused file')} (${formatBytes(orphans.reduce((n, x) => n + Number(x.bytes), 0))})? This can't be undone.`)) return;
     btn.disabled = true;
+    btn.textContent = 'Deleting…';
     let done = 0, failed = 0;
     const byBucket = new Map<string, string[]>();
     for (const x of orphans) (byBucket.get(x.bucket_id) ?? byBucket.set(x.bucket_id, []).get(x.bucket_id)!).push(x.name);
@@ -102,10 +74,127 @@ import AdminShell from '../../layouts/AdminShell.astro';
         if (error) failed += Math.min(100, names.length - i); else done += data?.length ?? 0;
       }
     }
-    btn.disabled = false;
-    toast(failed ? `Deleted ${done}, ${failed} failed` : `Deleted ${done} unused files`);
+    toast(failed ? `Deleted ${formatNumber(done)}, ${formatNumber(failed)} failed` : `Deleted ${plural(done, 'unused file')}`);
     await load();
-  });
+  }
 
-  initAdmin((client) => { sb = client; return load(); });
+  function paintOrphans() {
+    const orphanBytes = orphans.reduce((n, x) => n + Number(x.bytes), 0);
+    const shown = showAll ? orphans : orphans.slice(0, PAGE);
+    const del = orphans.length
+      ? button({ label: `Delete ${plural(orphans.length, 'file')} · ${formatBytes(orphanBytes)}`, onClick: (e) => deleteOrphans(e.currentTarget as HTMLButtonElement) })
+      : undefined;
+    const footer = el('span', { class: 's-two' },
+      el('span', {},
+        `Showing ${formatNumber(shown.length)} of ${formatNumber(orphans.length)}`,
+        orphans.length > shown.length && ' · ',
+        orphans.length > shown.length && el('button', { type: 'button', class: 's-more', textContent: 'Show all', onclick: () => { showAll = true; paintOrphans(); } })),
+      el('span', { class: 's-hint', textContent: 'Deleting asks once more and can’t be undone. Files younger than 7 days are left out, in case an upload is still in progress.' }));
+    orphanBox.replaceChildren(
+      card({ title: 'Unused files', sub: 'Files older than 7 days that no logbook, profile, place, post, event or suggestion points at, mostly earlier versions of a replaced photo. Private documents are never listed here.', aside: del }),
+      orphans.length
+        ? dataTable({
+            columns: [
+              { label: 'File', width: 'minmax(0,3fr)' },
+              { label: 'Bucket', width: 'minmax(0,1.4fr)' },
+              { label: 'Size', width: '90px', align: 'end' },
+              { label: 'Uploaded', width: '110px' },
+            ],
+            rows: shown.map((x) => {
+              const parts = x.name.split('/');
+              const file = parts.pop() ?? x.name;
+              return {
+                cells: [
+                  el('div', { class: 's-two' }, el('span', { class: 's-name', textContent: file }), parts.length > 0 && el('span', { class: 's-path', textContent: `${parts.join('/')}/` })),
+                  bucketLabel(x.bucket_id),
+                  formatBytes(Number(x.bytes)),
+                  timeAgo(x.created_at),
+                ],
+              };
+            }),
+            footer,
+          })
+        : emptyState({ title: 'Nothing to clean up', text: 'Every file older than 7 days is still used somewhere.' }),
+    );
+  }
+
+  function paint(buckets: Bucket[]) {
+    const files = buckets.reduce((n, b) => n + Number(b.bytes), 0);
+    const count = buckets.reduce((n, b) => n + Number(b.files), 0);
+    // pg_database_size comes with every bucket row. No rows (no files at
+    // all) means no database size either: that line is left out.
+    const dbRaw = buckets[0]?.db_bytes;
+    const db = dbRaw == null ? null : Number(dbRaw);
+    const orphanBytes = orphans.reduce((n, x) => n + Number(x.bytes), 0);
+    const filesHigh = files / FREE_FILES >= WARN;
+    const dbHigh = db != null && db / FREE_DB >= WARN;
+
+    setPageSub(`${formatBytes(files)} in ${plural(count, 'file')}${db != null ? ` · database ${formatBytes(db)}` : ''}${orphans.length ? ` · ${plural(orphans.length, 'unused file')}` : ''}. Limits are those of the Supabase Free plan.`);
+
+    const f = split(files);
+    const tiles = tileRow(
+      statTile({ label: 'Files', value: f.value, unit: f.unit, note: `${pct(files, FREE_FILES)} % of 1 GB on the Free plan`, meter: { value: files, max: FREE_FILES }, tone: filesHigh ? 'warn' : undefined }),
+      db != null && (() => { const d = split(db); return statTile({ label: 'Database', value: d.value, unit: d.unit, note: `${pct(db, FREE_DB)} % of 500 MB on the Free plan`, meter: { value: db, max: FREE_DB }, tone: dbHigh ? 'warn' : undefined }); })(),
+      statTile({ label: 'Unused files', value: orphans.length, unit: orphans.length ? `files · ${formatBytes(orphanBytes)}` : 'files', note: orphans.length ? 'Nothing points to them any more' : 'Nothing to clean up', tone: orphans.length ? 'coral' : undefined }),
+    );
+
+    const warn = (filesHigh || dbHigh) && banner({
+      title: [filesHigh && `Files are at ${pct(files, FREE_FILES)} % of the Free plan`, dbHigh && `the database is at ${pct(db ?? 0, FREE_DB)} %`].filter(Boolean).join(', '),
+      text: 'Delete the unused files below, or plan the move to a paid Supabase plan.',
+    });
+
+    const perBucket = card({ title: 'Space per bucket', sub: `${formatBytes(files)} in ${plural(count, 'file')}` },
+      buckets.length
+        ? el('div', { class: 's-meters' }, ...buckets.map((b) => meter({
+            label: bucketLabel(b.bucket_id),
+            sub: `${plural(Number(b.files), 'file')} · ${b.bucket_id} · ${files ? pct(Number(b.bytes), files) : 0} %`,
+            amount: formatBytes(Number(b.bytes)),
+            value: Number(b.bytes), max: files || 1,
+          })))
+        : el('p', { class: 's-hint', textContent: 'No files stored yet.' }),
+      el('p', { class: 's-hint', textContent: 'Bars show each bucket’s share of all files. The reports channel also warns at 700 MB files or 350 MB database (app_settings storage_warn_mb and db_warn_mb).' }));
+
+    paintOrphans();
+    root.replaceChildren(tiles, ...(warn ? [warn] : []), perBucket, orphanBox);
+  }
+
+  async function load() {
+    if (!loaded) root.replaceChildren(loadingState(5));
+    const [u, o] = await Promise.all([sb.rpc('admin_storage_usage'), sb.rpc('admin_storage_orphans')]);
+    const error = u.error || o.error;
+    if (error) {
+      root.replaceChildren(errorState({ message: errorText(error.message), onRetry: () => { loaded = false; load(); } }));
+      return;
+    }
+    orphans = (o.data ?? []) as Orphan[];
+    showAll = false;
+    loaded = true;
+    paint((u.data ?? []) as Bucket[]);
+  }
+
+  // Local preview with fake data: `npm run dev`, then /admin/storage?demo.
+  // import.meta.env.DEV is false in the build, so this never ships.
+  function demoClient(): SupabaseClient {
+    const db = 212 * MB;
+    const buckets: Bucket[] = [
+      { bucket_id: 'post-photos', files: 18420, bytes: 520 * MB, db_bytes: db },
+      { bucket_id: 'location-photos', files: 4210, bytes: 190 * MB, db_bytes: db },
+      { bucket_id: 'document-photos', files: 2960, bytes: 95 * MB, db_bytes: db },
+      { bucket_id: 'avatars', files: 1520, bytes: 38 * MB, db_bytes: db },
+      { bucket_id: 'event-photos', files: 240, bytes: 21 * MB, db_bytes: db },
+      { bucket_id: 'bug-screenshots', files: 31, bytes: 6 * MB, db_bytes: db },
+    ];
+    const ago = (d: number) => new Date(Date.now() - d * 86400000).toISOString();
+    const orphanRows: Orphan[] = Array.from({ length: 64 }, (_, i) => ({
+      bucket_id: ['post-photos', 'location-photos', 'avatars', 'event-photos'][i % 4],
+      name: `${['3f2a9c1e-7b4d-4a8e-9f10-2c6d8e1a4b57', 'Skydive Spa', 'gear', 'events'][i % 4]}/${['post_8f21c4', 'logo-old', 'avatar_3be0', 'cover_xmas_v1'][i % 4]}_${i}.jpg`,
+      bytes: (0.3 + (i % 7) * 0.6) * MB,
+      created_at: ago(8 + i * 2),
+    }));
+    const rpc = async (fn: string) => ({ data: fn === 'admin_storage_usage' ? buckets : fn === 'admin_storage_orphans' ? orphanRows : null, error: null });
+    const storage = { from: () => ({ remove: async (names: string[]) => ({ data: names.map((name) => ({ name })), error: null }) }) };
+    return { rpc, storage } as unknown as SupabaseClient;
+  }
+
+  initAdmin((client) => { sb = client; return load(); }, import.meta.env.DEV ? demoClient : undefined);
 </script>

@@ -190,14 +190,19 @@ export function initAdmin(onReady: Ready, demo?: () => SupabaseClient) {
   start();
 }
 
+// A failed admin RPC in words: not an admin, functions missing, or the raw message.
+export function errorText(message: string): string {
+  return message.includes('Not allowed')
+    ? 'This account is not an admin. Add it to the admins table (see migration 0087).'
+    : message.includes('Could not find the function')
+      ? 'The admin functions are missing in this database. Run the admin migrations (0087, 0089) here first.'
+      : `Error: ${message}`;
+}
+
 // Shown in [data-status] by pages when an RPC fails.
 export function showError(message: string) {
   q<HTMLElement>('[data-app]').hidden = true;
-  q<HTMLElement>('[data-status]').textContent = message.includes('Not allowed')
-    ? 'This account is not an admin. Add it to the admins table (see migration 0087).'
-    : message.includes('Could not find the function')
-      ? 'The admin functions are missing in this database — run the admin migrations (0087, 0089) here first.'
-      : `Error: ${message}`;
+  q<HTMLElement>('[data-status]').textContent = errorText(message);
 }
 
 // Any image file / blob → something drawable with its pixel size. SVG goes

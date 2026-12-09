@@ -1,277 +1,441 @@
 ---
 // Support inbox: bug reports and feedback sent from the app's Settings
-// (Report a bug / Share feedback). Data via admin_support_inbox() and
-// admin_set_support_status() (ARC/supabase/migrations/0108). Screenshots
-// come from the private bug-screenshots bucket as signed links.
-// "Reply in Arc" writes to the person in their Arc messages as "Arc"
-// (admin_support_send / _conversation / _conversations, 0109).
+// (Report a bug / Share feedback), and the conversations Arc has with
+// people. Data via admin_support_inbox() and admin_set_support_status()
+// (ARC/supabase/migrations/0108). Screenshots come from the private
+// bug-screenshots bucket as signed links. "Reply in Arc" writes to the
+// person in their Arc messages as "Arc" (admin_support_send /
+// _conversation / _conversations, 0109).
 import AdminShell from '../../layouts/AdminShell.astro';
 ---
-<AdminShell title="Support" sub="Bug reports and feedback from the app." active="support">
-  <div class="toolbar">
-    <div class="pills" role="tablist">
-      <button type="button" role="tab" data-kind="bug" aria-selected="true">Bug reports <span data-count="bug"></span></button>
-      <button type="button" role="tab" data-kind="feedback" aria-selected="false">Feedback <span data-count="feedback"></span></button>
-      <button type="button" role="tab" data-kind="chats" aria-selected="false">Conversations <span data-count="chats"></span></button>
-    </div>
-    <label class="show-done"><input type="checkbox" data-show-done> Show done</label>
-  </div>
-  <div class="list" data-list></div>
-  <p class="empty" data-empty hidden></p>
-
-  <dialog class="chat" data-chat>
-    <div class="chat-head">
-      <div><span class="chat-from">Arc ·</span> <strong data-chat-name></strong></div>
-      <button type="button" class="chat-close" data-chat-close aria-label="Close">✕</button>
-    </div>
-    <div class="chat-msgs" data-chat-msgs></div>
-    <form class="chat-form" data-chat-form>
-      <textarea data-chat-input rows="3" placeholder="Write as Arc…"></textarea>
-      <button type="submit" class="sup-btn" data-chat-send>Send</button>
-    </form>
-    <p class="chat-hint">Lands in their Arc messages from "Arc", with a push.</p>
-  </dialog>
+<AdminShell title="Support" sub="Bug reports and feedback sent from the app. Replies go to the person's Arc messages, from Arc." active="support">
+  <div class="sup" data-sup></div>
 </AdminShell>
 
 <style>
-  .toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 12px; }
-  .pills { display: flex; gap: 6px; }
-  .pills button {
-    border: 0; cursor: pointer; font: 600 .9rem var(--font); padding: 9px 16px; border-radius: 999px;
-    background: var(--ink-100); color: var(--fg-2);
-  }
-  .pills button[aria-selected="true"] { background: var(--fg); color: #fff; }
-  .pills span:not(:empty) { margin-left: 4px; opacity: .75; }
-  .show-done { display: inline-flex; align-items: center; gap: 8px; color: var(--fg-2); font-size: .9rem; cursor: pointer; }
-  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; margin-top: 18px; }
-  .empty { color: var(--fg-3); margin-top: 32px; text-align: center; }
-
-  .chat { border: 0; border-radius: 20px; padding: 0; width: min(560px, 94vw); max-height: 86vh; box-shadow: var(--shadow); }
-  .chat::backdrop { background: rgba(0,0,0,.35); }
-  .chat[open] { display: flex; flex-direction: column; }
-  .chat-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; border-bottom: 1px solid var(--ink-100); }
-  .chat-from { color: var(--fg-3); font-weight: 600; }
-  .chat-close { border: 0; background: var(--ink-100); border-radius: 999px; width: 32px; height: 32px; cursor: pointer; }
-  .chat-msgs { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-height: 160px; background: var(--bg); }
-  :global(.bubble) { max-width: 80%; padding: 9px 13px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; font-size: .95rem; }
-  :global(.bubble.arc) { align-self: flex-end; background: var(--action); color: #fff; border-bottom-right-radius: 6px; }
-  :global(.bubble.them) { align-self: flex-start; background: var(--surface); box-shadow: var(--shadow); border-bottom-left-radius: 6px; }
-  :global(.bubble small) { display: block; opacity: .7; font-size: .72rem; margin-top: 3px; }
-  :global(.chat-empty) { color: var(--fg-3); text-align: center; margin: auto; }
-  .chat-form { display: flex; gap: 10px; padding: 12px 18px 4px; align-items: flex-end; }
-  .chat-form textarea { flex: 1; resize: vertical; font: inherit; padding: 10px 12px; border-radius: 14px; border: 1.5px solid var(--border); }
-  .chat-hint { color: var(--fg-3); font-size: .78rem; padding: 0 18px 14px; margin: 4px 0 0; }
-  :global(.conv-row) { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; cursor: pointer; border: 0; font: inherit; background: var(--surface); box-shadow: var(--shadow); border-radius: 18px; padding: 14px 16px; color: var(--fg); }
-  :global(.conv-row strong) { display: block; }
-  :global(.conv-row .sup-meta) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  :global(.conv-unread) { margin-left: auto; background: var(--action); color: #fff; border-radius: 999px; font: 700 .75rem var(--font); padding: 3px 9px; }
-
-  :global(.sup-card) { background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); padding: 18px; display: grid; gap: 10px; align-content: start; }
-  :global(.sup-card.done) { opacity: .6; }
-  :global(.sup-head) { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  :global(.sup-tag) { font: 700 .75rem var(--font); padding: 3px 9px; border-radius: 999px; background: var(--coral-50); color: var(--accent-text); }
-  :global(.sup-tag.grey) { background: var(--ink-100); color: var(--fg-2); }
-  :global(.sup-when) { margin-left: auto; color: var(--fg-3); font-size: .82rem; }
-  :global(.sup-text) { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; margin: 0; }
-  :global(.sup-meta) { color: var(--fg-3); font-size: .82rem; overflow-wrap: anywhere; }
-  :global(.sup-meta a) { color: var(--accent-text); }
-  :global(.sup-shots) { display: flex; gap: 8px; flex-wrap: wrap; }
-  :global(.sup-shots img) { width: 88px; height: 88px; object-fit: cover; border-radius: 10px; cursor: zoom-in; background: var(--ink-100); }
-  :global(.sup-actions) { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
-  :global(.sup-btn) { border: 0; cursor: pointer; font: 700 .85rem var(--font); padding: 9px 16px; border-radius: 999px; background: var(--fg); color: #fff; }
-  :global(.sup-btn.ghost) { background: var(--ink-100); color: var(--fg); }
+  .sup { display: flex; flex-direction: column; gap: var(--s4); }
+  .sup :global(.sup-body) { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: flex-start; }
+  .sup :global(.sup-shots) { flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--s2); }
+  .sup :global(.sup-shots .a-thumb) { width: 150px; height: auto; aspect-ratio: 9 / 19; border-radius: 18px; }
+  .sup :global(.sup-main) { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: var(--s3); }
+  .sup :global(.sup-text) { margin: 0; font-size: 15px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sup :global(.sup-reply) { border-top: 1px solid var(--hairline); padding-top: var(--s4); display: flex; flex-direction: column; gap: 10px; }
+  .sup :global(.sup-reply-head) { display: flex; align-items: center; gap: var(--s2); font-size: 13px; }
+  .sup :global(.sup-reply-head strong) { font-weight: 700; }
+  .sup :global(.sup-to) { color: var(--fg3); }
+  .sup :global(.sup-mark) { width: 24px; height: 24px; border-radius: 7px; background: var(--action); color: var(--onAction); display: grid; place-items: center; flex-shrink: 0; }
+  .sup :global(.sup-box) { display: block; padding: var(--s3) 14px; border-radius: var(--radius-md); background: var(--surface2); border: var(--focus-border) solid var(--border); }
+  .sup :global(.sup-box:focus-within) { border-color: var(--focus); background: var(--surface); }
+  .sup :global(.sup-box textarea) { all: unset; display: block; width: 100%; min-height: 72px; font-size: 15px; line-height: 21px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sup :global(.sup-send) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+  .sup :global(.sup-hint) { margin: 0; font-size: 12px; line-height: 1.4; color: var(--fg3); }
+  .sup :global(.sup-empty-thread) { margin: auto; font-size: 13px; color: var(--fg3); }
 </style>
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, initAdmin, showError, openLightbox, toast } from '../../lib/admin';
+  import { el, svgIcon, initAdmin, errorText, openLightbox, toast } from '../../lib/admin';
+  import {
+    statTile, tileRow, inboxLayout, inboxList, inboxItem, avatar, detailPane, button, chip, chips, checkbox, bubble,
+    thumb, fieldTile, fieldGrid, emptyState, loadingState, errorState, alertLine, segmented,
+    timeAgo, formatNumber, setPageSub, onShortcut,
+  } from '../../lib/adminUi';
 
-  type Conversation = { user_id: string; name: string | null; last_body: string; last_from_arc: boolean; last_at: string; unread: number };
-  type Bug = { id: string; user_id: string | null; area: string; description: string; screenshots: string[]; device: string | null; status: string; created_at: string; name: string | null };
-  type Feedback = { id: string; user_id: string | null; mood: string | null; topic: string | null; message: string; status: string; created_at: string; name: string | null; email: string | null };
+  type Conversation = { user_id: string; name: string | null; last_body: string | null; last_from_arc: boolean; last_at: string; unread: number };
+  type Message = { from_arc: boolean; type: string; body: string | null; created_at: string };
+  type Status = 'new' | 'triaged' | 'done';
+  type Bug = { id: string; user_id: string | null; area: string | null; description: string; screenshots: string[]; device: string | null; status: Status; created_at: string; name: string | null };
+  type Feedback = { id: string; user_id: string | null; mood: string | null; topic: string | null; message: string; status: Status; created_at: string; name: string | null; email: string | null };
+  type Inbox = { bugs: Bug[]; feedback: Feedback[]; support_ready?: boolean };
 
+  type View = 'open' | 'bugs' | 'feedback' | 'chats' | 'done';
+  type Entry = { kind: 'bug'; x: Bug } | { kind: 'feedback'; x: Feedback } | { kind: 'chat'; x: Conversation };
+
+  const root = document.querySelector('[data-sup]') as HTMLElement;
   let sb: SupabaseClient;
-  let kind: 'bug' | 'feedback' | 'chats' = 'bug';
-  let inbox: { bugs: Bug[]; feedback: Feedback[]; support_ready?: boolean } = { bugs: [], feedback: [] };
+  let inbox: Inbox = { bugs: [], feedback: [] };
   let conversations: Conversation[] = [];
-  let chatUser: string | null = null;
-  let chatSig = '';
-  const q = <T extends Element>(s: string) => document.querySelector<T>(s)!;
+  let view: View = 'open';
+  let doneKind: 'all' | 'bug' | 'feedback' = 'all';
+  let pickedKey = '';
+  let loaded = false;
+  // The conversation shown in the detail (polled while visible).
+  let thread: { userId: string; box: HTMLElement; sig: string } | null = null;
+  let draft = { key: '', text: '', markDone: true };
+
+  const narrow = window.matchMedia('(max-width: 900px)');
+  const nameOf = (n: string | null) => n?.trim() || 'Deleted account';
+  const firstName = (n: string | null) => (n?.trim() ? n.trim().split(/\s+/)[0] : 'there');
+  const isOpen = (s: Status) => s !== 'done';
   const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  const keyOf = (e: Entry) => (e.kind === 'chat' ? `chat:${e.x.user_id}` : `${e.kind}:${e.x.id}`);
+  const firstLine = (t: string) => (t || '').trim().split('\n')[0];
 
-  async function load() {
-    const { data, error } = await sb.rpc('admin_support_inbox');
-    if (error) { showError(error.message.includes('admin_support_inbox') ? 'The support inbox needs migration 0108 on this database.' : error.message); return; }
-    inbox = data;
-    if (inbox.support_ready) {
-      const { data: convs } = await sb.rpc('admin_support_conversations');
-      conversations = (convs ?? []) as Conversation[];
+  // "Arc 1.0.0 · iOS 26.1 · iPhone 15" (ARC/app/report-bug.tsx) → version and
+  // device. Anything else shows as it came.
+  function parseDevice(info: string | null): { version: string; device: string } {
+    if (!info) return { version: 'Not sent', device: 'Not sent' };
+    const parts = info.split(' · ').map((p) => p.trim());
+    const app = parts.find((p) => /^Arc\s/.test(p));
+    const os = parts.find((p) => /^(iOS|Android)\b/.test(p));
+    const model = parts.find((p) => p !== app && p !== os);
+    if (!app && !os) return { version: 'Not sent', device: info };
+    return { version: app ? app.replace(/^Arc\s+/, '') : 'Not sent', device: [model, os].filter(Boolean).join(' · ') || 'Not sent' };
+  }
+
+  // ---------- Lists ----------
+
+  function entries(v: View): Entry[] {
+    const bugs = inbox.bugs.map((x): Entry => ({ kind: 'bug', x }));
+    const fb = inbox.feedback.map((x): Entry => ({ kind: 'feedback', x }));
+    const at = (e: Entry) => (e.kind === 'chat' ? e.x.last_at : e.x.created_at) ?? '';
+    const byDate = (a: Entry, b: Entry) => at(b).localeCompare(at(a));
+    switch (v) {
+      case 'open': return [...bugs, ...fb].filter((e) => e.kind !== 'chat' && isOpen(e.x.status)).sort(byDate);
+      case 'bugs': return bugs.filter((e) => e.kind === 'bug' && isOpen(e.x.status));
+      case 'feedback': return fb.filter((e) => e.kind === 'feedback' && isOpen(e.x.status));
+      case 'done': return [...(doneKind !== 'feedback' ? bugs : []), ...(doneKind !== 'bug' ? fb : [])].filter((e) => e.kind !== 'chat' && !isOpen(e.x.status)).sort(byDate);
+      case 'chats': return conversations.map((x): Entry => ({ kind: 'chat', x }));
     }
-    render();
   }
 
-  // ── Chat as Arc ─────────────────────────────────────────────────
-  const chat = q<HTMLDialogElement>('[data-chat]');
-  async function openChat(userId: string, name: string | null) {
-    chatUser = userId;
-    chatSig = '';
-    q('[data-chat-name]').textContent = name ?? 'Arc user';
-    q('[data-chat-msgs]').replaceChildren(el('p', { class: 'chat-empty' }, 'Loading…'));
-    if (!chat.open) chat.showModal();
-    await loadChat();
-    q<HTMLTextAreaElement>('[data-chat-input]').focus();
-  }
-  async function loadChat() {
-    if (!chatUser) return;
-    const { data, error } = await sb.rpc('admin_support_conversation', { p_user: chatUser });
-    if (error) { toast(error.message); return; }
-    const msgs = (data?.messages ?? []) as { from_arc: boolean; type: string; body: string | null; created_at: string }[];
-    const box = q<HTMLElement>('[data-chat-msgs]');
-    // Polled while open: leave the view (and the scroll position) alone when nothing new came in.
-    const sig = `${msgs.length}:${msgs[msgs.length - 1]?.created_at ?? ''}`;
-    if (sig === chatSig) return;
-    chatSig = sig;
-    box.replaceChildren(...(msgs.length
-      ? msgs.map(m => el('div', { class: `bubble ${m.from_arc ? 'arc' : 'them'}` },
-          m.body || (m.type === 'post_share' ? '(shared a post)' : m.type === 'sign_request' || m.type === 'multi_sign_request' ? '(sign request)' : '(message)'),
-          el('small', {}, when(m.created_at))))
-      : [el('p', { class: 'chat-empty' }, 'No messages yet. Say hi as Arc.')]));
-    box.scrollTop = box.scrollHeight;
-    const conv = conversations.find(c => c.user_id === chatUser);
-    if (conv) { conv.unread = 0; render(); }
-  }
-  q('[data-chat-close]').addEventListener('click', () => chat.close());
-  q('[data-chat-form]').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const input = q<HTMLTextAreaElement>('[data-chat-input]');
-    const body = input.value.trim();
-    if (!body || !chatUser) return;
-    const btn = q<HTMLButtonElement>('[data-chat-send]');
-    btn.disabled = true;
-    const { error } = await sb.rpc('admin_support_send', { p_user: chatUser, p_body: body });
-    btn.disabled = false;
-    if (error) { toast(error.message); return; }
-    input.value = '';
-    await loadChat();
-    const { data: convs } = await sb.rpc('admin_support_conversations');
-    conversations = (convs ?? []) as Conversation[];
-    render();
-  });
-
-  function replyButton(userId: string | null, name: string | null) {
-    if (!userId || !inbox.support_ready) return null;
-    return el('button', { type: 'button', class: 'sup-btn ghost', onclick: () => openChat(userId, name) }, 'Reply in Arc');
-  }
-
-  async function setStatus(k: 'bug' | 'feedback', id: string, status: 'new' | 'done') {
-    const { error } = await sb.rpc('admin_set_support_status', { p_kind: k, p_id: id, p_status: status });
-    if (error) { toast(error.message); return; }
-    const list = k === 'bug' ? inbox.bugs : inbox.feedback;
-    const item = list.find(i => i.id === id);
-    if (item) item.status = status;
-    toast(status === 'done' ? 'Marked done' : 'Opened again');
-    render();
-  }
-
-  function actions(k: 'bug' | 'feedback', id: string, status: string, userId: string | null, name: string | null) {
-    const done = status === 'done';
-    return el('div', { class: 'sup-actions' },
-      replyButton(userId, name),
-      el('button', { type: 'button', class: done ? 'sup-btn ghost' : 'sup-btn', onclick: () => setStatus(k, id, done ? 'new' : 'done') }, done ? 'Open again' : 'Mark done'));
-  }
-
-  function bugCard(b: Bug) {
-    const shots = el('div', { class: 'sup-shots' });
-    // Private bucket: signed links (admins may read it, 0108).
-    for (const path of b.screenshots) {
-      const img = el('img', { alt: 'Screenshot' });
-      shots.append(img);
-      sb.storage.from('bug-screenshots').createSignedUrl(path, 3600).then(({ data }) => {
-        if (!data?.signedUrl) return;
-        img.src = data.signedUrl;
-        img.addEventListener('click', () => openLightbox(data.signedUrl));
+  function listItem(e: Entry, active: boolean) {
+    const onClick = () => pick(keyOf(e));
+    if (e.kind === 'chat') {
+      const c = e.x;
+      return inboxItem({
+        lead: avatar({ id: c.user_id, name: c.name || 'Arc user' }), title: c.name || 'Arc user', meta: timeAgo(c.last_at),
+        sub: `${c.last_from_arc ? 'Arc: ' : ''}${c.last_body ?? ''}`, tag: c.unread > 0 ? `${c.unread} new` : undefined, active, onClick,
       });
     }
-    return el('article', { class: `sup-card${b.status === 'done' ? ' done' : ''}` },
-      el('div', { class: 'sup-head' },
-        b.area ? el('span', { class: 'sup-tag' }, b.area) : null,
-        b.status === 'done' ? el('span', { class: 'sup-tag grey' }, 'Done') : null,
-        el('span', { class: 'sup-when' }, when(b.created_at))),
-      el('p', { class: 'sup-text' }, b.description || '(no description)'),
-      b.screenshots.length ? shots : null,
-      el('div', { class: 'sup-meta' }, [b.name ? `From ${b.name}` : 'From a deleted account', b.device].filter(Boolean).join(' · ')),
-      actions('bug', b.id, b.status, b.user_id, b.name));
+    const x = e.x;
+    const text = e.kind === 'bug' ? e.x.description : e.x.message;
+    const tag = e.kind === 'bug' ? (e.x.area ? `Bug · ${e.x.area}` : 'Bug') : (e.x.topic ? `Feedback · ${e.x.topic}` : 'Feedback');
+    return inboxItem({
+      lead: avatar({ id: x.user_id ?? x.id, name: nameOf(x.name) }), title: nameOf(x.name), meta: timeAgo(x.created_at),
+      sub: firstLine(text) || (e.kind === 'bug' ? 'No description' : 'Empty'), tag: x.status === 'triaged' ? `${tag} · In progress` : tag, active, onClick,
+    });
   }
 
-  function feedbackCard(f: Feedback) {
-    const meta = el('div', { class: 'sup-meta' }, f.name ? `From ${f.name}` : 'From a deleted account');
-    if (f.email) meta.append(' · ', el('a', { href: `mailto:${f.email}` }, f.email));
-    else meta.append(' · no contact wanted');
-    return el('article', { class: `sup-card${f.status === 'done' ? ' done' : ''}` },
-      el('div', { class: 'sup-head' },
-        f.topic ? el('span', { class: 'sup-tag' }, f.topic) : null,
-        f.mood ? el('span', { class: 'sup-tag grey' }, f.mood) : null,
-        f.status === 'done' ? el('span', { class: 'sup-tag grey' }, 'Done') : null,
-        el('span', { class: 'sup-when' }, when(f.created_at))),
-      el('p', { class: 'sup-text' }, f.message || '(empty)'),
-      meta,
-      actions('feedback', f.id, f.status, f.user_id, f.name));
+  // ---------- Actions ----------
+
+  async function setStatus(kind: 'bug' | 'feedback', id: string, status: 'new' | 'done', err: HTMLElement, quiet = false): Promise<boolean> {
+    const { error } = await sb.rpc('admin_set_support_status', { p_kind: kind, p_id: id, p_status: status });
+    if (error) { err.textContent = `Not saved: ${error.message}`; return false; }
+    const item = (kind === 'bug' ? inbox.bugs : inbox.feedback).find((i) => i.id === id);
+    if (item) item.status = status;
+    if (!quiet) toast(status === 'done' ? 'Marked done' : 'Opened again');
+    return true;
   }
 
-  function render() {
-    const showDone = q<HTMLInputElement>('[data-show-done]').checked;
-    const openBugs = inbox.bugs.filter(b => b.status !== 'done').length;
-    const openFeedback = inbox.feedback.filter(f => f.status !== 'done').length;
-    q('[data-count="bug"]').textContent = openBugs ? String(openBugs) : '';
-    q('[data-count="feedback"]').textContent = openFeedback ? String(openFeedback) : '';
-    const unreadChats = conversations.reduce((n, c) => n + (c.unread > 0 ? 1 : 0), 0);
-    q('[data-count="chats"]').textContent = unreadChats ? String(unreadChats) : '';
-    document.title = `${unreadChats ? `(${unreadChats}) ` : ''}${document.title.replace(/^\(\d+\) /, '')}`;
-    q<HTMLElement>('.show-done').hidden = kind === 'chats';
-    if (kind === 'chats') {
-      const rows = conversations.map(c => el('button', { type: 'button', class: 'conv-row', onclick: () => openChat(c.user_id, c.name) },
-        el('div', { style: 'min-width:0' },
-          el('strong', {}, c.name ?? 'Arc user'),
-          el('div', { class: 'sup-meta' }, `${c.last_from_arc ? 'Arc: ' : ''}${c.last_body ?? ''} · ${when(c.last_at)}`)),
-        c.unread > 0 ? el('span', { class: 'conv-unread' }, `${c.unread} new`) : null));
-      q('[data-list]').replaceChildren(...rows);
-      const empty = q<HTMLElement>('[data-empty]');
-      empty.hidden = rows.length > 0;
-      empty.textContent = inbox.support_ready ? 'No conversations yet. Use "Reply in Arc" on a bug report or feedback.' : 'The Arc support account isn’t set up on this database yet (app_settings.support_user_id).';
+  function statusButton(kind: 'bug' | 'feedback', x: Bug | Feedback, err: HTMLElement) {
+    const done = x.status === 'done';
+    const btn = button({ label: done ? 'Open again' : 'Mark as done', kind: 'secondary' }) as HTMLButtonElement;
+    if (!done) btn.prepend(svgIcon('M5 12l5 5L20 7', 16, 2.2));
+    btn.onclick = async () => {
+      btn.disabled = true;
+      if (await setStatus(kind, x.id, done ? 'new' : 'done', err)) paint();
+      else btn.disabled = false;
+    };
+    return btn;
+  }
+
+  async function refreshConversations() {
+    const { data, error } = await sb.rpc('admin_support_conversations');
+    if (error) { console.warn('Conversations not loaded:', error.message); return; }
+    conversations = (data ?? []) as Conversation[];
+  }
+
+  // The messages with one person, newest at the bottom. Polled while shown:
+  // the view (and the scroll position) stays alone when nothing new came in.
+  async function loadThread() {
+    if (!thread) return;
+    const t = thread;
+    const { data, error } = await sb.rpc('admin_support_conversation', { p_user: t.userId });
+    if (thread !== t) return;
+    if (error) { t.box.replaceChildren(el('p', { class: 'sup-empty-thread', textContent: `Messages not loaded: ${error.message}` })); return; }
+    const msgs = (data?.messages ?? []) as Message[];
+    const sig = `${msgs.length}:${msgs[msgs.length - 1]?.created_at ?? ''}`;
+    if (sig === t.sig) return;
+    t.sig = sig;
+    t.box.hidden = false;
+    t.box.replaceChildren(...(msgs.length
+      ? msgs.map((m) => bubble({
+          text: m.body || (m.type === 'post_share' ? '(shared a post)' : m.type === 'sign_request' || m.type === 'multi_sign_request' ? '(sign request)' : '(message)'),
+          meta: when(m.created_at), mine: m.from_arc,
+        }))
+      : [el('p', { class: 'sup-empty-thread', textContent: 'No messages yet. Say hi as Arc.' })]));
+    t.box.scrollTop = t.box.scrollHeight;
+    const conv = conversations.find((c) => c.user_id === t.userId);
+    if (conv && conv.unread) {
+      conv.unread = 0;
+      paintTiles();
+      paintTitle();
+      if (view === 'chats') paintChatList();
+    }
+  }
+
+  // "Reply in Arc": the thread, the reply field, quick replies that only
+  // fill the field, and (for a bug / feedback) "Mark as done after sending".
+  function replyBox(userId: string | null, name: string | null, key: string, statusOf?: { kind: 'bug' | 'feedback'; x: Bug | Feedback }) {
+    if (!userId) return el('p', { class: 'sup-hint', textContent: 'Sent from an account that no longer exists, so there is no one to reply to.' });
+    if (!inbox.support_ready) return el('p', { class: 'sup-hint', textContent: 'The Arc support account isn’t set up on this database yet (app_settings.support_user_id), so replies are off.' });
+    const first = firstName(name);
+    const box = el('div', { class: 'a-thread', 'aria-live': 'polite' }, el('p', { class: 'sup-empty-thread', textContent: 'Loading messages…' }));
+    thread = { userId, box, sig: '' };
+    void loadThread();
+    if (draft.key !== key) draft = { key, text: '', markDone: true };
+    const input = el('textarea', { 'aria-label': `Reply to ${first}`, placeholder: `Hi ${first}, thanks for the report…`, value: draft.text, oninput: () => { draft.text = input.value; } });
+    const err = alertLine('');
+    const fill = (text: string) => () => {
+      input.value = input.value.trim() ? `${input.value.trimEnd()}\n\n${text}` : `Hi ${first}, ${text}`;
+      draft.text = input.value;
+      input.focus();
+    };
+    const send = button({ label: 'Send' }) as HTMLButtonElement;
+    const mark = statusOf && isOpen(statusOf.x.status) ? checkbox({ label: 'Mark as done after sending', checked: draft.markDone, onChange: (v) => { draft.markDone = v; } }) : null;
+    send.onclick = async () => {
+      const body = input.value.trim();
+      if (!body) { input.focus(); return; }
+      send.disabled = true;
+      err.textContent = '';
+      const { error } = await sb.rpc('admin_support_send', { p_user: userId, p_body: body });
+      if (error) { send.disabled = false; err.textContent = `Not sent: ${error.message}`; return; }
+      draft = { key, text: '', markDone: draft.markDone };
+      input.value = '';
+      await refreshConversations();
+      const closeIt = !!(statusOf && mark && draft.markDone);
+      const closed = closeIt && statusOf ? await setStatus(statusOf.kind, statusOf.x.id, 'done', err, true) : false;
+      toast(closed ? `Sent to ${first} and marked done` : `Sent to ${first}`);
+      // A new conversation (or a done item) changes the lists: repaint,
+      // keeping the same thing open.
+      paint();
+    };
+    return el('div', { class: 'sup-reply' },
+      el('div', { class: 'sup-reply-head' },
+        el('span', { class: 'sup-mark', 'aria-hidden': 'true' }, svgIcon('M4 17c2-7 5-10 8-10s6 3 8 10', 14, 3)),
+        el('strong', { textContent: 'Reply in Arc' }), el('span', { class: 'sup-to', textContent: `as Arc, to ${first}` })),
+      box,
+      el('label', { class: 'sup-box' }, input),
+      err,
+      el('div', { class: 'sup-send' },
+        statusOf?.kind === 'bug' && chip({ label: 'Fixed in next update', kind: 'suggest', onClick: fill('thanks for the report. This is fixed in the next update.') }),
+        chip({ label: 'Can you send more details?', kind: 'suggest', onClick: fill('thanks for writing. Can you send more details? What did you tap just before it happened?') }),
+        el('span', { class: 'a-savebar-gap' }),
+        mark, send),
+      el('p', { class: 'sup-hint', textContent: 'Lands in their Arc messages from "Arc", with a push.' }));
+  }
+
+  // ---------- Details ----------
+
+  function bugDetail(b: Bug) {
+    const err = alertLine('');
+    const dev = parseDevice(b.device);
+    const shots = el('div', { class: 'sup-shots' });
+    // Private bucket: signed links (admins may read it, 0108), valid 1 h.
+    b.screenshots.forEach((path, i) => {
+      const slot = el('div', { class: 'a-thumb', 'aria-hidden': 'true' });
+      shots.append(slot);
+      sb.storage.from('bug-screenshots').createSignedUrl(path, 3600).then(({ data, error }) => {
+        if (error || !data?.signedUrl) { slot.replaceWith(el('p', { class: 'sup-hint', textContent: `Screenshot ${i + 1} not loaded` })); return; }
+        const url = data.signedUrl;
+        slot.replaceWith(thumb({ src: url, alt: `screenshot ${i + 1}`, onOpen: () => openLightbox(url) }));
+      });
+    });
+    return detailPane({
+      kicker: b.status === 'done' ? 'Bug report · Done' : b.status === 'triaged' ? 'Bug report · In progress' : 'Bug report',
+      title: nameOf(b.name),
+      sub: `${timeAgo(b.created_at)} · ${when(b.created_at)}`,
+      aside: statusButton('bug', b, err),
+    },
+      el('div', { class: 'sup-body' },
+        b.screenshots.length > 0 && shots,
+        el('div', { class: 'sup-main' },
+          el('p', { class: 'sup-text', textContent: b.description || '(no description)' }),
+          fieldGrid(
+            fieldTile({ label: 'App version', value: dev.version }),
+            fieldTile({ label: 'Device', value: dev.device }),
+            fieldTile({ label: 'Screen', value: b.area || 'Not picked' }),
+          ))),
+      err,
+      replyBox(b.user_id, b.name, `bug:${b.id}`, { kind: 'bug', x: b }));
+  }
+
+  function feedbackDetail(f: Feedback) {
+    const err = alertLine('');
+    return detailPane({
+      kicker: f.status === 'done' ? 'Feedback · Done' : f.status === 'triaged' ? 'Feedback · In progress' : 'Feedback',
+      title: nameOf(f.name),
+      sub: `${timeAgo(f.created_at)} · ${when(f.created_at)}`,
+      aside: statusButton('feedback', f, err),
+    },
+      el('p', { class: 'sup-text', textContent: f.message || '(empty)' }),
+      fieldGrid(
+        fieldTile({ label: 'Topic', value: f.topic || 'Not picked' }),
+        fieldTile({ label: 'Mood', value: f.mood || 'Not picked' }),
+        fieldTile({ label: 'Contact', value: f.email ? el('a', { class: 'a-link', href: `mailto:${f.email}`, textContent: f.email }) : 'No contact wanted' }),
+      ),
+      err,
+      replyBox(f.user_id, f.name, `feedback:${f.id}`, { kind: 'feedback', x: f }));
+  }
+
+  function chatDetail(c: Conversation) {
+    return detailPane({
+      kicker: 'Conversation',
+      title: c.name || 'Arc user',
+      sub: `Last message ${timeAgo(c.last_at).toLowerCase()}`,
+    }, replyBox(c.user_id, c.name, `chat:${c.user_id}`));
+  }
+
+  // ---------- Page ----------
+
+  const TILES: { view: View; label: string; note: (n: number) => string; count: () => number }[] = [
+    { view: 'open', label: 'Open', note: () => 'Waiting for you', count: () => entries('open').length },
+    { view: 'bugs', label: 'Bugs', note: () => 'Open bug reports', count: () => entries('bugs').length },
+    { view: 'feedback', label: 'Feedback', note: () => 'Ideas and wishes', count: () => entries('feedback').length },
+    { view: 'chats', label: 'Conversations', note: () => { const u = conversations.filter((c) => c.unread > 0).length; return u ? `${u} with new replies` : 'No new replies'; }, count: () => conversations.length },
+    { view: 'done', label: 'Done', note: () => 'Replied or closed', count: () => inbox.bugs.filter((b) => !isOpen(b.status)).length + inbox.feedback.filter((f) => !isOpen(f.status)).length },
+  ];
+  const tilesBox = el('div');
+
+  function paintTiles() {
+    tilesBox.replaceChildren(tileRow(...TILES.map((t) => statTile({
+      label: t.label, value: t.count(), note: t.note(t.count()), active: t.view === view,
+      onSelect: () => { view = t.view; pickedKey = ''; paint(); },
+    }))));
+  }
+
+  function paintTitle() {
+    const unread = conversations.filter((c) => c.unread > 0).length;
+    document.title = `${unread ? `(${unread}) ` : ''}${document.title.replace(/^\(\d+\) /, '')}`;
+    const open = entries('open').length;
+    setPageSub(`${formatNumber(open)} open${unread ? ` · ${formatNumber(unread)} ${unread === 1 ? 'conversation' : 'conversations'} with new replies` : ''}. Replies go to the person's Arc messages, from Arc.`);
+  }
+
+  const EMPTY: Record<View, { title: string; text: string }> = {
+    open: { title: 'All clear', text: 'No open bug reports or feedback.' },
+    bugs: { title: 'No open bugs', text: 'Nothing reported that still needs you.' },
+    feedback: { title: 'No open feedback', text: 'Nothing new from the app.' },
+    chats: { title: 'No conversations yet', text: 'Use Reply in Arc on a bug report or feedback to start one.' },
+    done: { title: 'Nothing done yet', text: 'Bug reports and feedback you mark as done show up here.' },
+  };
+
+  function paint() {
+    thread = null;
+    paintTiles();
+    paintTitle();
+    const list = entries(view);
+    const filters = view === 'done'
+      ? segmented({ label: 'Kind', value: doneKind, options: [{ value: 'all', label: 'All' }, { value: 'bug', label: 'Bugs' }, { value: 'feedback', label: 'Feedback' }], onChange: (v) => { doneKind = v; pickedKey = ''; paint(); } })
+      : null;
+    if (!list.length) {
+      const empty = view === 'chats' && !inbox.support_ready
+        ? { title: 'Replies are off', text: 'The Arc support account isn’t set up on this database yet (app_settings.support_user_id).' }
+        : EMPTY[view];
+      root.replaceChildren(tilesBox, ...(filters ? [filters] : []), emptyState(empty));
       return;
     }
-    document.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.kind === kind)));
-    const items = kind === 'bug'
-      ? inbox.bugs.filter(b => showDone || b.status !== 'done').map(bugCard)
-      : inbox.feedback.filter(f => showDone || f.status !== 'done').map(feedbackCard);
-    q('[data-list]').replaceChildren(...items);
-    const empty = q<HTMLElement>('[data-empty]');
-    empty.hidden = items.length > 0;
-    empty.textContent = kind === 'bug' ? 'No open bug reports.' : 'No open feedback.';
+    let at = list.findIndex((e) => keyOf(e) === pickedKey);
+    if (at < 0) at = 0;
+    pickedKey = keyOf(list[at]);
+    const cur = list[at];
+    const detail = cur.kind === 'bug' ? bugDetail(cur.x) : cur.kind === 'feedback' ? feedbackDetail(cur.x) : chatDetail(cur.x);
+    root.replaceChildren(tilesBox, ...(filters ? [filters] : []), inboxLayout(inboxList(...list.map((e, i) => listItem(e, i === at))), detail));
   }
 
-  document.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach(b => b.addEventListener('click', () => { kind = b.dataset.kind as typeof kind; render(); }));
-  q('[data-show-done]').addEventListener('change', render);
+  function pick(key: string) {
+    pickedKey = key;
+    paint();
+    const items = Array.from(root.querySelectorAll<HTMLElement>('.a-inbox-item'));
+    const active = items.find((b) => b.classList.contains('active'));
+    active?.focus({ preventScroll: true });
+    active?.scrollIntoView({ block: 'nearest' });
+    if (narrow.matches) root.querySelector('.a-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
-  // ── Keeping up without a reload ─────────────────────────────────
+  onShortcut((key) => {
+    if (!loaded || (key !== 'j' && key !== 'k')) return;
+    const list = entries(view);
+    const at = list.findIndex((e) => keyOf(e) === pickedKey);
+    const next = list[key === 'j' ? Math.min(at + 1, list.length - 1) : Math.max(at - 1, 0)];
+    if (next) pick(keyOf(next));
+    return true;
+  });
+
+  async function load() {
+    if (!loaded) root.replaceChildren(loadingState(5));
+    const { data, error } = await sb.rpc('admin_support_inbox');
+    if (error) {
+      const msg = error.message.includes('admin_support_inbox') ? 'The support inbox needs migration 0108 on this database.' : errorText(error.message);
+      root.replaceChildren(errorState({ message: msg, onRetry: () => { loaded = false; load(); } }));
+      return;
+    }
+    inbox = data as Inbox;
+    if (inbox.support_ready) await refreshConversations();
+    else conversations = [];
+    loaded = true;
+    paint();
+  }
+
+  // ---------- Keeping up without a reload ----------
   // Admins aren't participants of Arc's chats, so no realtime here: the
-  // open chat re-checks every 5 s, the conversation list every 30 s (while
-  // the tab is visible). New replies bump the counter, the tab title and a toast.
+  // open conversation re-checks every 5 s, the conversation list every 30 s
+  // (while the tab is visible). New replies bump the tile, the tab title and
+  // a toast.
   setInterval(() => {
-    if (chat.open && chatUser && document.visibilityState === 'visible') loadChat().catch(() => {});
+    if (thread && document.visibilityState === 'visible') loadThread().catch((e) => console.warn('Messages not refreshed:', e));
   }, 5000);
-  async function refreshConversations() {
-    if (!sb || !inbox.support_ready || document.visibilityState !== 'visible') return;
-    const before = new Map(conversations.map(c => [c.user_id, c.last_at]));
-    const { data } = await sb.rpc('admin_support_conversations');
-    if (!data) return;
-    conversations = data as Conversation[];
-    const fresh = conversations.filter(c => !c.last_from_arc && c.unread > 0 && before.get(c.user_id) !== c.last_at && c.user_id !== chatUser);
+  async function pollConversations() {
+    if (!sb || !loaded || !inbox.support_ready || document.visibilityState !== 'visible') return;
+    const before = new Map(conversations.map((c) => [c.user_id, c.last_at]));
+    await refreshConversations();
+    const open = thread?.userId;
+    const fresh = conversations.filter((c) => !c.last_from_arc && c.unread > 0 && before.get(c.user_id) !== c.last_at && c.user_id !== open);
     if (fresh.length) toast(fresh.length === 1 ? `New reply from ${fresh[0].name ?? 'someone'}` : `${fresh.length} new replies`);
-    render();
+    // Only the counts change: repainting the detail would wipe a reply being typed.
+    paintTiles();
+    paintTitle();
+    if (view === 'chats') paintChatList();
   }
-  setInterval(() => { refreshConversations().catch(() => {}); }, 30000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshConversations().catch(() => {}); });
+  function paintChatList() {
+    const list = root.querySelector('.a-inbox-list');
+    if (list) list.replaceChildren(...entries('chats').map((e) => listItem(e, keyOf(e) === pickedKey)));
+  }
+  setInterval(() => { pollConversations().catch((e) => console.warn('Conversations not refreshed:', e)); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pollConversations().catch((e) => console.warn('Conversations not refreshed:', e)); });
 
-  initAdmin(client => { sb = client; return load(); });
+  // Local preview with fake data: `npm run dev`, then /admin/support?demo.
+  // import.meta.env.DEV is false in the build, so this never ships.
+  function demoClient(): SupabaseClient {
+    const ago = (min: number) => new Date(Date.now() - min * 60000).toISOString();
+    const data: Inbox = {
+      support_ready: true,
+      bugs: [
+        { id: 'b1', user_id: 'u1', area: 'Import jumps', description: "I'm importing my old paper logbook as a PDF. It reads pages 1 and 2, then the spinner keeps going on page 3 and nothing happens. Tried twice.", screenshots: ['u1/b1/0.jpg'], device: 'Arc 1.0.0 · iOS 26.1 · iPhone 15', status: 'new', created_at: ago(35), name: 'Sandro Rietmann' },
+        { id: 'b2', user_id: 'u2', area: 'Map', description: 'Wind shows km/h after I picked knots.\nStatistics are fine.', screenshots: [], device: 'Arc 1.0.0 · Android 15 · Pixel 8', status: 'triaged', created_at: ago(180), name: 'Julia Hasler' },
+        { id: 'b3', user_id: null, area: null, description: 'App crashed when I opened a jump.', screenshots: [], device: null, status: 'done', created_at: ago(4000), name: null },
+      ],
+      feedback: [
+        { id: 'f1', user_id: 'u3', mood: 'Happy', topic: 'Logbook', message: 'Would love canopy pattern notes per jump. I write that in the notes now.', status: 'new', created_at: ago(1500), name: 'Tobias Wanger', email: 'tobias@example.com' },
+      ],
+    };
+    const convs: Conversation[] = [
+      { user_id: 'u2', name: 'Julia Hasler', last_body: 'Thanks, that was quick!', last_from_arc: false, last_at: ago(90), unread: 1 },
+    ];
+    const threads: Record<string, Message[]> = {
+      u2: [
+        { from_arc: true, type: 'text', body: 'Hi Julia, thanks for the report. We are looking into it.', created_at: ago(120) },
+        { from_arc: false, type: 'text', body: 'Thanks, that was quick!', created_at: ago(90) },
+      ],
+    };
+    const rpc = async (fn: string, args?: { p_user?: string }) => ({
+      data: fn === 'admin_support_inbox' ? data : fn === 'admin_support_conversations' ? convs
+        : fn === 'admin_support_conversation' ? { messages: threads[args?.p_user ?? ''] ?? [] } : null,
+      error: null,
+    });
+    const storage = { from: () => ({ createSignedUrl: async () => ({ data: { signedUrl: '/img/landing/feed-body.jpg' }, error: null }) }) };
+    return { rpc, storage } as unknown as SupabaseClient;
+  }
+
+  initAdmin((client) => { sb = client; return load(); }, import.meta.env.DEV ? demoClient : undefined);
 </script>

@@ -16,7 +16,7 @@ const { title, sub, back } = Astro.props;
   <div class="a-head-row">
     <div class="a-head-text">
       <h1 class="a-title">{title}</h1>
-      {sub && <p class="a-sub">{sub}</p>}
+      {sub && <p class="a-sub" data-page-sub>{sub}</p>}
     </div>
     <div class="a-head-actions"><slot name="actions" /></div>
   </div>

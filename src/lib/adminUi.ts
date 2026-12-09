@@ -40,7 +40,7 @@ export function pageHeader(o: { title: string; sub?: string; back?: { href: stri
 
 export function card(o: { title?: string; sub?: string; aside?: Node; flush?: boolean }, ...children: Child[]) {
   const head = (o.title || o.aside) && el('div', { class: 'a-card-head' },
-    el('div', {},
+    el('div', { class: 'a-card-head-text' },
       o.title && el('h2', { class: 'a-card-title', textContent: o.title }),
       o.sub && el('p', { class: 'a-card-sub', textContent: o.sub })),
     o.aside);
@@ -50,14 +50,19 @@ export function card(o: { title?: string; sub?: string; aside?: Node; flush?: bo
 // ---------- Stat / filter tiles ----------
 
 // A number with a label. With onSelect it's a filter: a button, coral ring when active.
-export function statTile(o: { label: string; value: number | string; note?: string; active?: boolean; onSelect?: () => void }) {
+// unit: small grey text after the number ("6.4 GB"). tone: coral (something
+// to act on, e.g. unused files) or warn (amber, close to a limit). meter: a
+// thin bar under the number (used against a limit).
+export function statTile(o: { label: string; value: number | string; unit?: string; note?: string; active?: boolean; onSelect?: () => void; tone?: 'coral' | 'warn'; meter?: { value: number; max: number } }) {
   const kids = [
     el('span', { class: 'a-tl', textContent: o.label }),
-    el('span', { class: 'a-tile-num', textContent: typeof o.value === 'number' ? formatNumber(o.value) : o.value }),
+    el('span', { class: 'a-tile-num' }, typeof o.value === 'number' ? formatNumber(o.value) : o.value, o.unit && el('span', { class: 'a-tile-unit', textContent: ` ${o.unit}` })),
+    o.meter && progressBar({ value: o.meter.value, max: o.meter.max, label: o.label, showCount: false, tone: o.tone === 'warn' ? 'warn' : undefined }),
     o.note && el('span', { class: 'a-tile-note', textContent: o.note }),
   ];
-  if (!o.onSelect) return el('div', { class: 'a-tile' }, ...kids);
-  return el('button', { type: 'button', class: 'a-tile' + (o.active ? ' active' : ''), 'aria-pressed': String(!!o.active), onclick: o.onSelect }, ...kids);
+  const cls = 'a-tile' + (o.tone ? ` ${o.tone}` : '');
+  if (!o.onSelect) return el('div', { class: cls }, ...kids);
+  return el('button', { type: 'button', class: cls + (o.active ? ' active' : ''), 'aria-pressed': String(!!o.active), onclick: o.onSelect }, ...kids);
 }
 
 export const tileRow = (...tiles: Child[]) => el('div', { class: 'a-tiles' }, ...tiles);
@@ -105,11 +110,12 @@ export const chips = (...kids: Child[]) => el('div', { class: 'a-chips' }, ...ki
 
 // primary: one per view, the main action. secondary: grey fill. ghost: text
 // only. danger: coral text for delete / decline (always asks first).
-export function button(o: { label: string; kind?: 'primary' | 'secondary' | 'ghost' | 'danger'; plus?: boolean; href?: string; onClick?: (e: MouseEvent) => void; disabled?: boolean; type?: 'button' | 'submit' }) {
-  const cls = `a-btn ${o.kind ?? 'primary'}`;
+// small: compact size for buttons inside table rows.
+export function button(o: { label: string; kind?: 'primary' | 'secondary' | 'ghost' | 'danger'; plus?: boolean; href?: string; onClick?: (e: MouseEvent) => void; disabled?: boolean; type?: 'button' | 'submit'; small?: boolean; title?: string }) {
+  const cls = `a-btn ${o.kind ?? 'primary'}${o.small ? ' small' : ''}`;
   const kids = [o.plus && svgIcon(ICON.plus, 16, 2.4), o.label];
-  if (o.href) return el('a', { class: cls, href: o.href, onclick: o.onClick }, ...kids);
-  return el('button', { type: o.type ?? 'button', class: cls, disabled: !!o.disabled, onclick: o.onClick }, ...kids);
+  if (o.href) return el('a', { class: cls, href: o.href, onclick: o.onClick, title: o.title }, ...kids);
+  return el('button', { type: o.type ?? 'button', class: cls, disabled: !!o.disabled, onclick: o.onClick, title: o.title }, ...kids);
 }
 
 // Link to another site: only http(s), new tab, no opener, no referrer.
@@ -126,9 +132,10 @@ export function externalLink(label: string, url: string) {
 export const badge = (text: string, tone: 'neutral' | 'coral' | 'slate' = 'neutral') =>
   el('span', { class: `a-badge ${tone}`, textContent: text });
 
-export function progressBar(o: { value: number; max: number; label?: string; showCount?: boolean }) {
+// tone warn: amber fill (close to a limit).
+export function progressBar(o: { value: number; max: number; label?: string; showCount?: boolean; tone?: 'warn' }) {
   const pct = o.max > 0 ? Math.max(0, Math.min(100, (o.value / o.max) * 100)) : 0;
-  const fill = el('span', { class: 'a-progress-fill' });
+  const fill = el('span', { class: 'a-progress-fill' + (o.tone ? ` ${o.tone}` : '') });
   fill.style.width = `${pct}%`;
   return el('div', { class: 'a-progress' },
     el('span', { class: 'a-progress-track', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(o.max), 'aria-valuenow': String(o.value), 'aria-label': o.label ?? 'Progress' }, fill),
@@ -150,11 +157,12 @@ export function avatar(o: { id: string; name: string; size?: number }) {
 // Uppercase label above a value. Pass an input / textarea / select as
 // `control`, or a plain `value` for read-only. flagged: amber, "check this"
 // (e.g. filled from a website). error: coral line under the tile.
-export function fieldTile(o: { label: string; control?: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement; value?: string; flagged?: boolean; hint?: string; error?: string }) {
+// value can also be a node (a mail link, a badge), never an HTML string.
+export function fieldTile(o: { label: string; control?: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement; value?: string | Node; flagged?: boolean; hint?: string; error?: string }) {
   const cls = 'a-field' + (o.flagged ? ' flagged' : '') + (o.error ? ' invalid' : '');
   const tile = o.control
     ? el('label', { class: cls }, el('span', { class: 'a-field-label', textContent: o.label }), o.control)
-    : el('div', { class: cls }, el('span', { class: 'a-field-label', textContent: o.label }), el('span', { class: 'a-field-value', textContent: o.value ?? '' }));
+    : el('div', { class: cls }, el('span', { class: 'a-field-label', textContent: o.label }), el('span', { class: 'a-field-value' }, o.value ?? ''));
   if (!o.hint && !o.error) return tile;
   return el('div', { class: 'a-field-wrap' }, tile,
     o.error ? el('p', { class: 'a-field-error', role: 'alert', textContent: o.error }) : el('p', { class: 'a-hint', textContent: o.hint ?? '' }));
@@ -220,15 +228,91 @@ export const inboxLayout = (list: Node, detail: Node) => el('div', { class: 'a-i
 
 export const inboxList = (...items: Child[]) => el('section', { class: 'a-card flush a-inbox-list', role: 'list' }, ...items);
 
-export function inboxItem(o: { lead: Node; title: string; meta?: string; sub?: string; active?: boolean; onClick: () => void }) {
+// tag: a small grey pill under the sub line ("Bug", "2 new").
+export function inboxItem(o: { lead: Node; title: string; meta?: string; sub?: string; tag?: string; active?: boolean; onClick: () => void }) {
   return el('button', { type: 'button', role: 'listitem', class: 'a-inbox-item' + (o.active ? ' active' : ''), 'aria-current': o.active ? 'true' : undefined, onclick: o.onClick },
     o.lead,
     el('span', { class: 'a-inbox-body' },
       el('span', { class: 'a-inbox-top' },
         el('span', { class: 'a-inbox-title', textContent: o.title }),
         o.meta && el('span', { class: 'a-inbox-meta', textContent: o.meta })),
-      o.sub && el('span', { class: 'a-inbox-sub', textContent: o.sub })));
+      o.sub && el('span', { class: 'a-inbox-sub', textContent: o.sub }),
+      o.tag && el('span', { class: 'a-inbox-tag', textContent: o.tag })));
 }
+
+// The right side of an inbox: kicker ("SUGGESTED EDIT"), title, sub line,
+// something on the right (a link or a button), then the content.
+export function detailPane(o: { kicker: string; title: string; sub?: Child; aside?: Node }, ...children: Child[]) {
+  return el('section', { class: 'a-card a-detail', 'aria-label': o.title },
+    el('div', { class: 'a-detail-head' },
+      el('div', { class: 'a-detail-text' },
+        el('span', { class: 'a-tl', textContent: o.kicker }),
+        el('h2', { class: 'a-detail-title', textContent: o.title }),
+        o.sub && el('p', { class: 'a-detail-sub' }, o.sub)),
+      o.aside),
+    ...children);
+}
+
+// Decision row at the bottom of a detail: danger on the left, the rest on
+// the right, an optional line under it (who gets told, keyboard keys).
+export function decisionBar(o: { start?: Node; actions: Node[]; note?: string }) {
+  return el('div', { class: 'a-decide-wrap' },
+    el('div', { class: 'a-decide' }, o.start, el('span', { class: 'a-savebar-gap' }), ...o.actions),
+    o.note && el('p', { class: 'a-decide-note', textContent: o.note }));
+}
+
+// Field / Now / Suggested: the current value grey, the suggested one coral.
+export function compareTable(o: { headers: [string, string, string]; rows: { label: string; now: Child; next: Child }[] }) {
+  const line = (...kids: Child[]) => el('div', { class: 'a-compare-row' }, ...kids);
+  return el('div', { class: 'a-compare', role: 'table' },
+    line(...o.headers.map((h) => el('span', { class: 'a-tl', role: 'columnheader', textContent: h }))),
+    ...o.rows.map((r) => line(
+      el('span', { class: 'a-compare-label', role: 'cell', textContent: r.label }),
+      el('span', { class: 'a-compare-now', role: 'cell' }, r.now),
+      el('span', { class: 'a-compare-next', role: 'cell' }, r.next))));
+}
+
+// Text someone wrote (a note, a report, a message): grey box, label above,
+// line breaks kept. Always plain text.
+export function noteBox(o: { label: string; text: string; quote?: boolean }) {
+  return el('div', { class: 'a-note' + (o.quote ? ' quote' : '') },
+    el('span', { class: 'a-tl', textContent: o.label }),
+    el('p', { class: 'a-note-text', textContent: o.text }));
+}
+
+// A picture you can open big (lightbox). size: square edge in px, or 'wide'
+// for a full-width preview.
+export function thumb(o: { src: string; alt: string; onOpen: () => void; size?: number | 'wide' }) {
+  const img = el('img', { src: o.src, alt: o.alt, loading: 'lazy' });
+  const node = el('button', { type: 'button', class: 'a-thumb' + (o.size === 'wide' ? ' wide' : ''), 'aria-label': `Open ${o.alt}`, onclick: o.onOpen }, img);
+  if (typeof o.size === 'number') node.style.width = node.style.height = `${o.size}px`;
+  return node;
+}
+
+export const thumbs = (...kids: Child[]) => el('div', { class: 'a-thumbs' }, ...kids);
+
+// A chat message. mine: right-aligned coral bubble (sent by us, as Arc).
+export function bubble(o: { text: string; meta: string; mine: boolean }) {
+  return el('div', { class: 'a-bubble' + (o.mine ? ' mine' : '') }, o.text, el('small', { textContent: o.meta }));
+}
+
+export function checkbox(o: { label: string; checked?: boolean; onChange?: (v: boolean) => void }) {
+  const input = el('input', { type: 'checkbox', checked: !!o.checked, onchange: () => o.onChange?.(input.checked) });
+  return el('label', { class: 'a-check' }, input, o.label);
+}
+
+// One line with a label, a note, an amount and a bar (storage per bucket).
+export function meter(o: { label: string; sub?: string; amount: string; value: number; max: number; tone?: 'warn' }) {
+  return el('div', { class: 'a-meter' },
+    el('div', { class: 'a-meter-top' },
+      el('span', { class: 'a-meter-label', textContent: o.label }),
+      el('span', { class: 'a-meter-amount', textContent: o.amount })),
+    o.sub && el('span', { class: 'a-meter-sub', textContent: o.sub }),
+    progressBar({ value: o.value, max: o.max, label: o.label, showCount: false, tone: o.tone }));
+}
+
+// A failed action, said where it happened (the list stays as it was).
+export const alertLine = (text: string) => el('p', { class: 'a-alert', role: 'alert', textContent: text });
 
 // ---------- States ----------
 
@@ -252,4 +336,48 @@ export function errorState(o: { message: string; onRetry: () => void }) {
     el('h2', { class: 'a-state-title', textContent: 'Could not load this' }),
     el('p', { class: 'a-state-text', textContent: o.message }),
     button({ label: 'Try again', kind: 'secondary', onClick: o.onRetry }));
+}
+
+// ---------- Time and page header ----------
+
+// "Just now", "35 min ago", "5 h ago", "Yesterday", "3 days ago", "12 Mar 2026".
+export function timeAgo(iso: string, now = Date.now()): string {
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return '';
+  const min = Math.round((now - t) / 60000);
+  if (min < 1) return 'Just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  if (d < 2) return 'Yesterday';
+  if (d < 30) return `${d} days ago`;
+  return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+// 212 MB, 1.4 GB, 640 KB. Binary units (1 GB = 1024 MB), as Supabase counts.
+export const MB = 1048576;
+export const GB = 1073741824;
+export function formatBytes(b: number): string {
+  if (b >= GB) return `${formatNumber(b / GB, 2)} GB`;
+  if (b >= MB) return `${formatNumber(b / MB, 1)} MB`;
+  return `${formatNumber(Math.max(0, Math.round(b / 1024)))} KB`;
+}
+
+// The shell's static sub line under the page title, updated with real numbers.
+export function setPageSub(text: string) {
+  const sub = document.querySelector<HTMLElement>('[data-page-sub]');
+  if (sub) sub.textContent = text;
+}
+
+// J / K / A / D style shortcuts: never while typing, never with a modifier,
+// never while a dialog is open.
+export function onShortcut(handler: (key: string) => boolean | void) {
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (document.querySelector('dialog[open]')) return;
+    if (handler(e.key.toLowerCase()) === true) e.preventDefault();
+  });
 }

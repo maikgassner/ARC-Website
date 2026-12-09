@@ -2,64 +2,41 @@
 // Community place facts: altitude and aircraft values jumpers filled in on
 // places that had none (ARC/supabase/migrations/0205_place_facts.sql).
 // Admins don't review fills, this page is for taking a wrong or abusive one
-// down and blocking its author. Data via admin_list_place_facts(), actions
-// via admin_remove_place_fact() and admin_set_facts_blocked().
+// down and blocking its author. Data via admin_list_place_facts() (newest
+// 500), actions via admin_remove_place_fact() and admin_set_facts_blocked().
 import AdminShell from '../../layouts/AdminShell.astro';
 ---
-<AdminShell title="Community facts" sub="Altitude and aircraft values filled in by jumpers." active="facts">
-  <div class="toolbar">
-    <div class="pills" role="tablist">
-      <button type="button" role="tab" data-filter="live" aria-selected="true">Live <span data-count="live"></span></button>
-      <button type="button" role="tab" data-filter="all" aria-selected="false">All <span data-count="all"></span></button>
-    </div>
-  </div>
-  <p class="action-error" data-action-error role="alert" hidden></p>
-  <div class="card scroll"><table class="table" data-facts></table></div>
-  <p class="note">Live means "From the community" or disputed. Removing takes the value off the place for everyone. A value that is already official stays in the place info, edit it under Places. A blocked author can't add, confirm or dispute values any more.</p>
+<AdminShell title="Facts" sub="Altitude and aircraft the community added where they were missing. They go live straight away, without approval. You only step in when a value is wrong." active="facts">
+  <div class="facts" data-facts></div>
 </AdminShell>
 
 <style>
-  .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
-  .pills { display: flex; gap: 6px; }
-  .pills button {
-    border: 0; cursor: pointer; font: 600 .9rem var(--font); padding: 9px 16px; border-radius: 999px;
-    background: var(--ink-100); color: var(--fg-2);
+  .facts { display: flex; flex-direction: column; gap: var(--s4); }
+  .facts :global(.f-two) { display: flex; flex-direction: column; min-width: 0; }
+  .facts :global(.f-main) { font-size: 15px; font-weight: 700; line-height: 1.4; color: var(--fg); overflow-wrap: anywhere; }
+  .facts :global(.f-val) { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--fg); overflow-wrap: anywhere; }
+  .facts :global(.f-sub) { font-size: 12px; line-height: 1.4; color: var(--fg3); }
+  .facts :global(.f-flag) { font-size: 12px; font-weight: 600; line-height: 1.4; color: var(--dangerFg); }
+  .facts :global(.f-who) { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .facts :global(.f-who-name) { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .facts :global(.f-actions) { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+  .facts :global(.a-tr.gone .f-main), .facts :global(.a-tr.gone .f-val) { color: var(--fg3); }
+  .facts :global(.f-explain) { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s3); }
+  .facts :global(.f-explain .a-card) { padding: 14px var(--s4); gap: 2px; border-radius: var(--radius-md); }
+  .facts :global(.f-explain .a-card-sub) { color: var(--ink700); }
+  .facts :global(.f-explain .a-card.danger .a-card-title) { color: var(--dangerFg); }
+  @media (max-width: 700px) {
+    .facts :global(.f-actions) { justify-content: flex-start; }
   }
-  .pills button[aria-selected="true"] { background: var(--fg); color: #fff; }
-  .pills span:not(:empty) { margin-left: 4px; opacity: .75; }
-  .action-error {
-    margin: 16px 0 0; padding: 12px 16px; border-radius: 14px;
-    background: var(--no-tint); color: var(--no); font-weight: 700; font-size: .92rem;
-  }
-  .card { background: var(--surface); box-shadow: var(--shadow); border-radius: 18px; margin-top: 18px; }
-  .card.scroll { overflow-x: auto; padding: 6px 0; }
-  .note { color: var(--fg-3); font-size: .85rem; margin: 10px 0 0; }
-  :global(.table) { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
-  :global(.table th) { text-align: left; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: var(--fg-3); padding: 10px 14px; white-space: nowrap; }
-  :global(.table td) { padding: 9px 14px; border-top: 1px solid var(--ink-100); vertical-align: top; }
-  :global(.table td.num), :global(.table th.num) { text-align: right; }
-  :global(.table td.wrap) { overflow-wrap: anywhere; min-width: 140px; }
-  :global(.table td small) { display: block; color: var(--fg-3); font-size: .78rem; }
-  :global(.table tr.gone td) { color: var(--fg-3); }
-  :global(.fact-tag) { display: inline-block; font: 700 .75rem var(--font); padding: 3px 9px; border-radius: 999px; background: var(--ink-100); color: var(--fg-2); white-space: nowrap; }
-  :global(.fact-tag.community) { background: var(--coral-50); color: var(--accent-text); }
-  :global(.fact-tag.disputed) { background: var(--no-tint); color: var(--no); }
-  :global(.fact-tag.confirmed) { background: rgba(62, 158, 118, .14); color: var(--ok-press); }
-  :global(.fact-tag.blocked) { background: var(--no-tint); color: var(--no); margin-left: 6px; }
-  :global(.fact-actions) { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-  :global(.fact-btn) {
-    border: 1px solid var(--border); background: var(--surface); color: var(--fg-2); cursor: pointer;
-    border-radius: 999px; padding: 6px 12px; font: 700 .8rem var(--font); white-space: nowrap;
-  }
-  :global(.fact-btn:hover) { color: var(--fg); border-color: var(--fg-3); }
-  :global(.fact-btn.danger) { color: var(--no); }
-  :global(.fact-btn.danger:hover) { border-color: var(--no); }
-  :global(.fact-btn:disabled) { opacity: .5; cursor: default; }
 </style>
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, initAdmin, showError, toast } from '../../lib/admin';
+  import { el, initAdmin, errorText, toast } from '../../lib/admin';
+  import {
+    statTile, tileRow, searchField, segmented, filterRow, dataTable, button, avatar, badge, card,
+    emptyState, loadingState, errorState, alertLine, timeAgo, formatNumber, setPageSub,
+  } from '../../lib/adminUi';
 
   type Status = 'community' | 'disputed' | 'confirmed' | 'removed';
   type Fact = {
@@ -78,41 +55,70 @@ import AdminShell from '../../layouts/AdminShell.astro';
     resolved_at: string | null;
     dispute_submission_id: string | null;
   };
+  type View = 'live' | 'disputed' | 'removed' | 'blocked' | 'all';
 
+  const CAP = 500; // admin_list_place_facts() returns the newest 500
+  const root = document.querySelector('[data-facts]') as HTMLElement;
   let sb: SupabaseClient;
   let facts: Fact[] = [];
-  let filter: 'live' | 'all' = 'live';
-  const q = <T extends Element>(s: string) => document.querySelector<T>(s)!;
-  const nf = (n: number) => n.toLocaleString('de-CH');
+  let view: View = 'live';
+  let field: 'all' | 'altitude_ft' | 'aircraft' = 'all';
+  let search = '';
+  let loaded = false;
+  const errBox = alertLine('');
+  const tilesBox = el('div');
+  const tableBox = el('div');
+
   const isLive = (f: Fact) => f.status === 'community' || f.status === 'disputed';
-  const STATUS_LABEL: Record<Status, string> = { community: 'Community', disputed: 'Disputed', confirmed: 'Confirmed', removed: 'Removed' };
+  const STATUS_LABEL: Record<Status, string> = { community: 'From the community', disputed: 'Disputed', confirmed: 'Confirmed', removed: 'Removed' };
   const STATUS_ORDER: Record<Status, number> = { disputed: 0, community: 1, confirmed: 2, removed: 3 };
   const fieldLabel = (f: Fact) => (f.field === 'altitude_ft' ? 'Altitude' : 'Aircraft');
   const placeLabel = (f: Fact) => f.place_name ?? 'Place not found';
   const authorLabel = (f: Fact) => f.submitter_name?.trim() || (f.submitter_id ? 'No name' : 'Deleted account');
+  const feet = (f: Fact) => (f.field === 'altitude_ft' ? Number(f.value) : NaN);
 
   // value is jsonb: a number of feet for altitude, a string for aircraft.
+  // Altitude reads in metres, like everywhere else in the admin.
   function valueLabel(f: Fact): string {
     if (f.field === 'altitude_ft') {
-      const n = Number(f.value);
-      return Number.isFinite(n) ? `${nf(n)} ft` : String(f.value);
+      const ft = feet(f);
+      return Number.isFinite(ft) ? `${formatNumber(Math.round(ft * 0.3048))} m` : String(f.value);
     }
     return typeof f.value === 'string' ? f.value : JSON.stringify(f.value);
   }
+  const feetLabel = (f: Fact) => (Number.isFinite(feet(f)) ? `${formatNumber(feet(f))} ft` : '');
 
-  function setError(msg: string) {
-    const box = q<HTMLElement>('[data-action-error]');
-    box.textContent = msg;
-    box.hidden = !msg;
+  // "Looks unusual" is a plain check in the browser, nothing more: an
+  // exit altitude outside 500 to 6'000 m. Aircraft are not checked.
+  const unusual = (f: Fact) => {
+    if (f.field !== 'altitude_ft') return false;
+    const m = feet(f) * 0.3048;
+    return !Number.isFinite(m) || m < 500 || m > 6000;
+  };
+
+  const DAY = 86400000;
+  const blockedPeople = () => new Set(facts.filter((f) => f.submitter_blocked && f.submitter_id).map((f) => f.submitter_id)).size;
+  const removedRecently = () => facts.filter((f) => f.status === 'removed' && f.resolved_at && Date.now() - new Date(f.resolved_at).getTime() < 30 * DAY).length;
+
+  function inView(f: Fact, v: View) {
+    switch (v) {
+      case 'live': return isLive(f);
+      case 'disputed': return f.status === 'disputed';
+      case 'removed': return f.status === 'removed';
+      case 'blocked': return f.submitter_blocked;
+      case 'all': return true;
+    }
   }
+
+  // ---------- Actions ----------
 
   async function run(btn: HTMLButtonElement, call: () => PromiseLike<{ error: { message: string } | null }>, done: string, failed: string) {
     btn.disabled = true;
-    setError('');
+    errBox.textContent = '';
     const { error } = await call();
     if (error) {
       btn.disabled = false;
-      setError(`${failed}: ${error.message}`);
+      errBox.textContent = `${failed}: ${error.message}`;
       return;
     }
     toast(done);
@@ -120,86 +126,176 @@ import AdminShell from '../../layouts/AdminShell.astro';
   }
 
   function actions(f: Fact) {
-    const cell = el('div', { class: 'fact-actions' });
+    const cell = el('div', { class: 'f-actions' });
     const name = authorLabel(f);
     if (f.status !== 'removed') {
-      const remove: HTMLButtonElement = el('button', {
-        type: 'button', class: 'fact-btn', textContent: 'Remove',
-        onclick: () => {
+      const remove = button({
+        label: 'Remove value', kind: 'secondary', small: true, title: 'Deletes only this value. The field on the place is empty again.',
+        onClick: () => {
           if (!confirm(`Remove ${fieldLabel(f).toLowerCase()} "${valueLabel(f)}" at ${placeLabel(f)}?`)) return;
           run(remove, () => sb.rpc('admin_remove_place_fact', { p_fact_id: f.id, p_block: false }), 'Value removed', 'Not removed');
         },
-      });
+      }) as HTMLButtonElement;
       cell.append(remove);
       if (f.submitter_id && !f.submitter_blocked) {
-        const block: HTMLButtonElement = el('button', {
-          type: 'button', class: 'fact-btn danger', textContent: 'Remove and block author',
-          onclick: () => {
+        const block = button({
+          label: 'Remove and block', kind: 'danger', small: true, title: 'Removes this value. This person can no longer add facts.',
+          onClick: () => {
             if (!confirm(`Remove "${valueLabel(f)}" at ${placeLabel(f)} and block ${name}? They can't add, confirm or dispute values any more. Their other values stay until you remove them.`)) return;
             run(block, () => sb.rpc('admin_remove_place_fact', { p_fact_id: f.id, p_block: true }), `Removed, ${name} blocked`, 'Not removed');
           },
-        });
+        }) as HTMLButtonElement;
         cell.append(block);
       }
     }
     if (f.submitter_id && f.submitter_blocked) {
-      const unblock: HTMLButtonElement = el('button', {
-        type: 'button', class: 'fact-btn', textContent: 'Unblock',
-        onclick: () => {
+      const unblock = button({
+        label: 'Unblock', kind: 'ghost', small: true,
+        onClick: () => {
           if (!confirm(`Unblock ${name}? They can add, confirm and dispute values again.`)) return;
           run(unblock, () => sb.rpc('admin_set_facts_blocked', { p_user_id: f.submitter_id, p_blocked: false }), `${name} unblocked`, 'Not unblocked');
         },
-      });
+      }) as HTMLButtonElement;
       cell.append(unblock);
     }
     return cell;
   }
 
-  function row(f: Fact) {
-    const date = new Date(f.created_at).toLocaleDateString('de-CH');
-    return el('tr', { class: f.status === 'removed' ? 'gone' : undefined },
-      el('td', { class: 'wrap' }, el('strong', { textContent: placeLabel(f) }), el('small', { textContent: f.place_kind === 'dz' ? 'Dropzone' : 'Wind tunnel' })),
-      el('td', { textContent: fieldLabel(f) }),
-      el('td', { class: 'wrap', textContent: valueLabel(f) }),
-      el('td', {}, el('span', { class: `fact-tag ${f.status}`, textContent: STATUS_LABEL[f.status] ?? f.status })),
-      el('td', { class: 'num', textContent: nf(Number(f.confirmations) || 0) }),
-      el('td', { class: 'wrap' },
-        authorLabel(f),
-        f.submitter_blocked && el('span', { class: 'fact-tag blocked', textContent: 'Blocked' })),
-      el('td', { textContent: date }),
-      el('td', {}, actions(f)),
-    );
+  // ---------- Table ----------
+
+  function valueCell(f: Fact) {
+    const n = Number(f.confirmations) || 0;
+    const status = `${STATUS_LABEL[f.status] ?? f.status}${n ? ` · ${formatNumber(n)} ${n === 1 ? 'confirmation' : 'confirmations'}` : ''}`;
+    return el('div', { class: 'f-two' },
+      el('span', { class: 'f-val', textContent: valueLabel(f) }),
+      unusual(f) && f.status !== 'removed' && el('span', { class: 'f-flag', textContent: `Looks unusual · outside 500 to 6'000 m${feetLabel(f) ? ` (${feetLabel(f)})` : ''}` }),
+      el('span', { class: f.status === 'disputed' ? 'f-flag' : 'f-sub', textContent: status }));
+  }
+
+  function whoCell(f: Fact) {
+    const name = authorLabel(f);
+    return el('div', { class: 'f-who' },
+      avatar({ id: f.submitter_id ?? f.id, name, size: 28 }),
+      el('div', { class: 'f-two' },
+        el('span', { class: 'f-who-name', textContent: name }),
+        el('span', { class: 'f-sub', textContent: timeAgo(f.created_at) })),
+      f.submitter_blocked && badge('Blocked', 'coral'));
+  }
+
+  function paintTable() {
+    const needle = search.trim().toLowerCase();
+    const inViewList = facts.filter((f) => inView(f, view));
+    const shown = inViewList
+      .filter((f) => field === 'all' || f.field === field)
+      .filter((f) => !needle || placeLabel(f).toLowerCase().includes(needle) || authorLabel(f).toLowerCase().includes(needle))
+      .sort((a, b) =>
+        Number(unusual(b) && b.status !== 'removed') - Number(unusual(a) && a.status !== 'removed')
+        || (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9)
+        || b.created_at.localeCompare(a.created_at));
+    const capped = facts.length >= CAP;
+    const footer = el('span', {},
+      `Showing ${formatNumber(shown.length)} of ${formatNumber(inViewList.length)} values`,
+      capped ? `. Only the newest ${formatNumber(CAP)} values are loaded, older ones are not listed here.` : '');
+    const empty = emptyState(needle || field !== 'all'
+      ? { title: 'No matches', text: 'Nothing fits this search or filter.' }
+      : view === 'live' ? { title: 'No live community values', text: 'Nobody has filled in a missing altitude or aircraft yet.' }
+        : view === 'disputed' ? { title: 'Nothing disputed', text: 'No one has questioned a community value.' }
+          : view === 'removed' ? { title: 'Nothing removed', text: 'Values you remove show up here.' }
+            : view === 'blocked' ? { title: 'Nobody blocked', text: 'People you block from adding facts show up here.' }
+              : { title: 'No community values yet', text: 'Values jumpers fill in on places show up here.' });
+    tableBox.replaceChildren(dataTable({
+      columns: [
+        { label: 'Place', width: 'minmax(0,1.5fr)' },
+        { label: 'Fact', width: '80px' },
+        { label: 'Value', width: 'minmax(0,1.6fr)' },
+        { label: 'Added by', width: 'minmax(0,1.3fr)' },
+        { label: '', width: '256px', align: 'end' },
+      ],
+      rows: shown.map((f) => ({
+        cells: [
+          el('div', { class: 'f-two' }, el('span', { class: 'f-main', textContent: placeLabel(f) }), el('span', { class: 'f-sub', textContent: f.place_kind === 'dz' ? 'Dropzone' : 'Wind tunnel' })),
+          fieldLabel(f),
+          valueCell(f),
+          whoCell(f),
+          actions(f),
+        ],
+      })),
+      footer,
+      empty,
+    }));
+    // Removed rows read quieter.
+    tableBox.querySelectorAll<HTMLElement>('.a-tr:not(.a-th)').forEach((row, i) => { if (shown[i]?.status === 'removed') row.classList.add('gone'); });
   }
 
   function paint() {
     const live = facts.filter(isLive);
-    const shown = (filter === 'live' ? live : facts)
-      .slice()
-      .sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) || b.created_at.localeCompare(a.created_at));
-    q<HTMLElement>('[data-count="live"]').textContent = String(live.length);
-    q<HTMLElement>('[data-count="all"]').textContent = String(facts.length);
-    document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.filter === filter)));
-    const head = el('tr', {}, ...['Place', 'Field', 'Value', 'Status', 'Confirmations', 'Submitted by', 'Date', ''].map((t, i) =>
-      el('th', { class: i === 4 ? 'num' : undefined, textContent: t })));
-    q<HTMLElement>('[data-facts]').replaceChildren(
-      el('thead', {}, head),
-      el('tbody', {}, ...(shown.length
-        ? shown.map(row)
-        : [el('tr', {}, el('td', { colSpan: 8, textContent: filter === 'live' ? 'No live community values.' : 'No community values yet.' }))])),
+    const odd = live.filter(unusual).length;
+    const disputed = facts.filter((f) => f.status === 'disputed').length;
+    setPageSub(`${formatNumber(live.length)} live${disputed ? ` · ${formatNumber(disputed)} disputed` : ''}${odd ? ` · ${formatNumber(odd)} ${odd === 1 ? 'looks' : 'look'} unusual` : ''}. They go live straight away, without approval. You only step in when a value is wrong.`);
+    const tile = (v: View, label: string, value: number, note: string) =>
+      statTile({ label, value, note, active: view === v, onSelect: () => { view = v; paint(); } });
+    tilesBox.replaceChildren(tileRow(
+      tile('live', 'Live', live.length, odd ? `${formatNumber(odd)} ${odd === 1 ? 'looks' : 'look'} unusual, shown first` : 'On place pages now'),
+      tile('disputed', 'Disputed', disputed, 'Someone says it is wrong'),
+      tile('removed', 'Removed', facts.filter((f) => f.status === 'removed').length, `${formatNumber(removedRecently())} in the last 30 days`),
+      tile('blocked', 'Blocked people', blockedPeople(), 'Can no longer add facts'),
+      tile('all', 'All values', facts.length, 'Including confirmed ones'),
+    ));
+    paintTable();
+  }
+
+  function layout() {
+    const dangerCard = card({ title: 'Remove and block', sub: 'For misuse. Removes the value and this person can no longer add, confirm or dispute facts anywhere. Their account keeps working as before.' });
+    dangerCard.classList.add('danger');
+    root.replaceChildren(
+      tilesBox,
+      filterRow(
+        searchField({ label: 'Search facts', placeholder: 'Search place or person', value: search, onInput: (v) => { search = v; paintTable(); } }),
+        segmented({ label: 'Fact', value: field, options: [{ value: 'all', label: 'All' }, { value: 'altitude_ft', label: 'Altitude' }, { value: 'aircraft', label: 'Aircraft' }], onChange: (v) => { field = v; paintTable(); } }),
+      ),
+      errBox,
+      tableBox,
+      el('div', { class: 'f-explain' },
+        card({ title: 'Remove value', sub: 'Deletes only this one value. The field on the place is empty again, so someone can add the right one. A value that is already official stays in the place info, edit it under Places.' }),
+        dangerCard,
+        card({ title: 'Looks unusual', sub: 'A simple check in your browser: an altitude below 500 m or above 6’000 m. Aircraft are not checked. These are listed first.' }),
+      ),
     );
   }
 
   async function load() {
+    if (!loaded) root.replaceChildren(loadingState(6));
     const { data, error } = await sb.rpc('admin_list_place_facts');
-    if (error) return showError(error.message);
+    if (error) {
+      root.replaceChildren(errorState({ message: errorText(error.message), onRetry: () => { loaded = false; load(); } }));
+      return;
+    }
     facts = (data ?? []) as Fact[];
+    if (!loaded) layout();
+    loaded = true;
     paint();
   }
 
-  document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((b) => b.addEventListener('click', () => {
-    filter = b.dataset.filter === 'all' ? 'all' : 'live';
-    paint();
-  }));
+  // Local preview with fake data: `npm run dev`, then /admin/facts?demo.
+  // import.meta.env.DEV is false in the build, so this never ships.
+  function demoClient(): SupabaseClient {
+    const ago = (h: number) => new Date(Date.now() - h * 3600000).toISOString();
+    const f = (id: string, place: string, kind: 'dz' | 'tunnel', fieldName: Fact['field'], value: unknown, status: Status, who: string | null, h: number, extra: Partial<Fact> = {}): Fact => ({
+      id, place_kind: kind, place_id: `p${id}`, place_name: place, field: fieldName, value, status, submitter_id: who ? `u-${who}` : null,
+      submitter_name: who, submitter_blocked: false, confirmations: 0, created_at: ago(h), resolved_at: null, dispute_submission_id: null, ...extra,
+    });
+    const rows: Fact[] = [
+      f('1', 'Skydive Algarve', 'dz', 'altitude_ft', 131234, 'community', 'Kai Novak', 1),
+      f('2', 'Aero Club Etruria', 'dz', 'aircraft', '12x Boeing 747', 'disputed', 'test_acc_22', 3),
+      f('3', 'ABALONE Parachutisme', 'dz', 'altitude_ft', 13123, 'community', 'Julia Hasler', 26, { confirmations: 1 }),
+      f('4', 'Skydive Empuriabrava', 'dz', 'aircraft', '2x Twin Otter, 1x Pilatus Porter', 'confirmed', 'Marc Keller', 30, { confirmations: 2 }),
+      f('5', 'Paracentrum Texel', 'dz', 'altitude_ft', 9843, 'community', 'Eva Marxer', 50),
+      f('6', 'Skydive Spa', 'dz', 'aircraft', '1x Cessna 208', 'removed', 'Spam Bot', 120, { submitter_blocked: true, resolved_at: ago(100) }),
+      f('7', 'Skydive Ticino', 'dz', 'aircraft', '1x Pilatus Porter', 'community', null, 75),
+    ];
+    const rpc = async (fn: string) => ({ data: fn === 'admin_list_place_facts' ? rows : null, error: null });
+    return { rpc } as unknown as SupabaseClient;
+  }
 
-  initAdmin((client) => { sb = client; setError(''); return load(); });
+  initAdmin((client) => { sb = client; errBox.textContent = ''; return load(); }, import.meta.env.DEV ? demoClient : undefined);
 </script>
