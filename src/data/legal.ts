@@ -3,7 +3,7 @@
 // both together.
 export type LegalSection = { heading: string; paragraphs?: string[]; bullets?: string[]; after?: string[] };
 
-export const UPDATED = 'Draft · 13 October 2026';
+export const UPDATED = 'Draft · 9 December 2026';
 
 export const PRIVACY: LegalSection[] = [
   {
@@ -41,7 +41,7 @@ export const PRIVACY: LegalSection[] = [
     heading: 'Who can see what',
     bullets: [
       'Anyone signed in to Arc: your name, photo, home dropzone and jump totals (e.g. in search, friend suggestions and on your profile), your skill charts (unless you set them to friends only in Settings), reviews you write and events you make public.',
-      'Suggestions and locals: Arc suggests you to other jumpers (based on shared friends, the dropzones you jump at and your public profile) and lists you as a local of your home dropzone and of places you jump or fly at often. You can switch this off in Settings → Social → Suggest me to other jumpers.',
+      'Suggestions and locals: Arc suggests you to other jumpers (based on shared friends, the dropzones you jump at and your public profile) and lists you as a local of your home dropzone and of places you jump or fly at often, on those places\' pages and when someone looks you up by name on the map. You can switch this off in Settings → Social → Suggest me to other jumpers.',
       'Your friends: your full profile including your email address, your logbook and tunnel log, posts, skill charts and emergency contact, and your medical info if you chose to share it.',
       'Only you: your documents and insurance, personal details, scans, and medical info you didn\'t share.',
       'Chats: the people in the chat. Messages are encrypted in transit but not end-to-end. We and our hosting provider could technically access them. We only look at them to handle a report or when the law requires it. Message previews can appear on your lock screen.',
