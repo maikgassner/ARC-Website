@@ -3,7 +3,7 @@
 // step-flow diagram. Built to the data-viz rules: thin marks, 4 px rounded
 // data ends, 2 px lines, recessive hairline grid, text in text colours (never
 // the series colour), a hover tooltip on every mark, one y-axis only.
-// Colours come from CSS variables on .an (analytics.astro): --s1…--s4 (validated
+// Colours come from CSS variables on .an (analytics.astro): --cat1…--cat4 (validated
 // categorical: coral, blue, green, violet), --seq-* (coral ramp), --grid, --muted.
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -121,7 +121,7 @@ export function columns(opts: { items: { label: string; value: number; note?: st
   svg.append(s('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'an-grid' }));
   opts.items.forEach((it, i) => {
     const h = (it.value / max) * (H - T - B), cx = L + band * i + band / 2, top = H - B - h;
-    const color = opts.highlight && !opts.highlight(i) ? 'var(--seq-2)' : (opts.color ?? 'var(--s1)');
+    const color = opts.highlight && !opts.highlight(i) ? 'var(--seq-2)' : (opts.color ?? 'var(--cat1)');
     const r = Math.min(4, h / 2);
     const g = s('g', {},
       s('path', { d: `M${cx - bw / 2},${H - B} V${top + r} q0,-${r} ${r},-${r} H${cx + bw / 2 - r} q${r},0 ${r},${r} V${H - B} Z`, fill: color }),
@@ -241,7 +241,7 @@ export function scatter(points: { label: string; x: number; y: number; size: num
   const maxSize = Math.max(1, ...points.map((p) => p.size));
   for (const p of [...points].sort((a, b) => b.size - a.size)) {
     const r = 4 + Math.sqrt(p.size / maxSize) * 14;
-    const c = s('circle', { cx: x(p.x), cy: y(p.y), r, fill: p.color ?? 'var(--s2)', 'fill-opacity': 0.55, stroke: 'var(--surface)', 'stroke-width': 2, class: p.onClick ? 'an-click' : '' });
+    const c = s('circle', { cx: x(p.x), cy: y(p.y), r, fill: p.color ?? 'var(--cat2)', 'fill-opacity': 0.55, stroke: 'var(--surface)', 'stroke-width': 2, class: p.onClick ? 'an-click' : '' });
     hover(c, () => [p.label, [opts.xLabel, (opts.xFmt ?? nf)(p.x)], [opts.yLabel, (opts.yFmt ?? nf)(p.y)], ['Views', nf(p.size)]]);
     if (p.onClick) c.addEventListener('click', p.onClick);
     svg.append(c);
@@ -269,7 +269,7 @@ export function stepFlow(steps: string[], links: { from_step: string; to_step: s
     const d = back
       ? `M${x(a)},${y1} C${x(a)},${y1 + 90} ${x(b)},${y1 + 90} ${x(b)},${y1 + 6}`
       : `M${x(a)},${y1} C${(x(a) + x(b)) / 2},${y1 - 30 - (b - a - 1) * 18} ${(x(a) + x(b)) / 2},${y1 - 30 - (b - a - 1) * 18} ${x(b)},${y1}`;
-    const p = s('path', { d, fill: 'none', stroke: back ? 'var(--s2)' : 'var(--s1)', 'stroke-width': w, 'stroke-opacity': back ? 0.45 : 0.35, 'stroke-linecap': 'round' });
+    const p = s('path', { d, fill: 'none', stroke: back ? 'var(--cat2)' : 'var(--cat1)', 'stroke-width': w, 'stroke-opacity': back ? 0.45 : 0.35, 'stroke-linecap': 'round' });
     hover(p, () => [`${l.from_step} → ${l.to_step}`, ['Times', nf(l.times)], back ? 'Went back (loop)' : b === a + 1 ? 'Next step' : 'Skipped ahead']);
     svg.append(p);
   }

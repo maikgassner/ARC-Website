@@ -1,0 +1,23 @@
+---
+// Page header: optional back link, title, sub line, actions on the right.
+// Static version for the shell. Pages that build their header in the
+// browser (e.g. an edit view) use pageHeader() from lib/adminUi.ts, which
+// renders the same classes.
+interface Props { title: string; sub?: string; back?: { href: string; label: string } }
+const { title, sub, back } = Astro.props;
+---
+<header class="a-head">
+  {back && (
+    <a class="a-back" href={back.href}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+      {back.label}
+    </a>
+  )}
+  <div class="a-head-row">
+    <div class="a-head-text">
+      <h1 class="a-title">{title}</h1>
+      {sub && <p class="a-sub">{sub}</p>}
+    </div>
+    <div class="a-head-actions"><slot name="actions" /></div>
+  </div>
+</header>

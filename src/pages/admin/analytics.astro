@@ -42,12 +42,10 @@ import AdminShell from '../../layouts/AdminShell.astro';
 </AdminShell>
 
 <style>
-  /* Wider than the other admin pages: dashboards need the room. */
-  :global(.wrap.admin:has(.an)) { max-width: 1240px; }
   .an {
     /* Chart roles. Categorical slots validated (dataviz validate_palette, light, on #fff):
        coral #C64E2C · blue #2A78D6 · green #2F9E6E · violet #6250D6, all checks pass. */
-    --s1: #c64e2c; --s2: #2a78d6; --s3: #2f9e6e; --s4: #6250d6;
+    --cat1: #c64e2c; --cat2: #2a78d6; --cat3: #2f9e6e; --cat4: #6250d6;
     /* Sequential coral ramp (light → dark) for magnitude (heatmap). */
     --seq-0: #f4f5f4; --seq-1: #fdeee8; --seq-2: #fbd3c6; --seq-3: #f8a98f; --seq-4: #e8704f; --seq-5: #b04524;
     --grid: #eceeed; --muted: var(--fg-3);
@@ -93,7 +91,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   :global(.an-cross) { stroke: var(--ink-200); stroke-width: 1; }
   :global(.an-marker line) { stroke: var(--fg-3); stroke-width: 1; }
   :global(.an-marker circle) { fill: var(--fg-2); stroke: var(--surface); stroke-width: 2; cursor: help; }
-  :global(.an-marker.note circle) { fill: var(--s4); }
+  :global(.an-marker.note circle) { fill: var(--cat4); }
   :global(.an-quad) { fill: var(--fg-3); font: 600 11px var(--font); }
   :global(.an-quad-bad) { fill: #fdeee8; opacity: .55; }
   :global(.an-click) { cursor: pointer; }
@@ -111,7 +109,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   :global(.an-hlabel) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :global(.an-hlabel small) { display: block; color: var(--fg-3); font-size: .75rem; }
   :global(.an-htrack) { height: 8px; background: var(--ink-100); border-radius: 4px; overflow: hidden; }
-  :global(.an-hfill) { display: block; height: 100%; background: var(--s1); border-radius: 0 4px 4px 0; }
+  :global(.an-hfill) { display: block; height: 100%; background: var(--cat1); border-radius: 0 4px 4px 0; }
   :global(.an-hrow b) { font-variant-numeric: tabular-nums; font-size: .88rem; }
   :global(.an-hrow b small) { color: var(--fg-3); font-weight: 500; }
 
@@ -121,7 +119,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   :global(button.an-fstep) { cursor: pointer; } :global(button.an-fstep:hover) { background: var(--ink-100); }
   :global(.an-fname) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :global(.an-fbar) { height: 14px; background: var(--ink-100); border-radius: 4px; overflow: hidden; }
-  :global(.an-ffill) { display: block; height: 100%; background: var(--s1); border-radius: 0 4px 4px 0; }
+  :global(.an-ffill) { display: block; height: 100%; background: var(--cat1); border-radius: 0 4px 4px 0; }
   :global(.an-fstep b) { text-align: right; font-variant-numeric: tabular-nums; }
   :global(.an-fstep small) { color: var(--fg-3); font-size: .76rem; }
   :global(.an-fdrop) { color: var(--bad); font-size: .78rem; font-weight: 600; text-align: right; }
@@ -169,7 +167,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   :global(.an-tl) { display: grid; grid-template-columns: 70px 16px 1fr; gap: 0 10px; font-size: .84rem; }
   :global(.an-tl time) { color: var(--fg-3); font-variant-numeric: tabular-nums; padding: 6px 0; }
   :global(.an-tl i) { display: block; width: 10px; height: 10px; border-radius: 50%; margin: 10px auto 0; background: var(--ink-200); }
-  :global(.an-tl i.flow) { background: var(--s2); } :global(.an-tl i.bad) { background: var(--bad); } :global(.an-tl i.done) { background: var(--good); }
+  :global(.an-tl i.flow) { background: var(--cat2); } :global(.an-tl i.bad) { background: var(--bad); } :global(.an-tl i.done) { background: var(--good); }
   :global(.an-tl div) { padding: 6px 0; border-bottom: 1px solid var(--ink-100); }
   :global(.an-tl small) { color: var(--fg-3); }
   :global(.an-notes form) { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
@@ -299,18 +297,18 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
     const usage = card('Are people using Arc, and how many come back?', 'Daily active people, 7-day active people and new accounts. Flags = releases and your notes.', 'users', t.users,
       daily.length ? lineChart({ labels, iso, markers, series: [
-        { name: '7-day active', color: 'var(--s2)', values: daily.map((x) => x.wau) },
-        { name: 'Daily active', color: 'var(--s1)', values: daily.map((x) => x.dau), area: true },
-        { name: 'New accounts', color: 'var(--s3)', values: daily.map((x) => x.new_users) },
+        { name: '7-day active', color: 'var(--cat2)', values: daily.map((x) => x.wau) },
+        { name: 'Daily active', color: 'var(--cat1)', values: daily.map((x) => x.dau), area: true },
+        { name: 'New accounts', color: 'var(--cat3)', values: daily.map((x) => x.new_users) },
       ], tipLabel: (i) => new Date(iso[i]).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) }) : empty('No days yet.', ''),
-      el('div', { class: 'an-legend' }, el('span', {}, el('i', { style: 'background:var(--s1)' }), 'Daily active'), el('span', {}, el('i', { style: 'background:var(--s2)' }), '7-day active'), el('span', {}, el('i', { style: 'background:var(--s3)' }), 'New accounts')));
+      el('div', { class: 'an-legend' }, el('span', {}, el('i', { style: 'background:var(--cat1)' }), 'Daily active'), el('span', {}, el('i', { style: 'background:var(--cat2)' }), '7-day active'), el('span', {}, el('i', { style: 'background:var(--cat3)' }), 'New accounts')));
 
     const mix = card('New or returning?', 'People per day: accounts younger than 7 days vs. older.', null, null,
       lineChart({ labels, iso, height: 170, series: [
-        { name: 'Returning', color: 'var(--s2)', values: daily.map((x) => x.returning_people) },
-        { name: 'New', color: 'var(--s3)', values: daily.map((x) => x.new_people) },
+        { name: 'Returning', color: 'var(--cat2)', values: daily.map((x) => x.returning_people) },
+        { name: 'New', color: 'var(--cat3)', values: daily.map((x) => x.new_people) },
       ] }),
-      el('div', { class: 'an-legend' }, el('span', {}, el('i', { style: 'background:var(--s2)' }), 'Returning'), el('span', {}, el('i', { style: 'background:var(--s3)' }), 'New')));
+      el('div', { class: 'an-legend' }, el('span', {}, el('i', { style: 'background:var(--cat2)' }), 'Returning'), el('span', {}, el('i', { style: 'background:var(--cat3)' }), 'New')));
 
     const buckets = ['<30 s', '30–60 s', '1–3 min', '3–10 min', '10–30 min', '30+ min'];
     const hist = card('How long is a session?', 'Sessions by time on screen. The typical one is in the middle, not the average.', 'median_session', t.sessions,
@@ -361,8 +359,8 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const groups = (d.groups as any[]).sort((a, b) => order.indexOf(a.grp) - order.indexOf(b.grp));
     const grp = card('Do people who reach the aha moments stay?', 'Active again in days 7–13 (D7) and 30–59 (D30), by what they reached.', 'groups', groups.reduce((a, g) => a + g.n, 0),
       groups.length ? hbars(groups.flatMap((g) => [
-        { label: `${g.grp} · D7`, sub: `${nf(g.n)} people`, value: g.e7 ? Math.round((g.d7 / g.e7) * 100) : 0, color: 'var(--s2)', tip: [`${g.grp}`, ['People', nf(g.n)], ['Back in days 7–13', `${nf(g.d7)} of ${nf(g.e7)}`]] },
-        { label: `${g.grp} · D30`, value: g.e30 ? Math.round((g.d30 / g.e30) * 100) : 0, color: 'var(--s4)', tip: [`${g.grp}`, ['Back in days 30–59', `${nf(g.d30)} of ${nf(g.e30)}`]] },
+        { label: `${g.grp} · D7`, sub: `${nf(g.n)} people`, value: g.e7 ? Math.round((g.d7 / g.e7) * 100) : 0, color: 'var(--cat2)', tip: [`${g.grp}`, ['People', nf(g.n)], ['Back in days 7–13', `${nf(g.d7)} of ${nf(g.e7)}`]] },
+        { label: `${g.grp} · D30`, value: g.e30 ? Math.round((g.d30 / g.e30) * 100) : 0, color: 'var(--cat4)', tip: [`${g.grp}`, ['Back in days 30–59', `${nf(g.d30)} of ${nf(g.e30)}`]] },
       ]), { fmt: (v) => `${nf(v)} %` }) : empty('No sign-ups in this period.', ''));
     const skips = card('Which optional steps are skipped?', 'Skip / later buttons in onboarding, by people.', null, null,
       (d.skips as any[]).length ? hbars((d.skips as any[]).sort((a, b) => b.people - a.people).map((k) => ({ label: k.el.replace('onboard.', '').replace(/_/g, ' '), value: k.people, of: d.started || undefined })), { pct: !!d.started })
@@ -383,7 +381,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const summary = (d.summary as any[]);
     const list = card('Which flows work, which don\'t?', 'Completion of every flow. Click one to see its steps.', 'flow', summary.reduce((a, s) => a + s.started, 0),
       summary.length ? hbars(summary.map((s) => ({ label: FLOW_NAME[s.flow] ?? s.flow, sub: `${nf(s.started)} started · typical ${dur(s.median_s)}`,
-        value: s.started ? Math.round((s.completed / s.started) * 100) : 0, color: s.flow === flowPick ? 'var(--s1)' : 'var(--s2)',
+        value: s.started ? Math.round((s.completed / s.started) * 100) : 0, color: s.flow === flowPick ? 'var(--cat1)' : 'var(--cat2)',
         tip: [FLOW_NAME[s.flow] ?? s.flow, ['Started', nf(s.started)], ['Completed', nf(s.completed)], ['Left', nf(s.left_)], ['Typical time', dur(s.median_s)], ['p90', dur(s.p90_s)], ['People', nf(s.people)]],
         onClick: () => { flowPick = s.flow; flows(); } })), { fmt: (v) => `${nf(v)} %` })
         : empty('No flow runs yet.', 'They arrive from the app update of 12 Nov 2026 on.'));
@@ -416,7 +414,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const views = rows.reduce((a, r) => a + r.views, 0);
     const medTime = rows.length ? [...rows].sort((a, b) => a.median_s - b.median_s)[Math.floor(rows.length / 2)].median_s : 0;
     const mat = card('Where is time well spent, where is it a struggle?', 'Each dot a screen (size = views). Top right: long and often the last screen of a session.', 'matrix', views,
-      rows.length ? scatter(rows.filter((r) => r.views >= 3).map((r) => ({ label: screenName(r.screen), x: Number(r.median_s), y: Number(r.exit_pct), size: r.views, color: r.views < MIN_N ? 'var(--ink-200)' : 'var(--s2)', onClick: () => openScreen(r) })),
+      rows.length ? scatter(rows.filter((r) => r.views >= 3).map((r) => ({ label: screenName(r.screen), x: Number(r.median_s), y: Number(r.exit_pct), size: r.views, color: r.views < MIN_N ? 'var(--ink-200)' : 'var(--cat2)', onClick: () => openScreen(r) })),
         { xLabel: 'Typical time on screen (s)', yLabel: 'Exit rate (%)', xMid: medTime, yMid: 20, quads: ['Struggle?', 'Lost interest?', 'Quick tasks', 'Engagement'], xFmt: (v) => nf(v, 0), yFmt: (v) => `${nf(v)} %` })
         : empty('No screen views yet.', ''));
     const cols: [string, string, (r: any) => string][] = [
@@ -448,8 +446,8 @@ import AdminShell from '../../layouts/AdminShell.astro';
   }
 
   // ── Friction ──────────────────────────────────────────────────────
-  const PARTS: [string, string, string][] = [['drop', 'Drop-off', 'var(--s1)'], ['errors', 'Errors', 'var(--bad)'], ['rage', 'Rage taps', 'var(--s4)'], ['back', 'Quick back', 'var(--s2)'],
-    ['hesitate', 'Hesitation', 'var(--warn)'], ['slow', 'Slow (p90)', 'var(--s3)'], ['load', 'Load time', 'var(--ink-700)']];
+  const PARTS: [string, string, string][] = [['drop', 'Drop-off', 'var(--cat1)'], ['errors', 'Errors', 'var(--bad)'], ['rage', 'Rage taps', 'var(--cat4)'], ['back', 'Quick back', 'var(--cat2)'],
+    ['hesitate', 'Hesitation', 'var(--warn)'], ['slow', 'Slow (p90)', 'var(--cat3)'], ['load', 'Load time', 'var(--ink-700)']];
   async function friction() {
     const d = await rpc<any>('admin_an_friction', range());
     if (!d) return;
@@ -471,7 +469,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const sl = d.slow_load ?? {};
     const load = card('Do slow screens lose people?', 'Exit rate of screen views that loaded in more than 2 s vs. 2 s or less.', null, (sl.n_slow ?? 0) + (sl.n_fast ?? 0),
       (sl.n_slow ?? 0) + (sl.n_fast ?? 0) ? hbars([{ label: 'Loaded in > 2 s', value: Number(sl.exit_pct_slow ?? 0), of: 100, sub: `${nf(sl.n_slow)} views`, color: 'var(--bad)' },
-        { label: 'Loaded in ≤ 2 s', value: Number(sl.exit_pct_fast ?? 0), of: 100, sub: `${nf(sl.n_fast)} views`, color: 'var(--s2)' }], { fmt: (v) => `${nf(v, 1)} %` })
+        { label: 'Loaded in ≤ 2 s', value: Number(sl.exit_pct_fast ?? 0), of: 100, sub: `${nf(sl.n_fast)} views`, color: 'var(--cat2)' }], { fmt: (v) => `${nf(v, 1)} %` })
         : empty('No load times yet.', ''));
     view().replaceChildren(issues,
       el('div', { class: 'an-grid2' },

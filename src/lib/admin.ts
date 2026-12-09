@@ -25,7 +25,7 @@ export const BUCKET = 'location-photos';
 export const photoUrl = (env: Env, path: string) =>
   path.startsWith('/') || path.startsWith('blob:') ? path : `${ENVS[env].url}/storage/v1/object/public/${BUCKET}/${path}`;
 
-type Child = Node | string | null | undefined | false | 0;
+export type Child = Node | string | null | undefined | false | 0;
 
 export const safeHref = (v: unknown): string => {
   const url = String(v ?? '').trim();
@@ -53,9 +53,10 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<
 // Like node.append, but skips the false/undefined from `cond && el(...)`.
 export const add = (node: Element, ...kids: Child[]) => kids.forEach((k) => { if (k) node.append(k); });
 
-export function svgIcon(d: string, size = 16) {
+export function svgIcon(d: string, size = 16, weight = 3) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }))
+  s.setAttribute('aria-hidden', 'true');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': weight, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }))
     s.setAttribute(k, String(v));
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   p.setAttribute('d', d);
@@ -71,6 +72,20 @@ export function makeToast(node: HTMLElement) {
     clearTimeout(timer);
     timer = window.setTimeout(() => node.classList.remove('show'), 2400);
   };
+}
+
+// Up to two initials for an avatar ("Maik Gassner" -> "MG").
+export function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const letters = (parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts.slice(0, 1)).map((p) => Array.from(p)[0] ?? '');
+  return letters.join('').toUpperCase() || '?';
+}
+
+// Avatar colour 1..8 (--avatar1..8 in styles/admin-tokens.css), stable per id.
+export function avatarTone(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return (Math.abs(h) % 8) + 1;
 }
 
 const q = <T extends Element>(sel: string) => document.querySelector(sel) as T;
@@ -96,13 +111,33 @@ export function initAdmin(onReady: Ready, demo?: () => SupabaseClient) {
   const refreshBtn = q<HTMLButtonElement>('[data-refresh]');
   const statusEl = q<HTMLElement>('[data-status]');
   const app = q<HTMLElement>('[data-app]');
+  const userBox = q<HTMLElement>('[data-user]');
   const lightbox = q<HTMLDialogElement>('[data-lightbox]');
   const envBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-env]'));
   lightbox.addEventListener('click', () => lightbox.close());
 
   let env = loadEnv();
   let sb: SupabaseClient;
-  const paintEnv = () => envBtns.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.env === env)));
+  const paintEnv = () => {
+    envBtns.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.env === env)));
+    document.documentElement.dataset.env = env; // switches the sidebar note and the top bar label
+  };
+  // Signed-in admin at the bottom of the sidebar. The profile name is a
+  // one-row read of the admin's own profile; the email stands in without one.
+  const paintUser = (id: string, name: string) => {
+    q<HTMLElement>('[data-user-name]').textContent = name;
+    const avatar = q<HTMLElement>('[data-user-avatar]');
+    avatar.textContent = initials(name);
+    avatar.style.background = `var(--avatar${avatarTone(id)})`;
+  };
+  const loadUser = async (user: { id: string; email?: string }) => {
+    const fallback = user.email?.split('@')[0] ?? 'Admin';
+    paintUser(user.id, fallback);
+    const { data, error } = await sb.from('profiles').select('name').eq('user_id', user.id).maybeSingle();
+    if (error) { console.warn('Admin name not loaded:', error.message); return; }
+    const name = typeof data?.name === 'string' ? data.name.trim() : '';
+    if (name) paintUser(user.id, name);
+  };
 
   const ready = async () => {
     statusEl.textContent = '';
@@ -115,17 +150,21 @@ export function initAdmin(onReady: Ready, demo?: () => SupabaseClient) {
     if (demo && import.meta.env.DEV && location.search.includes('demo')) {
       sb = demo();
       loginForm.hidden = true;
-      signOutBtn.hidden = refreshBtn.hidden = false;
+      userBox.hidden = refreshBtn.hidden = false;
+      paintUser('demo', 'Demo');
       return ready();
     }
     sb = makeClient(env);
     const { data } = await sb.auth.getSession();
     const signedIn = !!data.session;
     loginForm.hidden = signedIn;
-    signOutBtn.hidden = refreshBtn.hidden = !signedIn;
+    userBox.hidden = refreshBtn.hidden = !signedIn;
     app.hidden = true;
     statusEl.textContent = '';
-    if (signedIn) ready();
+    if (data.session) {
+      void loadUser(data.session.user);
+      ready();
+    }
   }
 
   loginForm.addEventListener('submit', async (e) => {
