@@ -143,3 +143,16 @@ textarea.site-field { min-height: 140px; resize: vertical; }
 /* A reading column for text pages (support, legal), centred in the wrap. */
 .site-page.site-column { max-width: calc(920px + 2 * var(--site-gutter)); }
 .site-page-h1 { font-size: var(--site-page-h1); line-height: 1.12; font-weight: 700; letter-spacing: -0.025em; }
+
+/* Icon sizes inside the app mocks, in app points (× --u). Global on purpose:
+   the svg comes from Icon.astro, so a component's scoped CSS can't reach it. */
+.ico-11 { width: calc(var(--u) * 11); height: calc(var(--u) * 11); flex-shrink: 0; }
+.ico-12 { width: calc(var(--u) * 12); height: calc(var(--u) * 12); flex-shrink: 0; }
+.ico-13 { width: calc(var(--u) * 13); height: calc(var(--u) * 13); flex-shrink: 0; }
+.ico-14 { width: calc(var(--u) * 14); height: calc(var(--u) * 14); flex-shrink: 0; }
+.ico-16 { width: calc(var(--u) * 16); height: calc(var(--u) * 16); flex-shrink: 0; }
+.ico-18 { width: calc(var(--u) * 18); height: calc(var(--u) * 18); flex-shrink: 0; }
+.ico-20 { width: calc(var(--u) * 20); height: calc(var(--u) * 20); flex-shrink: 0; }
+.ico-22 { width: calc(var(--u) * 22); height: calc(var(--u) * 22); flex-shrink: 0; }
+.ico-24 { width: calc(var(--u) * 24); height: calc(var(--u) * 24); flex-shrink: 0; }
+.ico-26 { width: calc(var(--u) * 26); height: calc(var(--u) * 26); flex-shrink: 0; }
