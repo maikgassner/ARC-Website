@@ -125,7 +125,7 @@ import AdminShell from '../../../layouts/AdminShell.astro';
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, add, svgIcon, photoUrl, openLightbox, toast, initAdmin, errorText, isMissingFunction, toAvatar, PROD_ONLY, BUCKET, type Env } from '../../../lib/admin';
+  import { el, add, svgIcon, photoUrl, openLightbox, toast, initAdmin, errorText, isMissingFunction, toAvatar, BUCKET, type Env } from '../../../lib/admin';
   import {
     pageHeader, card, segmented, chip, button, externalLink, progressBar, avatar, fieldTile, fieldGrid, saveBar, thumb,
     toggleSwitch, fileButton, checkList, emptyState, loadingState, errorState, formatNumber,
@@ -443,7 +443,6 @@ import AdminShell from '../../../layouts/AdminShell.astro';
     // maps.app.goo.gl/… share links carry no coordinates. The edge function
     // follows the redirect (PROD only).
     async function useMapsLink(short: string) {
-      if (env === 'test') { toast(PROD_ONLY); return; }
       toast('Opening the Google Maps link…');
       const { data, error } = await sb.functions.invoke('admin-fill-from-website', { body: { url: short, mode: 'resolve' } });
       const resolved = (data as { url?: unknown } | null)?.url;
@@ -568,7 +567,6 @@ import AdminShell from '../../../layouts/AdminShell.astro';
     const findLogo = async () => {
       const url = str(vals.website).trim();
       if (!url) { status = 'Add the website first (Contact, or Fill from website).'; statusErr = true; paint(); return; }
-      if (env === 'test') { status = PROD_ONLY; statusErr = true; paint(); return; }
       logos.forEach((l) => URL.revokeObjectURL(l.url));
       logos = []; status = 'Looking for the logo on the website…'; statusErr = false; paint();
       const { data, error } = await sb.functions.invoke('admin-fill-from-website', { body: { url, mode: 'logo' } });
@@ -737,7 +735,6 @@ import AdminShell from '../../../layouts/AdminShell.astro';
         const url = input.value.trim();
         const say = (text: string, err = false) => { fillStatus = text; status.textContent = text; status.classList.toggle('err', err); };
         if (!url) { say('Paste the website address first.', true); input.focus(); return; }
-        if (env === 'test') { say(PROD_ONLY, true); return; }
         (btn as HTMLButtonElement).disabled = true;
         say('Reading the website… (10 to 30 seconds)');
         const { data, error } = await sb.functions.invoke('admin-fill-from-website', { body: { url, kind: cur().kind } });

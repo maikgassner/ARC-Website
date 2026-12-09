@@ -3,7 +3,7 @@
 // save bar. Used by /admin/events/new, /admin/events/edit and by the
 // import's "Check details" view. Saving: saveDraft() in lib/events.ts.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { el, openLightbox, toast, PROD_ONLY, type Env } from './admin';
+import { el, openLightbox, toast, type Env } from './admin';
 import {
   pageHeader, card, button, fieldTile, fieldGrid, saveBar, togglePill, segmented, checkList, fileButton, externalLink, alertLine,
 } from './adminUi';
@@ -239,7 +239,6 @@ export function eventEditor(ctx: FormCtx, it: Draft, o: {
       onClick: async () => {
         const url = urlIn.value.trim();
         if (!/^https?:\/\//i.test(url)) { say('Paste a link that starts with https://', true); urlIn.focus(); return; }
-        if (env === 'test') { say(PROD_ONLY, true); return; }
         (btn as HTMLButtonElement).disabled = true;
         say('Reading the page… (10 to 30 seconds)');
         const { data, error } = await sb.functions.invoke('admin-fill-from-website', { body: { mode: 'events', url } });

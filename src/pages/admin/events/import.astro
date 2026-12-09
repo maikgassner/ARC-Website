@@ -44,7 +44,7 @@ import '../../../styles/admin-events.css';
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, svgIcon, initAdmin, errorText, toast, PROD_ONLY, type Env } from '../../../lib/admin';
+  import { el, svgIcon, initAdmin, errorText, toast, type Env } from '../../../lib/admin';
   import {
     card, button, optionTiles, togglePill, alertLine, mediaCard, mediaGrid, mediaCover, mediaTag, externalLink,
     emptyState, loadingState, errorState, formatNumber, setPageSub,
@@ -95,7 +95,6 @@ import '../../../styles/admin-events.css';
     if (demo) return demoFound(src);
     if (src.kind === 'manual') return [];
     if (src.kind === 'page') {
-      if (env === 'test') throw new Error(PROD_ONLY);
       const { data, error } = await sb.functions.invoke('admin-fill-from-website', { body: { mode: 'events', url: src.page } });
       if (error) {
         const ctx = (error as { context?: unknown }).context;
@@ -211,7 +210,7 @@ import '../../../styles/admin-events.css';
       // One source failing (site down) does not hide the others.
       // On TEST the organiser pages are not read (note above the list), so
       // reading all sources does not list that once per page.
-      failed = fetched.flatMap((r, i) => (r.status === 'rejected' && !(srcs.length > 1 && r.reason instanceof Error && r.reason.message === PROD_ONLY) ? [`Could not read ${srcs[i].label}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`] : []));
+      failed = fetched.flatMap((r, i) => (r.status === 'rejected' ? [`Could not read ${srcs[i].label}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`] : []));
       items = fetched.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])).sort((a, b) => a.start.localeCompare(b.start)).map((f) => draftFrom(f, places));
       reading = false;
       paintSources();
@@ -240,7 +239,6 @@ import '../../../styles/admin-events.css';
       }),
       el('div', { class: 'evi-read' },
         single ? el('span', {}, 'Reads ', externalLink(hostOf(single.page) || single.page, single.page)) : el('span', { textContent: 'Reads the calendar and every organiser page.' }),
-        env === 'test' && srcs.some((s) => s.kind === 'page') && el('span', { textContent: 'Organiser pages are only read on PROD.' }),
         time && el('span', { textContent: `Read at ${time}` }),
         again)));
   }

@@ -166,7 +166,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, toast, initAdmin, errorText, toAvatar, shrinkAvatar, photoUrl, AVATAR_PX, PROD_ONLY, BUCKET, type Env } from '../../lib/admin';
+  import { el, toast, initAdmin, errorText, toAvatar, shrinkAvatar, photoUrl, AVATAR_PX, BUCKET, type Env } from '../../lib/admin';
   import {
     card, statTile, tileRow, segmented, pillSelect, fieldTile, button, badge, avatar, externalLink, dataTable, saveBar, stepper,
     checkbox, alertLine, emptyState, formatNumber,
@@ -311,7 +311,6 @@ import AdminShell from '../../layouts/AdminShell.astro';
   async function webCandidates(only?: string[]): Promise<{ cands: Cand[]; note: string }> {
     const area = only ? only.join(', ') : areaInput.value.trim();
     if (!area) throw new Error('Type a country first, e.g. “Spain”, “USA – Florida” or “USA – all states”.');
-    if (env === 'test') throw new Error(PROD_ONLY);
     const what = kind === 'tunnel' ? 'wind tunnels' : 'dropzones';
     const areas = only ?? GROUPS[area.toLowerCase()] ?? [area];
     if (areas.length > 1 && !confirm(`Search ${areas.length} areas one by one (about 1 to 2 cents each, ${Math.ceil(areas.length / 4)} to ${Math.ceil(areas.length / 2)} minutes)? Keep this tab open.`)) throw new Error('Cancelled.');
@@ -577,7 +576,6 @@ import AdminShell from '../../layouts/AdminShell.astro';
   }
 
   async function importPicked() {
-    if (env === 'test') { toast(PROD_ONLY); return; }
     const queue = cands.filter((c) => picked.has(c.id) && importable(c));
     const n = queue.length;
     if (!n || !confirm(`Draft and add ${n} ${n === 1 ? 'place' : 'places'} to the database? Each takes 10 to 30 seconds. Keep this tab open.`)) return;
@@ -807,7 +805,6 @@ import AdminShell from '../../layouts/AdminShell.astro';
   }
 
   async function findLogos() {
-    if (env === 'test') { logoSummary = PROD_ONLY; renderLogos(); return; }
     logoBusy = true; logoErr.textContent = ''; renderLogos();
     const [dz, tu] = await Promise.all([
       sb.from('dropzones').select('name, website').is('avatar_path', null).not('website', 'is', null).order('name'),
