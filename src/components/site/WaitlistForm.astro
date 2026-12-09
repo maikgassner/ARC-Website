@@ -1,0 +1,79 @@
+---
+// "Get early access": email into the waitlist.
+// EARLY-ACCESS-ONLY: remove at launch, with the admin push (ARC migration 0200).
+// Stored in Supabase (PROD) via the join_waitlist RPC
+// (ARC supabase/migrations/0086_waitlist.sql). The publishable key is public
+// by design, the table is only writable through that function.
+// Same request, success and error states as the previous landing page.
+interface Props { note?: string }
+const { note } = Astro.props;
+---
+<div class="waitlist" id="waitlist">
+  <div data-waitlist-open>
+    <form class="form" data-form="waitlist">
+      <label class="sr-only" for="waitlist-email">Your email</label>
+      <input id="waitlist-email" class="field" required type="email" name="email" placeholder="Your email" autocomplete="email" maxlength="254" />
+      <button type="submit" class="site-btn">Get early access</button>
+    </form>
+    <p class="error" data-waitlist-error role="alert" hidden>Something went wrong. Please try again.</p>
+  </div>
+  <p class="done" data-waitlist-done role="status" hidden tabindex="-1">You're in! We'll email you as soon as the beta opens.</p>
+  {note && <p class="note">{note}</p>}
+</div>
+
+<script>
+  const SUPABASE_URL = 'https://jbcfgxxdbnjtxclygpgm.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_FlWYjGOw7Db-HwB8Exx3VQ_Ds35WLl9';
+
+  const form = document.querySelector<HTMLFormElement>('[data-form="waitlist"]');
+  const open = document.querySelector<HTMLElement>('[data-waitlist-open]');
+  const done = document.querySelector<HTMLElement>('[data-waitlist-done]');
+  const error = document.querySelector<HTMLElement>('[data-waitlist-error]');
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const button = form.querySelector('button');
+    const email = form.elements.namedItem('email') as HTMLInputElement | null;
+    if (!button || !error || !open || !done || !email) return;
+    button.disabled = true;
+    error.hidden = true;
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/join_waitlist`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
+        },
+        body: JSON.stringify({ p_email: email.value }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      open.hidden = true;
+      done.hidden = false;
+      done.focus();
+    } catch {
+      // Network or server error: the message under the form says so, the email stays in the field.
+      error.hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+
+<style>
+  .waitlist { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 12px; }
+  .form { display: flex; flex-wrap: wrap; gap: 8px; }
+  .field {
+    flex: 1 1 220px; min-width: 0; min-height: 54px; padding: 0 16px;
+    border: 0; border-radius: var(--radius-md); background: #fff; color: var(--fg); font-size: 16px;
+  }
+  .field::placeholder { color: var(--fg3); opacity: 1; }
+  .field:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .error { font-size: 14px; font-weight: 700; color: #fff; background: rgba(176, 69, 36, 0.92); padding: 8px 12px; border-radius: var(--radius-sm); margin-top: 8px; }
+  .done { font-size: 16px; font-weight: 700; color: var(--fg); background: #fff; padding: 16px; border-radius: var(--radius-md); }
+  .note { font-size: 13px; color: rgba(255, 255, 255, 0.85); }
+  @media (max-width: 640px) {
+    .form .site-btn { flex: 1 1 100%; }
+    .field { flex-basis: 100%; text-align: center; }
+    .field:focus { text-align: left; }
+  }
+</style>

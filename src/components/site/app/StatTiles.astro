@@ -1,0 +1,28 @@
+---
+// Mirrors ARC components/StatsKit.tsx Tile (the six tiles on the statistics
+// page): label, value with small grey units, one sub line.
+import { STATS_TILES } from '../../../data/landing';
+// "1 h 35 min": units inside the value small and grey, as in the app.
+const parts = (v: string) => v.split(/([a-z]+)/).map((p, i) => ({ text: p, unit: i % 2 === 1 }));
+---
+<div class="tiles">
+  {STATS_TILES.map((t) => (
+    <div class="app-card tile">
+      <p class="eyebrow">{t.label}</p>
+      <p class="value">
+        {parts(t.value).map((p) => (p.unit ? <span class="unit">{p.text}</span> : p.text))}
+        {t.unit && <span class="unit"> {t.unit}</span>}
+      </p>
+      <p class="sub">{t.sub ?? ' '}</p>
+    </div>
+  ))}
+</div>
+
+<style>
+  .tiles { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 16); }
+  .tile { flex: 1 1 calc(50% - var(--u) * 8); min-width: 0; padding: calc(var(--u) * 16); display: flex; flex-direction: column; gap: calc(var(--u) * 6); }
+  .eyebrow { font-size: calc(var(--u) * 10); font-weight: 700; letter-spacing: calc(var(--u) * 0.9); color: var(--fg3); text-transform: uppercase; }
+  .value { font-size: calc(var(--u) * 24); font-weight: 700; letter-spacing: calc(var(--u) * -0.6); color: var(--fg); white-space: nowrap; }
+  .unit { font-size: calc(var(--u) * 12); font-weight: 600; letter-spacing: 0; color: var(--fg3); }
+  .sub { font-size: calc(var(--u) * 11); color: var(--fg3); }
+</style>

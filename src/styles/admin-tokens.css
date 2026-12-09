@@ -1,88 +1,15 @@
-/* Admin design tokens. Mirrors ARC/constants/tokens.ts ("Arc 2.0"),
-   synced 2026-12-09. Scoped to the admin layout (html.arc-admin, set by
-   layouts/AdminShell.astro): public pages keep styles/global.css, which has
-   different values for some of the same names (e.g. --fg-2).
+/* Admin design tokens. The shared Arc 2.0 values (colours, charts, shadows,
+   spacing, radius, font) live in tokens.css, which mirrors
+   ARC/constants/tokens.ts (synced 2026-12-09) and is also used by the public
+   site. This file adds what only the admin uses, scoped to the admin layout
+   (html.arc-admin, set by layouts/AdminShell.astro).
    How to use them: docs/admin-ui.md. */
+@import './tokens.css';
 
 html.arc-admin {
-  /* ---------- Colour ---------- */
-  --bg: #fbfbfb;            /* Page background. */
-  --surface: #ffffff;       /* Cards, sidebar, save bar. */
-  --surface2: #fbfbfb;      /* Field tile fill on a white card. */
-  --fg: #292b2c;            /* Main text. */
-  --fg2: #677782;           /* Secondary text, icons, inactive nav. */
-  --fg3: #6f767b;           /* Meta, helper text, tile labels, group labels. */
-  --border: #dddfdd;        /* Input and search borders at rest. Decorative only. */
-  --hairline: #eceeed;      /* Row dividers inside cards, sidebar edge. Same as ink100. */
-  --brand: #f69175;         /* Coral for bars and tints. Never text. */
-  --action: #c64e2c;        /* Filled primary buttons, links, selected chips, badges. White on it 4.64:1. */
-  --onAction: #ffffff;
-  --accentText: #b04524;    /* Coral text on coral50 (active nav item). */
-  --focus: #c64e2c;         /* Focus and selected borders, 1.5 px. */
-  --scrim: rgba(0, 0, 0, 0.4);
-  --viewerBg: rgba(0, 0, 0, 0.92);
-  --successFill: #33845f;   /* Toast fill, white text. */
-  --successTint: #eaf9f0;
-  --warnFg: #92400e;        /* Warning banner icon, flagged tile label. */
-  --dangerBg: #fdecea;      /* Error state fill. */
-  --dangerFg: #b04524;      /* Danger text buttons, field errors. */
-
-  --ink900: #292b2c;
-  --ink700: #4c5256;        /* Body text on tints (banner, badge). */
-  --ink500: #838b90;
-  --ink400: #aeb4b7;        /* Placeholder text. */
-  --ink300: #c8cccd;        /* Row chevrons. */
-  --ink200: #dddfdd;        /* Disabled fill. */
-  --ink100: #eceeed;        /* Secondary button, segment track, chips at rest, skeleton. */
-  --coral800: #b04524;
-  --coral600: #e8704f;
-  --coral500: #f69175;
-  --coral200: #fbd3c6;
-  --coral50: #fdeee8;       /* Active nav item, suggestion chip, Dropzone badge. */
-  --slate600: #54626c;
-  --slate50: #eef1f3;       /* Tunnel badge. */
-  --green700: #2f7d5b;
-  --green600: #3e9e76;
-  --green500: #4fb286;
-  --amber500: #e3a23e;      /* Warning banner border. */
-  --amber50: #faf0de;       /* Warning banner and flagged tile fill. */
-
   /* Avatar backgrounds behind white initials (each at least 4.5:1), picked from the id. */
   --avatar1: #c64e2c; --avatar2: #4a5568; --avatar3: #2f7d5b; --avatar4: #2b6f8a;
   --avatar5: #a0661a; --avatar6: #54626c; --avatar7: #8a4fa0; --avatar8: #5a6873;
-
-  /* ---------- Charts (lib/charts.ts, Analytics) ---------- */
-  --chartSingle: #f69175;   /* Any chart with one series: bars per period, activity, funnels. */
-  --chartFocus1: #d65f3c;   /* Focus palette, up to 4 categories: the main series (coral). */
-  --chartFocus2: #3e4a52;   /* Focus palette: second series (ink). */
-  --chartFocus3: #5c6b76;   /* Focus palette: third (slate). */
-  --chartFocus4: #7f8c95;   /* Focus palette: fourth or Other (mist). */
-  /* Sunset palette: more than 4 categories, fixed order, never skip a slot. */
-  --chartSeries1: #d65f3c; --chartSeries2: #7462cc; --chartSeries3: #0089a3; --chartSeries4: #b97a12;
-  --chartSeries5: #c2558a; --chartSeries6: #6a8f1f; --chartSeries7: #3a78b5; --chartSeries8: #2e8b63;
-  /* Sequential amounts, light to dark (heatmaps). Dark text on 1 to 3, white text on 4 to 6.
-     1 and 2 are below 3:1 on white, so never the only marker: the number is always printed. */
-  --chartSeq1: #f2a387; --chartSeq2: #e8805f; --chartSeq3: #d65f3c;
-  --chartSeq4: #be4a2b; --chartSeq5: #9a3922; --chartSeq6: #6e2a1a;
-  --chartNone: #dddfdd;     /* None, Others, or "too few to colour". */
-  --chartGrid: #eceeed;     /* Hairline grid and empty bar tracks. */
-
-  /* ---------- Shadow ---------- */
-  --shadow-sm: 0 1px 3px rgba(11, 15, 23, 0.06);     /* Segment thumb, date chip. */
-  --shadow-card: 0 1px 6px rgba(11, 15, 23, 0.035);  /* Every card. Barely there. */
-  --shadow-md: 0 4px 16px rgba(11, 15, 23, 0.06);    /* Toast. */
-  --shadow-lg: 0 12px 32px rgba(11, 15, 23, 0.1);    /* Drawer. */
-
-  /* ---------- Spacing ---------- */
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
-  --s8: 32px; --s10: 40px; --s12: 48px; --s16: 64px;
-
-  /* ---------- Radius ---------- */
-  --radius-xs: 8px;     /* Small elements. */
-  --radius-sm: 12px;    /* Tiles, segment track, row highlight. */
-  --radius-md: 16px;    /* Buttons and banners. */
-  --radius-lg: 20px;    /* Cards. */
-  --radius-pill: 999px; /* Chips, search field, badges, toast. */
 
   /* ---------- Sizes ---------- */
   --sidebar-width: 240px;
@@ -90,7 +17,6 @@ html.arc-admin {
   --focus-border: 1.5px;
 
   /* ---------- Type ---------- */
-  --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --text-page-title: 700 26px/1.3 var(--font-sans);  /* Page title (h1). letter-spacing -0.5px. */
   --text-card-title: 700 16px/1.4 var(--font-sans);  /* Title inside a card. */
   --text-group-label: 700 11px/1.4 var(--font-sans); /* Uppercase sidebar group label. */

@@ -1,0 +1,36 @@
+---
+// Mirrors ARC app/statistics.tsx "Highlights" card: CardTitle + three
+// StatsKit HighlightRow (components/ListRow.tsx, tone "accent").
+import Icon from '../Icon.astro';
+import { STATS_HIGHLIGHTS } from '../../../data/landing';
+---
+<div class="app-card hl">
+  <p class="app-card-title">Highlights</p>
+  <ul>
+    {STATS_HIGHLIGHTS.map((h) => (
+      <li class="row">
+        <span class="lead"><Icon name={h.icon} size={20} strokeWidth={1.8} color="var(--accentText)" class="lead-icon" /></span>
+        <span class="body">
+          <span class="title">{h.label}</span>
+          <span class="meta">{h.meta}</span>
+        </span>
+        <span class="value">{h.value}</span>
+        <Icon name="chevron-right" size={16} strokeWidth={1.8} color="var(--fg3)" class="chev" />
+      </li>
+    ))}
+  </ul>
+</div>
+
+<style>
+  .hl { padding: calc(var(--u) * 20); }
+  .app-card-title { margin-bottom: calc(var(--u) * 12); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .row { display: flex; align-items: center; gap: calc(var(--u) * 12); padding-block: calc(var(--u) * 12); min-height: calc(var(--u) * 56); }
+  .lead { width: calc(var(--u) * 40); height: calc(var(--u) * 40); flex-shrink: 0; border-radius: calc(var(--u) * 12); background: var(--coral50); display: grid; place-items: center; }
+  .lead :global(.lead-icon) { width: calc(var(--u) * 20); height: calc(var(--u) * 20); }
+  .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
+  .title { font-size: calc(var(--u) * 15); line-height: calc(var(--u) * 20); font-weight: 600; color: var(--fg); }
+  .meta { font-size: calc(var(--u) * 12); line-height: calc(var(--u) * 16); color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .value { font-size: calc(var(--u) * 15); font-weight: 700; color: var(--fg); max-width: 45%; text-align: right; white-space: nowrap; }
+  .row :global(.chev) { width: calc(var(--u) * 16); height: calc(var(--u) * 16); flex-shrink: 0; }
+</style>

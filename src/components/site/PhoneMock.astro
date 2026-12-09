@@ -1,0 +1,23 @@
+---
+// An app screenshot (640 x 1385, iPhone) in a dark phone frame, or bare with
+// rounded corners and a soft shadow (frame={false}). Optimised by Astro
+// (webp, two widths, lazy).
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+interface Props { src: ImageMetadata; alt: string; frame?: boolean; maxWidth?: number }
+const { src, alt, frame = true, maxWidth = frame ? 300 : 340 } = Astro.props;
+---
+<div class:list={['mock', { frame }]} style={`--mock-max:${maxWidth}px`}>
+  <Image src={src} alt={alt} widths={[320, 640]} sizes={`(max-width: 640px) 240px, ${maxWidth}px`} loading="lazy" class="shot" />
+</div>
+
+<style>
+  .mock { width: 100%; max-width: var(--mock-max); }
+  .mock :global(.shot) { display: block; width: 100%; height: auto; border-radius: 22px; box-shadow: var(--site-shot-shadow); }
+  .frame { background: var(--site-phone); border-radius: 46px; padding: 9px; box-shadow: 0 24px 48px rgba(11, 15, 23, 0.16); }
+  .frame :global(.shot) { border-radius: 38px; box-shadow: none; }
+  @media (max-width: 640px) {
+    .mock { max-width: min(var(--mock-max), 240px); }
+    .mock:not(.frame) { max-width: min(var(--mock-max), 300px); }
+  }
+</style>

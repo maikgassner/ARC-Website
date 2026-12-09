@@ -1,0 +1,74 @@
+---
+// Mirrors the "Skill profile" card on another jumper's profile
+// (ARC app/skydiver-profile.tsx): CardTitle, then SkillRadarCarousel
+// (slide title, match badge, pager dots) around SkillRadarChart in its
+// two-person mode: you in coral (action), them in slate.
+import { SKILL_MATCH as S } from '../../../data/landing';
+
+// Geometry from components/SkillRadarChart.tsx (points).
+const R_SVG = 220, R_MAX = 84, R_PAD = 36, R_CX = R_SVG / 2, R_CY = R_SVG / 2, R_LVLS = 4;
+const TOTAL = R_SVG + R_PAD * 2;
+const n = S.labels.length;
+const angle = (i: number) => -Math.PI / 2 + (2 * Math.PI * i) / n;
+const pt = (i: number, f: number) => ({ x: R_PAD + R_CX + R_MAX * f * Math.cos(angle(i)), y: R_PAD + R_CY + R_MAX * f * Math.sin(angle(i)) });
+const poly = (fs: number[]) => fs.map((f, i) => { const p = pt(i, f); return `${p.x.toFixed(2)},${p.y.toFixed(2)}`; }).join(' ');
+const rings = Array.from({ length: R_LVLS }, (_, l) => poly(Array(n).fill((l + 1) / R_LVLS)));
+const axes = S.labels.map((_, i) => pt(i, 1));
+const labels = S.labels.map((label, i) => {
+  const a = angle(i);
+  const lift = Math.min(0, Math.sin(a)) * 10;
+  return { label, lx: R_CX + (R_MAX + 22) * Math.cos(a) + R_PAD, ly: R_CY + (R_MAX + 22) * Math.sin(a) + R_PAD + lift };
+});
+const summary = S.labels.map((l, i) => `${l} ${S.mine[i]} and ${S.theirs[i]}`).join(', ');
+---
+<div class="app-card skill">
+  <p class="app-card-title">Skill profile</p>
+  <div class="slide">
+    <p class="slide-title">{S.title}</p>
+    <p class="badge">{S.badge}</p>
+    <div class="chart" role="img" aria-label={`Skill radar, you and ${S.theirName}: ${summary}.`}>
+      <svg viewBox={`0 0 ${TOTAL} ${TOTAL}`} aria-hidden="true">
+        {rings.map((p) => <polygon points={p} fill="none" stroke="var(--ink200)" stroke-width="1" />)}
+        {axes.map((p) => <line x1={R_PAD + R_CX} y1={R_PAD + R_CY} x2={p.x} y2={p.y} stroke="var(--ink200)" stroke-width="1" />)}
+        <polygon points={poly(S.theirs.map((v) => v / 100))} fill="var(--slate500)" fill-opacity="0.12" stroke="var(--slate500)" stroke-width="2" stroke-linejoin="round" />
+        <polygon points={poly(S.mine.map((v) => v / 100))} fill="var(--action)" fill-opacity="0.15" stroke="var(--action)" stroke-width="2" stroke-linejoin="round" />
+        {S.theirs.map((v, i) => { const p = pt(i, v / 100); return <circle cx={p.x} cy={p.y} r="3.5" fill="#fff" stroke="var(--slate500)" stroke-width="2" />; })}
+        {S.mine.map((v, i) => { const p = pt(i, v / 100); return <circle cx={p.x} cy={p.y} r="4" fill="#fff" stroke="var(--action)" stroke-width="2" />; })}
+      </svg>
+      {labels.map(({ label, lx, ly }, i) => (
+        <div class="label" aria-hidden="true" style={`left:${((lx - 36) / TOTAL) * 100}%;top:${((ly - 16) / TOTAL) * 100}%`}>
+          <span class="label-name" set:html={label.replace('/', '/<wbr>')} />
+          <span class="scores"><span class="me">{S.mine[i]}</span><span class="sep"> · </span><span class="them">{S.theirs[i]}</span></span>
+        </div>
+      ))}
+    </div>
+    <div class="legend" aria-hidden="true">
+      <span class="item"><span class="key" style="background:var(--action)"></span>You</span>
+      <span class="item"><span class="key" style="background:var(--slate500)"></span>{S.theirName}</span>
+    </div>
+  </div>
+  <div class="dots" aria-hidden="true">
+    {Array.from({ length: S.slides }, (_, i) => <span class:list={['pdot', { on: i === 0 }]}></span>)}
+  </div>
+</div>
+
+<style>
+  .skill { padding: calc(var(--u) * 16); }
+  .slide { margin-top: calc(var(--u) * 16); display: flex; flex-direction: column; align-items: center; }
+  .slide-title { font-size: calc(var(--u) * 11); font-weight: 700; letter-spacing: calc(var(--u) * 1); color: var(--fg3); text-transform: uppercase; text-align: center; margin-bottom: calc(var(--u) * 8); }
+  .badge { background: var(--coral50); border-radius: 999px; padding: calc(var(--u) * 3) calc(var(--u) * 10); margin-bottom: calc(var(--u) * 8); font-size: calc(var(--u) * 12); font-weight: 700; color: var(--accentText); }
+  .chart { position: relative; width: calc(var(--u) * 292); max-width: 100%; aspect-ratio: 1; }
+  .chart svg { width: 100%; height: 100%; }
+  .label { position: absolute; width: calc(100% * 72 / 292); display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .label-name { font-size: calc(var(--u) * 11); line-height: 1.26; font-weight: 600; color: var(--fg2); }
+  .scores { font-size: calc(var(--u) * 10); line-height: 1.26; font-weight: 600; }
+  .me { color: var(--action); }
+  .sep { color: var(--fg3); }
+  .them { color: var(--slate500); }
+  .legend { display: flex; justify-content: center; gap: calc(var(--u) * 20); margin-top: calc(var(--u) * 4); }
+  .item { display: inline-flex; align-items: center; gap: calc(var(--u) * 6); font-size: calc(var(--u) * 12); font-weight: 600; color: var(--fg2); }
+  .key { width: calc(var(--u) * 10); height: calc(var(--u) * 10); border-radius: calc(var(--u) * 2); }
+  .dots { display: flex; justify-content: center; align-items: center; gap: calc(var(--u) * 6); margin-top: calc(var(--u) * 16); }
+  .pdot { width: calc(var(--u) * 6); height: calc(var(--u) * 6); border-radius: calc(var(--u) * 3); background: var(--ink200); }
+  .pdot.on { width: calc(var(--u) * 16); background: var(--action); }
+</style>

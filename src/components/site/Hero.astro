@@ -1,0 +1,72 @@
+---
+// Full-bleed hero: the photo (optimised, avif/webp, eager + high priority,
+// it's the LCP), a dark shade for the text, title, lead and the waitlist.
+// On narrow screens the photo keeps the jumpers in view (object-position).
+import { Picture } from 'astro:assets';
+import Icon from './Icon.astro';
+import WaitlistForm from './WaitlistForm.astro';
+import hero from '../../assets/site/hero.png';
+---
+<section class="hero" id="top" data-hero aria-labelledby="hero-title">
+  <Picture
+    src={hero}
+    alt="Four freeflyers head-down above the Swiss plateau and a lake"
+    formats={['avif', 'webp']}
+    fallbackFormat="jpg"
+    widths={[640, 960, 1280, 1600, 1920, 2560]}
+    sizes="(max-aspect-ratio: 16/9) 178vh, 100vw"
+    priority
+    class="photo"
+  />
+  <div class="shade" aria-hidden="true"></div>
+  <div class="copy">
+    <h1 id="hero-title">Your digital skydive logbook.</h1>
+    <p class="lead">The skydiving logbook you've been waiting for. Log every jump in seconds, see your season in numbers, watch your skills grow and meet jumpers at every dropzone.</p>
+    <WaitlistForm note="iPhone and Android · January 2027" />
+  </div>
+  <a class="scroll" href="#logbook"><Icon name="arrow-down" size={18} />Scroll to see the app</a>
+</section>
+
+<style>
+  .hero {
+    position: relative; overflow: hidden; color: #fff;
+    height: clamp(640px, 100vh, 900px);
+    background: #2a5591;
+  }
+  .hero :global(.photo) {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: 50% 30%;
+  }
+  .shade {
+    position: absolute; inset: 0;
+    background:
+      linear-gradient(0deg, rgba(10, 22, 48, 0.78) 0%, rgba(10, 22, 48, 0.45) 35%, rgba(10, 22, 48, 0) 60%),
+      linear-gradient(90deg, rgba(10, 22, 48, 0.35) 0%, rgba(10, 22, 48, 0) 45%);
+  }
+  .copy {
+    position: absolute; z-index: 2;
+    left: clamp(24px, 5vw, 80px); bottom: clamp(48px, 10vh, 120px);
+    width: min(520px, calc(100% - 48px));
+    display: flex; flex-direction: column; gap: 20px;
+  }
+  h1 {
+    font-size: var(--site-h1); line-height: 1.1; font-weight: 600; letter-spacing: -0.025em;
+    text-shadow: 0 2px 24px rgba(10, 22, 48, 0.35);
+  }
+  .lead { font-size: var(--site-lead); line-height: 1.6; color: rgba(255, 255, 255, 0.92); text-shadow: 0 1px 12px rgba(10, 22, 48, 0.35); }
+  .scroll {
+    position: absolute; z-index: 2; right: clamp(20px, 5vw, 80px); bottom: 40px;
+    display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.9);
+  }
+  .scroll:hover { color: #fff; }
+
+  @media (max-width: 640px) {
+    .hero { height: clamp(600px, 100svh, 844px); }
+    .hero :global(.photo) { object-position: 68% 50%; }
+    .shade { background: linear-gradient(0deg, rgba(10, 22, 48, 0.82) 0%, rgba(10, 22, 48, 0.55) 42%, rgba(10, 22, 48, 0) 68%); }
+    .copy { left: 20px; right: 20px; width: auto; bottom: 32px; gap: 16px; text-align: center; align-items: center; }
+    h1 { font-size: 34px; line-height: 1.15; }
+    .lead { font-size: 16px; line-height: 1.55; }
+    .scroll { display: none; }
+  }
+</style>

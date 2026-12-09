@@ -1,0 +1,35 @@
+---
+// Three community cards: Home (screen crop), Posts (the real feed post card)
+// and Events (screen crop). Title and text first, then the picture, except
+// on wide screens (three columns) where the picture sits on top as in the
+// design.
+import { Image } from 'astro:assets';
+import PostCard from './app/PostCard.astro';
+import homeCrop from '../../assets/site/home-crop.jpg';
+import eventsCrop from '../../assets/site/events-crop.jpg';
+---
+<ul class="cards">
+  <li class="card">
+    <div class="text"><h3 class="title">Home</h3><p class="desc">Friends and your dropzones in one feed.</p></div>
+    <div class="media"><Image src={homeCrop} alt="Home screen: upcoming events at your dropzones, a XMAS Boogie at Skydive Spain" widths={[320, 640]} sizes="(max-width: 640px) 90vw, 360px" loading="lazy" class="crop" /></div>
+  </li>
+  <li class="card">
+    <div class="text"><h3 class="title">Posts</h3><p class="desc">Photos and stories after the jump, with likes and comments.</p></div>
+    <div class="media app-scope"><PostCard /></div>
+  </li>
+  <li class="card">
+    <div class="text"><h3 class="title">Events</h3><p class="desc">Boogies, camps and competitions at your dropzones, and who's going.</p></div>
+    <div class="media"><Image src={eventsCrop} alt="Events list: XMAS Boogie at Skydive Spain and at Skydive Sardegna in December 2026" widths={[320, 640]} sizes="(max-width: 640px) 90vw, 360px" loading="lazy" class="crop" /></div>
+  </li>
+</ul>
+
+<style>
+  .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 40px 20px; align-items: start; }
+  .card { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .title { font-size: 20px; font-weight: 600; letter-spacing: -0.3px; line-height: 1.3; }
+  .desc { margin-top: 4px; font-size: 15px; line-height: 1.5; color: var(--fg2); }
+  .media :global(.crop) { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; object-position: top; border-radius: 22px; background: var(--site-media); box-shadow: var(--site-shot-shadow); }
+  @media (min-width: 1000px) {
+    .media { order: -1; }
+  }
+</style>

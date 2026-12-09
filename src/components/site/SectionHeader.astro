@@ -1,0 +1,24 @@
+---
+// Eyebrow, h2 and lead paragraph(s) (default slot) of a section.
+// center: centred block (Contact). onDark: colours for the dark Weather band.
+interface Props { eyebrow: string; title: string; id?: string; center?: boolean; onDark?: boolean; class?: string }
+const { eyebrow, title, id, center = false, onDark = false, class: cls } = Astro.props;
+---
+<div class:list={['head', cls, { center, 'on-dark': onDark }]}>
+  <p class="site-eyebrow eyebrow">{eyebrow}</p>
+  <h2 class="site-h2" id={id}>{title}</h2>
+  <slot />
+</div>
+
+<style>
+  .head { display: flex; flex-direction: column; gap: 16px; }
+  .head :global(.site-lead + .site-lead) { margin-top: -4px; }
+  .center { align-items: center; text-align: center; }
+  .center :global(.site-lead) { margin-inline: auto; }
+  .on-dark .eyebrow { color: var(--site-eyebrow-on-dark); }
+  .on-dark :global(.site-lead) { color: rgba(255, 255, 255, 0.78); }
+  @media (max-width: 640px) {
+    .head { align-items: center; text-align: center; }
+    .head :global(.site-lead) { margin-inline: auto; }
+  }
+</style>

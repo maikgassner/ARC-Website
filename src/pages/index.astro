@@ -1,608 +1,169 @@
 ---
-// Landing page — rebuilt from the Claude Design export (ARC/docs/ARC Website v2.html).
-// Own nav/footer instead of the Base layout; the legal + support pages keep Base.
-import '../styles/landing.css';
-import { SITE } from '../data/site';
-import PhoneScreens from '../components/PhoneScreens.astro';
-const L = (name: string) => `/img/landing/${name}`;
-const year = new Date().getFullYear();
+// Landing page, redesign 2026-12-09 (reference: "website redesign (web).html").
+// Built from src/components/site/ (docs/site-ui.md). The legal and support
+// pages keep layouts/Base.astro.
+import SiteLayout from '../layouts/SiteLayout.astro';
+import Hero from '../components/site/Hero.astro';
+import StatStrip from '../components/site/StatStrip.astro';
+import SectionHeader from '../components/site/SectionHeader.astro';
+import FeatureRow from '../components/site/FeatureRow.astro';
+import MediaCard from '../components/site/MediaCard.astro';
+import PhoneMock from '../components/site/PhoneMock.astro';
+import CalloutBar from '../components/site/CalloutBar.astro';
+import StatsCards from '../components/site/StatsCards.astro';
+import SkillProfileCard from '../components/site/app/SkillProfileCard.astro';
+import WeatherCards from '../components/site/WeatherCards.astro';
+import CommunityCards from '../components/site/CommunityCards.astro';
+import AboutSection from '../components/site/AboutSection.astro';
+import ContactForm from '../components/site/ContactForm.astro';
+
+import logJump from '../assets/site/log-jump.jpg';
+import logbook from '../assets/site/logbook.jpg';
+import importExport from '../assets/site/import-export.jpg';
+import editLogbook from '../assets/site/edit-logbook.jpg';
+import mapHohenems from '../assets/site/map-hohenems.jpg';
+import jumperProfile from '../assets/site/jumper-profile.jpg';
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'MobileApplication',
+  name: 'Arc',
+  alternateName: 'Arc Skydiving Logbook',
+  description: 'Digital skydiving logbook and community app: log skydives and wind tunnel sessions, see your statistics, get jumps signed, scan paper logbooks with AI, track your skills and check dropzone weather.',
+  applicationCategory: 'SportsApplication',
+  operatingSystem: 'iOS',
+  url: 'https://www.logwitharc.app/',
+  image: 'https://www.logwitharc.app/img/arc-icon-512.png',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'CHF' },
+  keywords: 'skydiving logbook, digital logbook, skydive app, dropzone weather, wind tunnel logbook',
+};
 ---
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="google-site-verification" content="efMMMnTlgXCI1sxavipL2tmjUskFuEn-c40bKq1AGa8">
-  <title>Arc Skydiving Logbook</title>
-  <meta name="description" content="Arc is the digital skydiving logbook for iPhone: log skydives and tunnel time, see your statistics, get jumps signed, scan your paper logbook with AI and check dropzone weather.">
-  <!-- Ignored by Google, still read by some other search engines. -->
-  <meta name="keywords" content="skydiving, skydiving logbook, skydive logbook, digital logbook, digital skydiving logbook, skydiving app, skydive app, logbook app, jump log, jump logbook, parachuting logbook, skydiver, skydiving community, dropzone, dropzone weather, winds aloft, wind tunnel, indoor skydiving, tunnel logbook, bodyflight, freefly, wingsuit, canopy, jump signature, AFF, skydiving license, TestFlight beta">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Arc">
-  <meta property="og:title" content="Arc Skydiving Logbook">
-  <meta property="og:description" content="Log every jump in seconds, get it signed by licensed skydivers, scan old logbooks with AI and check the weather at your dropzone.">
-  <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Arc Skydiving Logbook">
-  <meta name="twitter:description" content="Log every jump in seconds, get it signed by licensed skydivers, scan old logbooks with AI and check the weather at your dropzone.">
-  <meta name="twitter:image" content="https://www.logwitharc.app/img/arc-icon-512.png">
+<SiteLayout
+  title="Arc Skydiving Logbook"
+  description="Arc is the digital skydiving logbook for iPhone: log skydives and tunnel time, see your statistics, get jumps signed, scan your paper logbook with AI and check dropzone weather."
+  ogDescription="Log every jump in seconds, get it signed by licensed skydivers, scan old logbooks with AI and check the weather at your dropzone."
+  keywords="skydiving, skydiving logbook, skydive logbook, digital logbook, digital skydiving logbook, skydiving app, skydive app, logbook app, jump log, jump logbook, parachuting logbook, skydiver, skydiving community, dropzone, dropzone weather, winds aloft, wind tunnel, indoor skydiving, tunnel logbook, bodyflight, freefly, wingsuit, canopy, jump signature, AFF, skydiving license, TestFlight beta"
+>
   <!-- Structured data: tells search engines this page is about an iOS app. -->
-  <script type="application/ld+json" set:html={JSON.stringify({
-    '@context': 'https://schema.org',
-    '@type': 'MobileApplication',
-    name: 'Arc',
-    alternateName: 'Arc Skydiving Logbook',
-    description: 'Digital skydiving logbook and community app: log skydives and wind tunnel sessions, see your statistics, get jumps signed, scan paper logbooks with AI, track your skills and check dropzone weather.',
-    applicationCategory: 'SportsApplication',
-    operatingSystem: 'iOS',
-    url: 'https://www.logwitharc.app/',
-    image: 'https://www.logwitharc.app/img/arc-icon-512.png',
-    offers: { '@type': 'Offer', price: '0', priceCurrency: 'CHF' },
-    keywords: 'skydiving logbook, digital logbook, skydive app, dropzone weather, wind tunnel logbook',
-  })} />
-  <link rel="canonical" href="https://www.logwitharc.app/">
-  <meta property="og:url" content="https://www.logwitharc.app/">
-  <meta property="og:image" content="https://www.logwitharc.app/img/arc-icon-512.png">
-  <meta name="theme-color" content="#b23a22">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="icon" type="image/png" sizes="48x48" href="/favicon.png">
-  <link rel="apple-touch-icon" href="/img/arc-icon-512.png">
-  <link rel="preload" href="/fonts/jakarta-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <!-- Vercel Web Analytics: visits without cookies (privacy policy says so). -->
-  <script is:inline>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
-  <script is:inline defer src="/_vercel/insights/script.js"></script>
-</head>
-<body>
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
 
-<!-- ============================ HERO ============================ -->
-<header id="home" class="hero">
-  <div class="glow"></div>
-  <div class="announce"><span class="dot"></span>Going live on iOS in January 2027, Android follows soon after!</div>
+  <Hero />
+  <StatStrip />
 
-  <nav class="nav wrap">
-    <a href="#home" class="brand" aria-label="Arc">
-      <svg viewBox="0 0 60.06 60.06" width="32" height="32" aria-hidden="true"><rect width="60.06" height="60.06" rx="14" fill="rgba(255,255,255,.16)"/><path d="M51.4,42.07c-2.88-.14-8.31-12.01-21.36-12.01-13.85,0-19.6,12.22-21.21,12.22-4.81,0,8.18-24.5,21.31-24.5s25.48,24.5,21.26,24.29Z" fill="#fff"/></svg>
-      <span>Arc</span>
-    </a>
-    <div class="nav-links">
-      <a href="#home" class="active">Home</a>
-      <a href="#what-is-arc">What is Arc</a>
-      <a href="#about">About us</a>
-      <a href="#contact">Contact</a>
+  <!-- Logbook -->
+  <section class="wrap site-section stack" id="logbook" aria-labelledby="logbook-title">
+    <SectionHeader eyebrow="Logbook" title="Every jump, neatly recorded." id="logbook-title">
+      <p class="site-lead">Date, dropzone, gear, discipline, exit altitude, freefall time and much more. Tunnel sessions with flight time, coach and wind speed.</p>
+    </SectionHeader>
+    <div class="rows">
+      <FeatureRow mediaSide="left">
+        <h3 class="site-h3">Log every jump in seconds.</h3>
+        <p class="site-lead">Date, dropzone, gear, discipline, exit altitude, freefall time and much more. Tunnel sessions with flight time, coach and wind speed.</p>
+        <MediaCard slot="media"><PhoneMock src={logJump} alt="Log a jump form with date, rig, dropzone, aircraft, exit and discipline" /></MediaCard>
+      </FeatureRow>
+      <FeatureRow mediaSide="right">
+        <h3 class="site-h3">Your logbook</h3>
+        <p class="site-lead">Jump number, discipline and dropzone, sorted by month. Search, filter and find any jump in seconds.</p>
+        <p class="site-lead">Skydives and tunnel sessions sit side by side, each with all its details. Tap a jump to see everything you logged, change it or ask someone to sign it.</p>
+        <MediaCard slot="media"><PhoneMock src={logbook} alt="Skydive log with jumps No. 952 to No. 945" /></MediaCard>
+      </FeatureRow>
+      <FeatureRow mediaSide="left">
+        <h3 class="site-h3">Import &amp; export</h3>
+        <p class="site-lead">Got 1,000 jumps to catch up on? No problem. The AI import scans your old logbooks, even handwritten ones. No need to do it all at once: scan a few pages whenever you have time.</p>
+        <p class="site-lead">Using another logbook app or a spreadsheet? Import your whole log as an Excel or CSV file in seconds.</p>
+        <MediaCard slot="media"><PhoneMock src={importExport} frame={false} alt="Import and export options for the logbook" /></MediaCard>
+      </FeatureRow>
+      <FeatureRow mediaSide="right">
+        <h3 class="site-h3">Fix your logbook by talking to Arc.</h3>
+        <p class="site-lead">After an import, 30 jumps ended up at the wrong dropzone? Or your gear is missing on half your jumps? We've got your back. Just chat with Arc and say what isn't right, in your own words, typed or spoken.</p>
+        <p class="site-lead">Arc finds the jumps and suggests the changes. You see every one before it's saved, approve it with one tap, and your logbook is up to date again. Changed your mind? Undo it right after.</p>
+        <MediaCard slot="media"><PhoneMock src={editLogbook} frame={false} alt="Edit logbook chat with suggested fixes" /></MediaCard>
+      </FeatureRow>
     </div>
-    <a href="#waitlist" class="nav-cta"><span class="dot"></span>Join the beta</a>
-  </nav>
+    <CalloutBar icon="pen-line" title="Sign a jump.">Licensed skydivers from the Arc community sign your jumps right in the app, in just a couple of taps.</CalloutBar>
+  </section>
 
-  <div class="hero-body wrap">
-    <div class="overline">Logbook · Statistics · Skill profile</div>
-    <h1>Your digital skydive logbook.</h1>
-    <p class="hero-lede">The skydiving logbook you've been waiting for. Log every jump in seconds, see your season in numbers, watch your skills grow and meet jumpers at every dropzone.</p>
+  <!-- Statistics -->
+  <section class="wrap site-section" id="statistics" aria-labelledby="statistics-title">
+    <FeatureRow mediaSide="right" wideMedia>
+      <SectionHeader eyebrow="Statistics" title="Your season in numbers." id="statistics-title">
+        <p class="site-lead">Jumps per month next to the same time last year, the disciplines you fly most, your freefall time, dropzones and every jump day on a calendar. Pick a range, from this month to a whole season, and tap a discipline or dropzone to see just those jumps.</p>
+        <p class="site-lead">Tunnel time gets the same treatment: flight time, what you flew, sessions and coaching. Share it as a story or a post in one tap.</p>
+      </SectionHeader>
+      <StatsCards slot="media" />
+    </FeatureRow>
+  </section>
 
-    <div id="waitlist" class="waitlist">
-      <div data-waitlist-open>
-        <form class="waitlist-form" data-form="waitlist">
-          <input required type="email" name="email" placeholder="Your email" aria-label="Your email">
-          <button type="submit" class="btn-coral">Get early access</button>
-        </form>
-        <p class="waitlist-note">Join our closed testing group: use Arc before launch and help shape it with your feedback.</p>
-        <p class="waitlist-error" data-waitlist-error hidden>Something went wrong. Please try again.</p>
-      </div>
-      <div class="waitlist-done" data-waitlist-done hidden>You're in! We'll email you as soon as the beta opens.</div>
+  <!-- Skill match -->
+  <section class="wrap site-section" id="skill-match" aria-labelledby="skill-title">
+    <FeatureRow mediaSide="left">
+      <SectionHeader eyebrow="Skill match" title="Find jumpers who fly like you." id="skill-title">
+        <p class="site-lead">Your skills as radar charts for the sky and the tunnel. See how they line up with friends and jumpers around you. Because what's better than a great 2-way with a friend who flies at your level?</p>
+      </SectionHeader>
+      <MediaCard slot="media"><div class="app-scope skill-scope"><SkillProfileCard /></div></MediaCard>
+    </FeatureRow>
+  </section>
+
+  <!-- Map -->
+  <section class="wrap site-section" id="map" aria-labelledby="map-title">
+    <FeatureRow mediaSide="right">
+      <SectionHeader eyebrow="Map" title="Dropzones and tunnels worldwide." id="map-title">
+        <p class="site-lead">320+ dropzones and 80+ wind tunnels, with more added all the time. Filter by type, save your favourites and see exit altitude, fleet, guest ticket price and today's jumping hours at a glance.</p>
+      </SectionHeader>
+      <MediaCard slot="media"><PhoneMock src={mapHohenems} alt="Map with the Skydive Hohenems preview card" /></MediaCard>
+    </FeatureRow>
+  </section>
+
+  <!-- Weather (dark) -->
+  <section class="weather on-dark" id="weather" aria-labelledby="weather-title">
+    <div class="wrap weather-inner">
+      <SectionHeader eyebrow="Weather" title="The weather, before you drive out." id="weather-title" onDark class="weather-head">
+        <p class="site-lead">Every dropzone has its own page: 5-day forecast with hour-by-hour ground wind, winds aloft and temperatures by altitude, a cloud profile against your exit altitude and, for Alpine dropzones, the Föhn trend. Plus the facilities on site.</p>
+      </SectionHeader>
+      <WeatherCards />
     </div>
+  </section>
 
-    <div class="hero-phones">
-      <div class="phone"><img src="/img/landing/logbook.jpg" alt="Logbook" width="640" height="1385"></div>
-      <div class="phone center"><img src="/img/landing/profile.jpg" alt="Profile" width="640" height="1385"></div>
-      <div class="phone"><img src="/img/landing/map-hero.jpg" alt="Map" width="640" height="1385"></div>
+  <!-- Community -->
+  <section class="wrap site-section stack" id="community" aria-labelledby="community-title">
+    <SectionHeader eyebrow="Community" title="Together in the sky." id="community-title">
+      <p class="site-lead">Your home feed shows your friends' posts with photos, likes and comments. Events nearby and at your favourite dropzones show up right on your home screen, and you can post your own public or private events.</p>
+    </SectionHeader>
+    <CommunityCards />
+  </section>
+
+  <!-- Documents -->
+  <section class="wrap site-section" id="documents" aria-labelledby="documents-title">
+    <FeatureRow mediaSide="left">
+      <SectionHeader eyebrow="Documents" title="All your information in just one click." id="documents-title">
+        <p class="site-lead">Licence and ratings, your rigs, liability and medical insurance in one place. Take a photo and Arc reads the details for you. Arc shows you when a reserve repack or AAD service is coming up, so you're never grounded at the manifest. And at a new dropzone, your whole profile goes out as one signed PDF.</p>
+      </SectionHeader>
+      <MediaCard slot="media"><PhoneMock src={jumperProfile} alt="Skydiver profile as a one-page PDF ready to sign" /></MediaCard>
+    </FeatureRow>
+  </section>
+
+  <AboutSection />
+
+  <!-- Contact -->
+  <section class="contact" id="contact" aria-labelledby="contact-title">
+    <div class="wrap contact-inner">
+      <SectionHeader eyebrow="Contact" title="Get in touch." id="contact-title" center>
+        <p class="site-lead">Questions, ideas or feedback? Write to us, we read every message.</p>
+      </SectionHeader>
+      <ContactForm />
     </div>
-  </div>
-</header>
+  </section>
+</SiteLayout>
 
-<main>
-<!-- ======================= APP PREVIEW ======================= -->
-<section id="what-is-arc" class="preview wrap" aria-label="Arc in action">
-  <div class="feature">
-    <div class="feature-text end">
-      <div class="overline">See it in action</div>
-      <h2 class="section-title">Arc at a glance.</h2>
-      <p class="lede">See what your friends are up to, find a dropzone on the map, check its jumping hours and the weather, see your statistics, watch your profile grow and log your next jump. Straight from the airfield.</p>
-    </div>
-    <div class="stage left-glow">
-      <div class="phone">
-        <video data-preview autoplay muted loop playsinline preload="auto" poster="/img/landing/app-preview-poster.jpg" style="background: #fafafa url(/img/landing/app-preview-poster.jpg) center / cover" width="372" height="804" aria-label="Arc app preview: home feed, map, dropzone page and weather, logbook, statistics, profile, documents and logging a jump">
-          <source src="/img/landing/app-preview.mp4" type="video/mp4">
-        </video>
-        <button type="button" class="play-btn" data-play hidden aria-label="Play the app preview">
-          <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
-        </button>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ======================= ABOUT ARC / FEATURES ======================= -->
-<section id="mission" class="mission wrap">
-  <div class="mission-head">
-    <div>
-      <div class="overline">About Arc · Our mission</div>
-      <h2 class="section-title">The logbook that keeps up with you.</h2>
-    </div>
-    <p class="lede">Paper logbooks get lost, spreadsheets are a chore. Arc turns every jump into a clean record and shows you where you stand: across disciplines, dropzones and years.</p>
-  </div>
-
-  <div class="features">
-
-    <!-- 01 Logbook -->
-    <div class="feature" data-tabs>
-      <div class="stage">
-        <PhoneScreens screens={[
-          { id: 'logbook', alt: 'Skydive logbook', src: L('logbook.jpg') },
-          { id: 'import', alt: 'Import and export your logbook', src: L('import-export.jpg') },
-        ]} />
-      </div>
-      <div class="feature-text">
-        <div class="kicker">01 — Logbook</div>
-        <h3>Every jump, neatly recorded.</h3>
-        <p class="lede">Jump number, discipline and dropzone, sorted by month. Search, filter and find any jump in seconds.</p>
-        <p class="lede">Got 1,000 jumps to catch up on? No problem. The AI import scans your old logbooks, even handwritten ones. No need to do it all at once: scan a few pages whenever you have time.</p>
-        <p class="lede">Using another logbook app or a spreadsheet? Import your whole log as an Excel or CSV file in seconds.</p>
-        <p class="lede">Need a signature? With Sign a jump, licensed skydivers from the Arc community sign your jumps right in the app, in a couple of taps.</p>
-        <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-screen="logbook">Logbook</button>
-          <button role="tab" aria-selected="false" data-screen="import">Import &amp; export</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 02 Logging -->
-    <div class="feature" data-tabs>
-      <div class="feature-text end">
-        <div class="kicker">02 — Logging</div>
-        <h3>Logged before your canopy's packed.</h3>
-        <p class="lede">Date, dropzone, gear, discipline, exit altitude, freefall time and much more. Tunnel sessions with flight time, coach and wind speed.</p>
-        <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-screen="logjump">Skydive</button>
-          <button role="tab" aria-selected="false" data-screen="logtun">Tunnel</button>
-        </div>
-      </div>
-      <div class="stage left-glow">
-        <PhoneScreens screens={[
-          { id: 'logjump', alt: 'Log a jump', page: 'logjump' },
-          { id: 'logtun', alt: 'Log tunnel time', page: 'logtun' },
-        ]} />
-      </div>
-    </div>
-
-    <!-- 03 Edit logbook -->
-    <div class="feature">
-      <div class="stage">
-        <div class="phone"><img src="/img/landing/edit-logbook.jpg" alt="Edit logbook: chat with Arc" width="640" height="1385" loading="lazy"></div>
-      </div>
-      <div class="feature-text">
-        <div class="kicker">03 — Edit logbook</div>
-        <h3>Fix your logbook by talking to Arc.</h3>
-        <p class="lede">After an import, 30 jumps ended up at the wrong dropzone? Or your gear is missing on half your jumps? We've got your back. Just chat with Arc and say what isn't right, in your own words, typed or spoken.</p>
-        <p class="lede">Arc finds the jumps and suggests the changes. You see every one before it's saved, approve it with one tap, and your logbook is up to date again. Changed your mind? Undo it right after.</p>
-      </div>
-    </div>
-
-    <!-- 04 Statistics -->
-    <div class="feature" data-tabs>
-      <div class="feature-text end">
-        <div class="kicker">04 — Statistics</div>
-        <h3>Your season in numbers.</h3>
-        <p class="lede">Jumps per month next to the same time last year, the disciplines you fly most, your freefall time, dropzones and every jump day on a calendar. Pick a range, from this month to a whole season, and tap a discipline or dropzone to see just those jumps.</p>
-        <p class="lede">Tunnel time gets the same treatment: flight time, what you flew, sessions and coaching. Share it as a story or a post in one tap.</p>
-        <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-screen="stats" data-y="0">Overview</button>
-          <button role="tab" aria-selected="false" data-screen="stats" data-y="3575">Activity</button>
-          <button role="tab" aria-selected="false" data-screen="stats" data-y="5382">Dropzones</button>
-          <button role="tab" aria-selected="false" data-screen="stats" data-y="7429">Gear</button>
-          <button role="tab" aria-selected="false" data-screen="stats-tunnel">Tunnel</button>
-        </div>
-      </div>
-      <div class="stage left-glow">
-        <PhoneScreens screens={[
-          { id: 'stats', alt: 'Statistics', page: 'stats' },
-          { id: 'stats-tunnel', alt: 'Tunnel statistics', src: L('stats-tunnel.jpg') },
-        ]} />
-      </div>
-    </div>
-
-    <!-- 05 Skill profile -->
-    <div class="feature" data-tabs>
-      <div class="stage">
-        <PhoneScreens screens={[
-          { id: 'profile', alt: 'Profile with the skill profile', page: 'profile' },
-          { id: 'skill-indoor', alt: 'Skill profile: Bodyfly Indoor', src: L('skill-indoor.jpg') },
-          { id: 'skill-canopy', alt: 'Skill profile: Canopy', src: L('skill-canopy.jpg') },
-          { id: 'skill-match', alt: 'Skill match with a friend', src: L('skill-match.jpg') },
-        ]} />
-      </div>
-      <div class="feature-text">
-        <div class="kicker">05 — Skill profile</div>
-        <h3>Watch yourself grow.</h3>
-        <p class="lede">Your skills as radar charts for the sky and the tunnel, plus your air time in freefall and indoors.</p>
-        <p class="lede">See how your skills line up with friends and jumpers around you. Because what's better than a great 2-way with a friend who flies at your level?</p>
-        <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-screen="profile" data-y="1386">Bodyfly Sky</button>
-          <button role="tab" aria-selected="false" data-screen="skill-indoor">Bodyfly Indoor</button>
-          <button role="tab" aria-selected="false" data-screen="skill-canopy">Canopy</button>
-          <button role="tab" aria-selected="false" data-screen="skill-match">Skill match</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 06 Map -->
-    <div class="feature" data-tabs>
-      <div class="feature-text end">
-        <div class="kicker">06 — Map</div>
-        <h3>Dropzones and tunnels worldwide.</h3>
-        <p class="lede">320+ dropzones and 80+ wind tunnels on the map, with more added all the time. Filter by type and save your favourites for the next trip.</p>
-        <p class="lede">Every dropzone at a glance: exit altitude, fleet, guest ticket price and today's jumping hours.</p>
-        <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-screen="map">Map</button>
-          <button role="tab" aria-selected="false" data-screen="dz-preview">Dropzone preview</button>
-          <button role="tab" aria-selected="false" data-screen="dz" data-y="0">Dropzone page</button>
-        </div>
-      </div>
-      <div class="stage left-glow">
-        <PhoneScreens screens={[
-          { id: 'map', alt: 'Map', src: L('map.jpg') },
-          { id: 'dz-preview', alt: 'Dropzone preview on the map', src: L('dz-preview.jpg') },
-          { id: 'dz', alt: 'Dropzone page', page: 'dz' },
-        ]} />
-      </div>
-    </div>
-
-    <!-- 07 Dropzone details -->
-    <div class="feature" data-tabs>
-      <div class="stage">
-        <PhoneScreens screens={[
-          { id: 'dz', alt: 'Dropzone weather', page: 'dz' },
-          { id: 'dz-day', alt: 'Hour by hour forecast', src: L('dz-day.jpg') },
-        ]} />
-      </div>
-      <div class="feature-text">
-        <div class="kicker">07 — Dropzone details</div>
-        <h3>The weather, before you drive out.</h3>
-        <p class="lede">Every dropzone has its own page: 5-day forecast with hour-by-hour ground wind, winds aloft and temperatures by altitude, a cloud profile showing cloud base against your exit altitude and, for Alpine dropzones, the Föhn trend. Plus the facilities on site.</p>
-        <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-screen="dz" data-y="4161">Weather &amp; winds aloft</button>
-          <button role="tab" aria-selected="false" data-screen="dz" data-y="6114">Clouds</button>
-          <button role="tab" aria-selected="false" data-screen="dz-day">Hour by hour</button>
-          <button role="tab" aria-selected="false" data-screen="dz" data-y="7107">Föhn</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 08 Community -->
-    <div class="feature" data-tabs>
-      <div class="feature-text end">
-        <div class="kicker">08 — Community</div>
-        <h3>Together in the sky.</h3>
-        <p class="lede">Your home feed shows your friends' posts with photos, likes and comments. Events nearby and at your favourite dropzones show up right on your home screen, and you can post your own public or private events.</p>
-        <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-screen="feed">Home</button>
-          <button role="tab" aria-selected="false" data-screen="post">Post</button>
-          <button role="tab" aria-selected="false" data-screen="events">Events</button>
-          <button role="tab" aria-selected="false" data-screen="event">Event page</button>
-        </div>
-      </div>
-      <div class="stage left-glow">
-        <PhoneScreens screens={[
-          { id: 'feed', alt: 'Home with to-dos, events and your friends\' posts', page: 'feed' },
-          { id: 'post', alt: 'Post', src: L('post.jpg') },
-          { id: 'events', alt: 'Events', src: L('events.jpg') },
-          { id: 'event', alt: 'Event page', src: L('event.jpg') },
-        ]} />
-      </div>
-    </div>
-
-    <!-- 09 Documents -->
-    <div class="feature" data-tabs>
-      <div class="stage">
-        <PhoneScreens screens={[
-          { id: 'profile', alt: 'Profile with your documents', page: 'profile' },
-          { id: 'license', alt: 'Licence and ratings', src: L('license.jpg') },
-          { id: 'rigs', alt: 'My rigs', src: L('rigs.jpg') },
-          { id: 'rig', alt: 'Rig details with reserve repack and AAD', src: L('rig.jpg') },
-        ]} />
-      </div>
-      <div class="feature-text">
-        <div class="kicker">09 — Documents</div>
-        <h3>Your papers, always at hand.</h3>
-        <p class="lede">Licence and ratings, your rigs, liability and medical insurance in one place. Take a photo and Arc reads the details for you.</p>
-        <p class="lede">Arc shows you when a reserve repack or AAD service is coming up, so you're never grounded at the manifest.</p>
-        <div class="tabs" role="tablist">
-          <button role="tab" aria-selected="true" data-screen="profile" data-y="2570">Documents</button>
-          <button role="tab" aria-selected="false" data-screen="license">Licence</button>
-          <button role="tab" aria-selected="false" data-screen="rigs">My rigs</button>
-          <button role="tab" aria-selected="false" data-screen="rig">Rig details</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 10 Jumper profile -->
-    <div class="feature">
-      <div class="feature-text end">
-        <div class="kicker">10 — Jumper profile</div>
-        <h3>Done with registration forms.</h3>
-        <p class="lede">Tired of filling in the same form at every new dropzone? Arc turns your whole skydiver profile into a one-page PDF: licence, insurance, emergency contact, rig and what's due.</p>
-        <p class="lede">Sign it with your finger and send it to the dropzone in one tap, or print it before you go.</p>
-      </div>
-      <div class="stage left-glow">
-        <div class="phone"><img src="/img/landing/jumper-profile.jpg" alt="Jumper profile PDF" width="640" height="1385" loading="lazy"></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ============================ ABOUT US ============================ -->
-<section id="about" class="about wrap">
-  <div class="about-grid">
-    <div>
-      <div class="overline">About us</div>
-      <h2 class="section-title">By skydivers, for skydivers.</h2>
-      <p class="lede">Arc comes from Liechtenstein, a country smaller than most jump runs. Our ambitions are bigger. We're skydivers building the logbook we always wanted, so stay tuned and follow along.</p>
-    </div>
-    <div class="photo-slot portrait"><img src="/img/landing/team.jpg" alt="The Arc team" width="1170" height="1458" loading="lazy"></div>
-  </div>
-</section>
-</main>
-
-<!-- ============================ CONTACT ============================ -->
-<section id="contact" class="contact">
-  <div class="contact-card">
-    <div class="glow"></div>
-    <div class="contact-grid">
-      <div>
-        <div class="overline">Contact</div>
-        <h2>Say hello.</h2>
-        <p class="contact-lede">Questions or feedback? Write to us.</p>
-      </div>
-
-      <form class="contact-form" data-form="contact" data-key={SITE.web3formsKey}>
-        <div class="row">
-          <input required name="name" placeholder="Name" aria-label="Name" maxlength="120">
-          <input required type="email" name="email" placeholder="Email" aria-label="Email" maxlength="254">
-        </div>
-        <textarea required name="message" placeholder="Your message" rows="5" aria-label="Your message" maxlength="5000"></textarea>
-        <!-- Honeypot: hidden from people, bots tick it and get dropped by Web3Forms -->
-        <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <button type="submit" class="btn-coral">Send message</button>
-        <p class="contact-error" data-contact-error hidden>Couldn't send your message. Please try again in a moment.</p>
-      </form>
-
-      <div class="contact-done" data-contact-done hidden>
-        <strong>Thanks, got it.</strong>
-        <p>We usually reply within two days.</p>
-        <button type="button" data-contact-reset>New message</button>
-      </div>
-    </div>
-  </div>
-
-  <footer class="footer">
-    <a href="#home" class="brand" aria-label="Arc">
-      <svg viewBox="0 0 60.06 60.06" width="26" height="26" aria-hidden="true"><defs><linearGradient id="arcft" x1="30" y1="63" x2="30" y2="-70" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8f0000"/><stop offset=".63" stop-color="#ffa54e"/></linearGradient></defs><rect width="60.06" height="60.06" rx="13" fill="url(#arcft)"/><path d="M51.4,42.07c-2.88-.14-8.31-12.01-21.36-12.01-13.85,0-19.6,12.22-21.21,12.22-4.81,0,8.18-24.5,21.31-24.5s25.48,24.5,21.26,24.29Z" fill="#fff"/></svg>
-      <span>Arc</span>
-    </a>
-    <div class="footer-links">
-      <a href="#home">Home</a>
-      <a href="#what-is-arc">What is Arc</a>
-      <a href="#about">About us</a>
-      <a href="#contact">Contact</a>
-      <a href="/support">Support</a>
-      <a href="/privacy">Privacy</a>
-      <a href="/terms">Terms</a>
-      <a href="/imprint">Imprint</a>
-    </div>
-    <div>© {year} Arc</div>
-  </footer>
-</section>
-
-<script>
-  // "What is Arc": the video stage centred in the window (CSS anchors only
-  // align to the top), also when the page opens with #what-is-arc.
-  const centreVideo = (smooth: boolean) =>
-    document.querySelector('#what-is-arc .stage')?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
-  document.querySelectorAll<HTMLAnchorElement>('a[href="#what-is-arc"]').forEach((a) => a.addEventListener('click', (e) => {
-    e.preventDefault();
-    history.replaceState(null, '', '#what-is-arc');
-    centreVideo(true);
-  }));
-  if (location.hash === '#what-is-arc') requestAnimationFrame(() => centreVideo(false));
-
-// Arc website — tab switching for the feature screenshots + form states.
-
-// App preview video: plays only while on screen; with reduced motion it
-// stays on its poster frame.
-// It starts loading a screen before it's reached, so playback doesn't open on
-// a black frame while the file is still coming in; the poster also sits
-// behind it as background.
-// Starts by itself (native autoplay: muted + playsinline, the one Safari
-// reliably honours; a script-driven load() + play() didn't start there),
-// pauses off-screen and resumes when back in view. If it can't play (Low
-// Power Mode, Reduce Motion, autoplay blocked) a play button over the poster
-// starts it; once it plays the button goes away.
-const preview = document.querySelector<HTMLVideoElement>('[data-preview]');
-const playBtn = document.querySelector<HTMLButtonElement>('[data-play]');
-if (preview && playBtn) {
-  let visible = false;
-  let userPaused = false;
-  const showButton = () => { if (preview.paused) playBtn.hidden = false; };
-  const tryPlay = () => preview.play().catch(showButton);
-  preview.addEventListener('playing', () => { playBtn.hidden = true; });
-  playBtn.addEventListener('click', () => { userPaused = false; tryPlay(); });
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    userPaused = true;
-    preview.removeAttribute('autoplay');
-    preview.pause();
-    playBtn.hidden = false;
-  }
-  new IntersectionObserver(([e]) => {
-    visible = e.isIntersecting;
-    if (!visible) preview.pause();
-    else if (!userPaused) tryPlay();
-  }, { threshold: 0.35 }).observe(preview);
-  // Still not playing a moment after it's in view: offer the button.
-  setInterval(() => { if (visible && preview.paused && preview.readyState >= 2 && playBtn.hidden && !userPaused) tryPlay(); }, 1500);
-}
-
-// App screens (components/PhoneScreens.astro). A page scrolls inside the
-// phone; tab positions (data-y) are in screenshot px, 1170 wide.
-const SHOT_W = 1170;
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const scrollerOf = (screen: Element) => screen.querySelector('.screen-scroll') as HTMLElement;
-const toPx = (scroller: HTMLElement, y: number) => (y * scroller.clientWidth) / SHOT_W;
-
-document.querySelectorAll<HTMLElement>('.screen[data-scrollable]').forEach((screen) => {
-  const scroller = scrollerOf(screen);
-  scroller.addEventListener('scroll', () => screen.classList.add('scrolled'), { passive: true, once: true });
-  // Touch: tap the phone to scroll its screen; it lets go once out of view.
-  screen.addEventListener('click', () => screen.classList.add('live'));
-  new IntersectionObserver(([e]) => { if (!e.isIntersecting) screen.classList.remove('live'); }).observe(screen);
-});
-
-// Feature tabs: each [data-tabs] block shows a screen and scrolls it to the tab's spot.
-document.querySelectorAll('[data-tabs]').forEach((block) => {
-  const screens = [...block.querySelectorAll<HTMLElement>('.screen')];
-  const buttons = [...block.querySelectorAll<HTMLElement>('[role="tab"]')];
-  const mark = (btn: HTMLElement) => buttons.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
-  let autoScrolling = false, autoTimer: ReturnType<typeof setTimeout> | undefined;
-  const select = (btn: HTMLElement, smooth = true) => {
-    mark(btn);
-    const screen = screens.find((s) => s.dataset.screen === btn.dataset.screen);
-    if (!screen) return;
-    const wasHidden = screen.hidden;
-    screens.forEach((s) => { s.hidden = s !== screen; });
-    const scroller = scrollerOf(screen);
-    autoScrolling = true;
-    clearTimeout(autoTimer);
-    autoTimer = setTimeout(() => { autoScrolling = false; }, 900);
-    scroller.scrollTo({ top: toPx(scroller, Number(btn.dataset.y || 0)), behavior: smooth && !wasHidden && !reduceMotion ? 'smooth' : 'auto' });
-  };
-  buttons.forEach((btn) => btn.addEventListener('click', () => select(btn)));
-  // The first tab may start part-way down a page (e.g. Documents on the profile).
-  const first = buttons.find((b) => b.getAttribute('aria-selected') === 'true');
-  const s = first?.dataset.y ? screens.find((x) => x.dataset.screen === first.dataset.screen) : undefined;
-  if (first && s) {
-    const apply = () => { const sc = scrollerOf(s); sc.scrollTop = toPx(sc, Number(first.dataset.y)); };
-    apply();
-    s.querySelector('.screen-body')?.addEventListener('load', apply, { once: true });
-    new ResizeObserver(() => { if (!s.classList.contains('scrolled')) apply(); }).observe(s);
-  }
-  // Scrolling a page by hand moves the highlight to the section in view.
-  screens.forEach((screen) => {
-    const own = buttons.filter((b) => b.dataset.screen === screen.dataset.screen && b.dataset.y);
-    if (own.length < 2) return;
-    const scroller = scrollerOf(screen);
-    scroller.addEventListener('scroll', () => {
-      if (autoScrolling) return;
-      const y = (scroller.scrollTop * SHOT_W) / scroller.clientWidth + 40;
-      const max = scroller.scrollHeight - scroller.clientHeight - 2;
-      let current = own[0];
-      own.forEach((b) => { if (Number(b.dataset.y) <= y || (scroller.scrollTop >= max && Number(b.dataset.y) >= Number(current.dataset.y))) current = b; });
-      if (current.getAttribute('aria-selected') !== 'true') mark(current);
-    }, { passive: true });
-  });
-  // Swipe the phone left / right to go through the tabs.
-  const phone = block.querySelector<HTMLElement>('.phone');
-  let x0: number | null = null, y0: number | null = null;
-  phone?.addEventListener('touchstart', (e: TouchEvent) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-  phone?.addEventListener('touchend', (e: TouchEvent) => {
-    if (x0 === null || y0 === null) return;
-    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
-    x0 = null;
-    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
-    const i = buttons.findIndex((b) => b.getAttribute('aria-selected') === 'true');
-    const next = buttons[i + (dx < 0 ? 1 : -1)];
-    if (next) select(next);
-  }, { passive: true });
-});
-
-// Load the other tabs' screens once the page is in, so switching is instant.
-window.addEventListener('load', () => {
-  document.querySelectorAll<HTMLImageElement>('.screen img[loading="lazy"]').forEach((img) => { img.loading = 'eager'; });
-});
-
-// EARLY-ACCESS-ONLY: remove at launch, with the admin push (ARC migration 0200).
-// Waitlist — stored in Supabase (PROD) via the join_waitlist RPC
-// (supabase/migrations/0086_waitlist.sql). The publishable key is public
-// by design; the table is only writable through that function.
-const SUPABASE_URL = 'https://jbcfgxxdbnjtxclygpgm.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_FlWYjGOw7Db-HwB8Exx3VQ_Ds35WLl9';
-
-const waitlist = document.querySelector<HTMLFormElement>('[data-form="waitlist"]');
-const waitlistError = document.querySelector<HTMLElement>('[data-waitlist-error]');
-waitlist?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const button = waitlist.querySelector('button');
-  if (!button || !waitlistError) return;
-  button.disabled = true;
-  waitlistError.hidden = true;
-  try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/join_waitlist`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-      },
-      body: JSON.stringify({ p_email: (waitlist.elements.namedItem('email') as HTMLInputElement).value }),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    (document.querySelector('[data-waitlist-open]') as HTMLElement).hidden = true;
-    (document.querySelector('[data-waitlist-done]') as HTMLElement).hidden = false;
-  } catch {
-    waitlistError.hidden = false;
-  } finally {
-    button.disabled = false;
-  }
-});
-
-// Contact — sent via Web3Forms, lands in the inbox behind the access key
-// (SITE.web3formsKey). Subject + from_name mark it as coming from the site.
-const contact = document.querySelector<HTMLFormElement>('[data-form="contact"]');
-const contactDone = document.querySelector<HTMLElement>('[data-contact-done]');
-const contactError = document.querySelector<HTMLElement>('[data-contact-error]');
-contact?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const button = contact.querySelector<HTMLButtonElement>('button[type="submit"]');
-  if (!button || !contactDone || !contactError) return;
-  const data = new FormData(contact);
-  button.disabled = true;
-  contactError.hidden = true;
-  try {
-    if (!contact.dataset.key) throw new Error('Missing Web3Forms key');
-    const res = await fetch('https://api.web3forms.com/submit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        access_key: contact.dataset.key,
-        subject: `[Arc Website] New message from ${data.get('name')}`,
-        from_name: 'Arc Website',
-        name: data.get('name'),
-        email: data.get('email'),
-        message: data.get('message'),
-        botcheck: data.get('botcheck') ? true : '',
-      }),
-    });
-    const json = await res.json();
-    if (!json.success) throw new Error(json.message);
-    contact.hidden = true;
-    contactDone.hidden = false;
-  } catch {
-    contactError.hidden = false;
-  } finally {
-    button.disabled = false;
-  }
-});
-document.querySelector('[data-contact-reset]')?.addEventListener('click', () => {
-  if (!contact || !contactDone) return;
-  contact.reset();
-  contact.hidden = false;
-  contactDone.hidden = true;
-});
-</script>
-</body>
-</html>
+<style>
+  .stack { display: flex; flex-direction: column; gap: 40px; }
+  .rows { display: flex; flex-direction: column; gap: clamp(48px, 6vw, 88px); }
+  .skill-scope { width: 100%; max-width: 380px; }
+  .weather { margin-top: var(--site-section-gap); background: var(--site-dark); color: #fff; }
+  .weather-inner { display: flex; flex-direction: column; gap: 40px; padding-block: clamp(56px, 7vw, 96px); }
+  .weather :global(.weather-head) { max-width: 680px; }
+  .contact { background: var(--surface); border-top: 1px solid var(--hairline); }
+  .contact-inner { display: flex; flex-direction: column; align-items: center; gap: 18px; padding-block: clamp(56px, 7vw, 96px); }
+  .contact :global(.site-h2) { max-width: 640px; }
+  .contact :global(.site-lead) { max-width: 520px; }
+</style>

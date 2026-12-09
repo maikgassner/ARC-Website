@@ -1,0 +1,146 @@
+---
+// Fixed top bar: logo, section links, "Get in touch". Transparent with white
+// text over the hero, solid once the hero has scrolled away. Below 980 px
+// the links move into a menu (button, Escape closes, focus stays inside).
+import Icon from './Icon.astro';
+const NAV_LINKS = [
+  { href: '#logbook', label: 'Logbook' },
+  { href: '#statistics', label: 'Statistics' },
+  { href: '#skill-match', label: 'Skill match' },
+  { href: '#map', label: 'Map' },
+  { href: '#weather', label: 'Weather' },
+  { href: '#community', label: 'Community' },
+  { href: '#about', label: 'About us' },
+];
+---
+<header class="nav" data-nav>
+  <div class="bar">
+    <a href="#top" class="brand" aria-label="Arc, back to the top">
+      <span class="mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M4 17c2-7 5-10 8-10s6 3 8 10" /></svg></span>
+      <span class="word">Arc</span>
+    </a>
+    <nav aria-label="Main" class="links">
+      {NAV_LINKS.map((l) => <a href={l.href}>{l.label}</a>)}
+    </nav>
+    <a href="#contact" class="cta">Get in touch</a>
+    <button type="button" class="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="site-menu" data-menu-btn>
+      <span class="icon-open"><Icon name="menu" size={20} /></span>
+      <span class="icon-close"><Icon name="x" size={20} /></span>
+    </button>
+  </div>
+  <nav id="site-menu" class="menu" aria-label="Sections" hidden data-menu>
+    {NAV_LINKS.map((l) => <a href={l.href}>{l.label}</a>)}
+  </nav>
+</header>
+
+<script>
+  const nav = document.querySelector<HTMLElement>('[data-nav]');
+  const btn = document.querySelector<HTMLButtonElement>('[data-menu-btn]');
+  const menu = document.querySelector<HTMLElement>('[data-menu]');
+  const hero = document.querySelector<HTMLElement>('[data-hero]');
+
+  // Solid bar once the hero is (almost) out of view.
+  if (nav && hero) {
+    new IntersectionObserver(([e]) => nav.classList.toggle('solid', !e.isIntersecting), {
+      rootMargin: `-${nav.offsetHeight}px 0px 0px 0px`,
+    }).observe(hero);
+  }
+
+  if (nav && btn && menu) {
+    const focusables = () => [btn, ...menu.querySelectorAll<HTMLElement>('a')];
+    const setOpen = (open: boolean, returnFocus = true) => {
+      menu.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      btn.setAttribute('aria-label', open ? 'Close menu' : 'Menu');
+      nav.classList.toggle('open', open);
+      if (open) menu.querySelector<HTMLElement>('a')?.focus();
+      else if (returnFocus) btn.focus();
+    };
+    btn.addEventListener('click', () => setOpen(btn.getAttribute('aria-expanded') !== 'true'));
+    // A link closes the menu and lets the page scroll to its section.
+    menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setOpen(false, false)));
+    document.addEventListener('keydown', (e) => {
+      if (menu.hidden) return;
+      if (e.key === 'Escape') { e.preventDefault(); setOpen(false); return; }
+      if (e.key !== 'Tab') return;
+      // Focus stays in the button and the menu while it's open.
+      const list = focusables();
+      const i = list.indexOf(document.activeElement as HTMLElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); list[list.length - 1].focus(); }
+      else if (!e.shiftKey && i === list.length - 1) { e.preventDefault(); list[0].focus(); }
+    });
+    document.addEventListener('click', (e) => {
+      if (!menu.hidden && !nav.contains(e.target as Node)) setOpen(false, false);
+    });
+    // Wide again: the links are in the bar, the menu goes away.
+    matchMedia('(min-width: 980px)').addEventListener('change', (m) => { if (m.matches && !menu.hidden) setOpen(false, false); });
+  }
+</script>
+
+<style>
+  .nav {
+    position: fixed; inset: 0 0 auto; z-index: 50;
+    color: #fff;
+    transition: background-color 0.2s, color 0.2s, box-shadow 0.2s;
+  }
+  .nav.solid, .nav.open {
+    background: rgba(251, 251, 251, 0.94);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+    backdrop-filter: saturate(1.4) blur(12px);
+    color: var(--fg);
+    box-shadow: 0 1px 0 var(--hairline);
+  }
+  .bar {
+    display: flex; align-items: center; gap: 24px;
+    height: var(--site-nav-h);
+    padding-inline: clamp(20px, 5vw, 80px);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .mark { width: 34px; height: 34px; border-radius: 10px; background: var(--action); display: grid; place-items: center; }
+  .word { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+  .links { display: flex; gap: 24px; flex: 1; font-size: 15px; font-weight: 600; }
+  .links a { opacity: 0.88; padding-block: 8px; }
+  .links a:hover { opacity: 1; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+  .solid .links a { opacity: 1; color: var(--ink700); }
+  .solid .links a:hover { color: var(--fg); }
+  .cta {
+    margin-left: auto; flex-shrink: 0;
+    font-size: 15px; font-weight: 700; padding: 11px 16px; border-radius: 14px;
+    background: rgba(255, 255, 255, 0.16);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    white-space: nowrap;
+  }
+  .cta:hover { background: rgba(255, 255, 255, 0.26); }
+  .solid .cta, .open .cta { background: var(--action); color: var(--onAction); }
+  .solid .cta:hover, .open .cta:hover { filter: brightness(0.92); }
+  .menu-btn {
+    display: none; width: 44px; height: 44px; border: 0; border-radius: 12px; flex-shrink: 0;
+    align-items: center; justify-content: center; cursor: pointer;
+    background: rgba(255, 255, 255, 0.16); color: inherit;
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  }
+  .solid .menu-btn, .open .menu-btn { background: var(--ink100); }
+  .icon-open, .icon-close { display: flex; }
+  .nav:not(.open) .icon-close, .open .icon-open { display: none; }
+  .menu {
+    margin: 0 16px 12px;
+    display: flex; flex-direction: column; padding: 4px 16px 8px;
+    background: var(--surface); color: var(--fg); border-radius: 20px; box-shadow: var(--shadow-lg);
+    text-align: center;
+  }
+  .menu[hidden] { display: none; }
+  .menu a { padding: 14px 4px; font-size: 16px; font-weight: 600; }
+  .menu a + a { border-top: 1px solid var(--hairline); }
+  .nav :focus-visible { outline-color: currentColor; }
+  .menu :focus-visible { outline-color: var(--focus); outline-offset: -3px; }
+
+  @media (max-width: 979px) {
+    .links { display: none; }
+    .menu-btn { display: flex; }
+    .cta { margin-left: auto; }
+    .bar { gap: 12px; }
+  }
+  @media (max-width: 380px) {
+    .cta { padding: 10px 12px; font-size: 14px; }
+  }
+</style>

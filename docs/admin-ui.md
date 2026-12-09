@@ -3,7 +3,7 @@
 The admin pages (`/admin/*`) share one look, taken from the "Arc 2.0" admin
 template and the app's tokens. This file says what exists and when to use it.
 
-- Tokens: `src/styles/admin-tokens.css` (mirrors `ARC/constants/tokens.ts`, synced 2026-12-09)
+- Tokens: `src/styles/tokens.css` (shared with the public site, mirrors `ARC/constants/tokens.ts`, synced 2026-12-09), imported by `src/styles/admin-tokens.css`, which adds the admin-only ones (sizes, type presets, avatars, old aliases)
 - Component styles: `src/styles/admin-ui.css` (all classes start with `a-`)
 - Shell: `src/layouts/AdminShell.astro` with `src/components/admin/Sidebar.astro` and `PageHeader.astro`
 - Builders for content rendered in the browser: `src/lib/adminUi.ts` (built on `el()` from `src/lib/admin.ts`)

@@ -1,0 +1,54 @@
+---
+// Mirrors the Föhn block on an Alpine dropzone page (ARC app/(tabs)/map.tsx,
+// panel.foehn* styles) with components/FoehnChart.tsx inside the grey card:
+// pressure difference south minus north, dashed ±4 hPa lines, "now".
+import AppCardTitle from './AppCardTitle.astro';
+import { FOEHN_SERIES as series, FOEHN_START, FOEHN_DAYS, FOEHN_NOW_INDEX as nowIdx, FOEHN_NOW_HPA, FOEHN_PAIR } from '../../../data/landing';
+
+const W = 346, H = 150, PAD_L = 30, PAD_B = 16, PAD_T = 8, VALLEY = 4;
+const maxAbs = Math.max(...series.map((v) => Math.abs(v)));
+const R = Math.max(10, Math.ceil(maxAbs + 1));
+const plotW = W - PAD_L - 4, plotH = H - PAD_T - PAD_B;
+const x = (i: number) => PAD_L + (i / (series.length - 1)) * plotW;
+const y = (v: number) => PAD_T + ((R - v) / (2 * R)) * plotH;
+// Day separators at midnight, labels at noon.
+const hourAt = (i: number) => (FOEHN_START.hour + i) % 24;
+const dayAt = (i: number) => FOEHN_START.day + Math.floor((FOEHN_START.hour + i) / 24);
+const idx = series.map((_, i) => i);
+const midnights = idx.filter((i) => i > 0 && hourAt(i) === 0);
+const noons = idx.filter((i) => hourAt(i) === 12);
+const line = series.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+const lo = Math.min(...series).toFixed(1), hi = Math.max(...series).toFixed(1);
+---
+<div class="app-card foehn">
+  <div class="title"><AppCardTitle title="Föhn" credit="Open-Meteo" share /></div>
+  <div class="box">
+    <div class="tendency">
+      <span class="t-label">Pressure gradient</span>
+      <span class="t-value">{FOEHN_NOW_HPA}</span>
+    </div>
+    <p class="detail">Pressure difference {FOEHN_PAIR}</p>
+    <svg class="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Föhn pressure difference, next 4 days, between ${lo} and ${hi} hPa.`}>
+      {[VALLEY, -VALLEY].map((v) => <line x1={PAD_L} x2={PAD_L + plotW} y1={y(v)} y2={y(v)} stroke="var(--amber500)" stroke-width="1" stroke-dasharray="4 3" />)}
+      <line x1={PAD_L} x2={PAD_L + plotW} y1={y(0)} y2={y(0)} stroke="var(--ink300)" stroke-width="1" />
+      {[VALLEY, 0, -VALLEY].map((v) => <text x={PAD_L - 5} y={y(v) + 3} font-size="9" fill="var(--ink700)" text-anchor="end">{v > 0 ? `+${v}` : v}</text>)}
+      {midnights.map((i) => <line x1={x(i)} x2={x(i)} y1={PAD_T} y2={PAD_T + plotH} stroke="var(--ink200)" stroke-width="1" />)}
+      {noons.map((i) => <text x={x(i)} y={H - 3} font-size="9" fill="var(--ink700)" text-anchor="middle">{FOEHN_DAYS[dayAt(i)]}</text>)}
+      <line x1={x(nowIdx)} x2={x(nowIdx)} y1={PAD_T} y2={PAD_T + plotH} stroke="var(--action)" stroke-width="1.5" stroke-dasharray="3 3" />
+      <text x={x(nowIdx) + 3} y={PAD_T + 9} font-size="9" font-weight="700" fill="var(--accentText)">now</text>
+      <polyline points={line} fill="none" stroke="var(--fg)" stroke-width="2" stroke-linejoin="round" />
+      <text x={PAD_L + plotW - 4} y={y(R) + 10} font-size="9" fill="var(--ink700)" text-anchor="end">Südföhn</text>
+      <text x={PAD_L + plotW - 4} y={y(-R) - 4} font-size="9" fill="var(--ink700)" text-anchor="end">Nordföhn</text>
+    </svg>
+  </div>
+</div>
+
+<style>
+  .foehn { padding: calc(var(--u) * 16); }
+  .box { background: var(--ink50); border-radius: calc(var(--u) * 16); padding: calc(var(--u) * 12); }
+  .tendency { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 8); }
+  .t-label { font-size: calc(var(--u) * 13); font-weight: 600; color: var(--fg2); }
+  .t-value { font-size: calc(var(--u) * 13); font-weight: 700; color: var(--fg); white-space: nowrap; }
+  .detail { font-size: calc(var(--u) * 12); line-height: calc(var(--u) * 17); color: var(--fg3); margin-top: calc(var(--u) * 4); }
+  .chart { width: 100%; height: auto; margin-top: calc(var(--u) * 16); font-family: var(--font-sans); }
+</style>

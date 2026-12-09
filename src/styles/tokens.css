@@ -1,0 +1,102 @@
+/* Arc design tokens, shared by the public site and the admin.
+   Mirrors ARC/constants/tokens.ts ("Arc 2.0"), synced 2026-12-09.
+   One source of truth: admin-tokens.css imports this file and adds only
+   what the admin needs on top (sizes, type presets, avatars, old aliases).
+   Public site usage: docs/site-ui.md. Admin usage: docs/admin-ui.md.
+
+   Note: styles/global.css (legal pages, Base layout) still has its own older
+   names (--fg-2, --fg-3, --accent-text). They don't clash with these. */
+
+:root {
+  /* ---------- Colour: roles ---------- */
+  --bg: #fbfbfb;            /* Page background. */
+  --surface: #ffffff;       /* Cards. */
+  --surface2: #fbfbfb;      /* Field tile fill on a white card. */
+  --fg: #292b2c;            /* Main text. */
+  --fg2: #677782;           /* Secondary text, icons. */
+  --fg3: #6f767b;           /* Meta, helper text, tile labels. AA on white. */
+  --border: #dddfdd;        /* Input borders at rest. Decorative only. */
+  --hairline: #eceeed;      /* Row dividers, section edges. Same as ink100. */
+  --brand: #f69175;         /* Coral for bars and tints. Never text. */
+  --action: #c64e2c;        /* Filled buttons, links, selected chips. White on it 4.6:1. */
+  --onAction: #ffffff;
+  --accentText: #b04524;    /* Small coral text on white or coral50. AA. */
+  --focus: #c64e2c;         /* Focus and selected borders. */
+  --scrim: rgba(0, 0, 0, 0.4);
+  --viewerBg: rgba(0, 0, 0, 0.92);
+  --successFill: #33845f;
+  --successTint: #eaf9f0;
+  --warnFg: #92400e;
+  --dangerBg: #fdecea;
+  --dangerFg: #b04524;
+
+  /* ---------- Colour: ramps ---------- */
+  --ink900: #292b2c;
+  --ink800: #383b3d;
+  --ink700: #4c5256;
+  --ink600: #677782;
+  --ink500: #838b90;
+  --ink400: #aeb4b7;
+  --ink300: #c8cccd;
+  --ink200: #dddfdd;
+  --ink100: #eceeed;
+  --ink50: #fbfbfb;
+  --coral800: #b04524;
+  --coral700: #ce5836;
+  --coral600: #e8704f;
+  --coral500: #f69175;
+  --coral400: #f8a98f;
+  --coral200: #fbd3c6;
+  --coral50: #fdeee8;
+  --slate600: #54626c;
+  --slate500: #677782;
+  --slate200: #c4ccd1;
+  --slate50: #eef1f3;
+  --green700: #2f7d5b;
+  --green600: #3e9e76;
+  --green500: #4fb286;
+  --green50: #e8f4ef;
+  --amber500: #e3a23e;
+  --amber50: #faf0de;
+  --blue600: #3e7fc1;
+  --blue500: #4a90d9;
+  --blue50: #eaf2fc;
+
+  /* Wind strength arrows on the air profile. */
+  --windLight: #4fb286;     /* < 10 kt */
+  --windModerate: #f2cc4b;  /* 10 to 20 kt */
+  --windFresh: #e8893a;     /* 20 to 30 kt */
+  --windStrong: #d64045;    /* 30+ kt */
+
+  /* ---------- Charts ---------- */
+  --chartSingle: #f69175;
+  --chartFocus1: #d65f3c; --chartFocus2: #3e4a52; --chartFocus3: #5c6b76; --chartFocus4: #7f8c95;
+  --chartSeries1: #d65f3c; --chartSeries2: #7462cc; --chartSeries3: #0089a3; --chartSeries4: #b97a12;
+  --chartSeries5: #c2558a; --chartSeries6: #6a8f1f; --chartSeries7: #3a78b5; --chartSeries8: #2e8b63;
+  --chartSeq1: #f2a387; --chartSeq2: #e8805f; --chartSeq3: #d65f3c;
+  --chartSeq4: #be4a2b; --chartSeq5: #9a3922; --chartSeq6: #6e2a1a;
+  --chartNone: #dddfdd;
+  --chartGrid: #eceeed;
+
+  /* ---------- Shadow ---------- */
+  --shadow-sm: 0 1px 3px rgba(11, 15, 23, 0.06);
+  --shadow-card: 0 1px 6px rgba(11, 15, 23, 0.035);
+  --shadow-md: 0 4px 16px rgba(11, 15, 23, 0.06);
+  --shadow-lg: 0 12px 32px rgba(11, 15, 23, 0.1);
+
+  /* ---------- Spacing ---------- */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
+  --s8: 32px; --s10: 40px; --s12: 48px; --s16: 64px;
+
+  /* ---------- Radius ---------- */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+
+  /* ---------- Type ---------- */
+  --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}

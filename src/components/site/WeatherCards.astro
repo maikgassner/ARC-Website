@@ -1,0 +1,27 @@
+---
+// Dark Weather band content: air profile on the left, clouds and Föhn on the
+// right (one column on narrow screens), and the Alpine-only note.
+import Icon from './Icon.astro';
+import AirProfileCard from './app/AirProfileCard.astro';
+import CloudsCard from './app/CloudsCard.astro';
+import FoehnCard from './app/FoehnCard.astro';
+---
+<div class="grid">
+  <div class="app-scope" style="--app-w:402"><AirProfileCard /></div>
+  <div class="col">
+    <div class="app-scope" style="--app-w:402"><CloudsCard /></div>
+    <div class="col tight">
+      <div class="app-scope" style="--app-w:402"><FoehnCard /></div>
+      <p class="note"><Icon name="mountain" size={16} color="var(--site-eyebrow-on-dark)" />Föhn trend for Alpine dropzones only</p>
+    </div>
+  </div>
+</div>
+
+<style>
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  .tight { gap: 10px; }
+  .grid :global(.app-card) { box-shadow: none; }
+  .note { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.5; color: rgba(255, 255, 255, 0.72); }
+  .note :global(svg) { flex-shrink: 0; }
+</style>

@@ -1,0 +1,68 @@
+---
+// Mirrors ARC app/statistics.tsx "Dropzones" card: title + sub, PartBar
+// (components/PartBar.tsx, focus chart colours, from five the rest is
+// "Other"), rows with LocationAvatar (32), colour dot, name and StatValue.
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import { STATS_DZS, STATS_DZ_COUNT, STATS_DZ_TOTAL, nf } from '../../../data/landing';
+
+const logos = import.meta.glob<{ default: ImageMetadata }>('../../../assets/site/logos/*.jpg', { eager: true });
+const logo = (name: string) => logos[`../../../assets/site/logos/${name}.jpg`].default;
+
+// chartPalette (ARC utils/chartColors.ts): the three largest in coral, ink,
+// slate, the rest together as "Other" in mist.
+const FOCUS = ['var(--chartFocus1)', 'var(--chartFocus2)', 'var(--chartFocus3)'];
+const OTHER = 'var(--chartFocus4)';
+const colored = 3;
+const color = (i: number) => (i < colored ? FOCUS[i] : OTHER);
+const parts = [
+  ...STATS_DZS.slice(0, colored).map((d, i) => ({ amount: d.jumps, color: color(i) })),
+  { amount: STATS_DZ_TOTAL - STATS_DZS.slice(0, colored).reduce((a, d) => a + d.jumps, 0), color: OTHER },
+];
+const pct = (n: number) => `${Math.round((n / STATS_DZ_TOTAL) * 100)}%`;
+---
+<div class="app-card dz">
+  <div class="head">
+    <p class="title">Dropzones</p>
+    <p class="sub">Tap to filter all stats</p>
+  </div>
+  <div class="bar" aria-hidden="true">
+    {parts.map((p) => <span style={`flex:${p.amount};background:${p.color}`}></span>)}
+  </div>
+  <ul>
+    {STATS_DZS.map((d, i) => (
+      <li class="row">
+        <span class="avatar"><Image src={logo(d.logo)} alt="" width={96} height={96} loading="lazy" /></span>
+        <span class="name-row">
+          <span class="dot" style={`background:${color(i)}`}></span>
+          <span class="name">{d.name}</span>
+        </span>
+        <span class="value">
+          <span class="num">{nf(d.jumps)}<span class="unit">{' '}{d.jumps === 1 ? 'jump' : 'jumps'}</span></span>
+          <span class="pct">{pct(d.jumps)}</span>
+        </span>
+      </li>
+    ))}
+  </ul>
+  <p class="show-all">Show all {STATS_DZ_COUNT}</p>
+</div>
+
+<style>
+  .dz { padding: calc(var(--u) * 20); }
+  .head { margin-bottom: calc(var(--u) * 12); }
+  .title { font-size: calc(var(--u) * 17); font-weight: 700; letter-spacing: calc(var(--u) * -0.3); color: var(--fg); }
+  .sub { font-size: calc(var(--u) * 11); color: var(--fg3); margin-top: calc(var(--u) * 2); }
+  .bar { display: flex; gap: 2px; height: calc(var(--u) * 12); border-radius: 999px; overflow: hidden; margin-bottom: calc(var(--u) * 4); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .row { display: flex; align-items: center; gap: calc(var(--u) * 12); padding-block: calc(var(--u) * 12); }
+  .avatar { width: calc(var(--u) * 32); height: calc(var(--u) * 32); border-radius: calc(var(--u) * 9); overflow: hidden; flex-shrink: 0; background: var(--surface); }
+  .avatar :global(img) { width: 100%; height: 100%; object-fit: cover; }
+  .name-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: calc(var(--u) * 6); }
+  .dot { width: calc(var(--u) * 10); height: calc(var(--u) * 10); border-radius: 50%; flex-shrink: 0; }
+  .name { font-size: calc(var(--u) * 14); font-weight: 700; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .value { display: flex; align-items: baseline; gap: calc(var(--u) * 12); }
+  .num { font-size: calc(var(--u) * 15); font-weight: 700; color: var(--fg); white-space: nowrap; }
+  .unit { font-size: calc(var(--u) * 12); font-weight: 500; color: var(--fg3); }
+  .pct { font-size: calc(var(--u) * 14); font-weight: 600; color: var(--fg3); min-width: calc(var(--u) * 40); text-align: right; }
+  .show-all { padding-top: calc(var(--u) * 8); font-size: calc(var(--u) * 14); font-weight: 600; color: var(--action); }
+</style>

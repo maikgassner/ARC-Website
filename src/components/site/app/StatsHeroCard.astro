@@ -1,0 +1,101 @@
+---
+// Mirrors ARC components/StatsKit.tsx HeroCard + BarChart (statistics page,
+// "Jumps · 2026 so far"). Sizes are app points times --u (see docs/site-ui.md,
+// App cards). Tapping a bar shows that month, like in the app.
+import { STATS_BARS, STATS_YEAR, MONTHS, nf } from '../../../data/landing';
+
+const cur = STATS_BARS.reduce((a, b) => a + b.cur, 0);
+const prev = STATS_BARS.reduce((a, b) => a + b.prev, 0);
+const max = Math.max(1, ...STATS_BARS.flatMap((b) => [b.cur, b.prev]));
+const diffText = (d: number, vs: string) => `${d >= 0 ? '+' : '−'}${nf(Math.abs(d))} compared to ${vs}`;
+const eyebrow = `Jumps · ${STATS_YEAR} so far`;
+const sub = diffText(cur - prev, 'last year');
+---
+<div class="app-card stats-hero" data-stats-hero
+  data-total={cur} data-eyebrow={eyebrow} data-sub={sub}>
+  <div class="inner">
+    <p class="eyebrow" data-hero-eyebrow>{eyebrow}</p>
+    <p class="num"><span data-hero-num>{nf(cur)}</span><span class="unit" data-hero-unit> jumps</span></p>
+    <p class="sub" data-hero-sub>{sub}</p>
+    <div class="chart">
+      {STATS_BARS.map((b, i) => {
+        const long = `${MONTHS[i]} ${STATS_YEAR}`;
+        return (
+          <button type="button" class="col" aria-pressed="false"
+            aria-label={`${MONTHS[i]}: ${b.cur} jumps, previous ${b.prev}`}
+            data-cur={b.cur} data-eyebrow={`Jumps · ${long}`} data-sub={diffText(b.cur - b.prev, `${MONTHS[i]} ${STATS_YEAR - 1}`)}>
+            <span class="pair">
+              <span class="bar prev" style={`height:${(b.prev / max) * 100}%`}></span>
+              <span class="bar cur" style={`height:max(${b.cur ? 'calc(var(--u) * 4)' : '0px'}, ${(b.cur / max) * 100}%)`}></span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+    <div class="axis" aria-hidden="true">
+      {MONTHS.map((m) => <span>{m}</span>)}
+    </div>
+    <div class="legend">
+      <span class="item"><span class="dot" style="background:var(--coral500)"></span>This year</span>
+      <span class="item"><span class="dot" style="background:var(--ink200)"></span>Previous year</span>
+      <span class="tap">Tap a bar</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  // A tapped bar takes over the number, like the app; tapping it again goes back.
+  document.querySelectorAll<HTMLElement>('[data-stats-hero]').forEach((card) => {
+    const num = card.querySelector<HTMLElement>('[data-hero-num]');
+    const unit = card.querySelector<HTMLElement>('[data-hero-unit]');
+    const eyebrow = card.querySelector<HTMLElement>('[data-hero-eyebrow]');
+    const sub = card.querySelector<HTMLElement>('[data-hero-sub]');
+    const cols = [...card.querySelectorAll<HTMLButtonElement>('.col')];
+    if (!num || !unit || !eyebrow || !sub) return;
+    const show = (n: number, e: string, s: string) => {
+      num.textContent = n.toLocaleString('en-US').replace(/,/g, "'");
+      unit.textContent = n === 1 ? ' jump' : ' jumps';
+      eyebrow.textContent = e;
+      sub.textContent = s;
+    };
+    cols.forEach((col) => col.addEventListener('click', () => {
+      const on = col.getAttribute('aria-pressed') !== 'true';
+      cols.forEach((c) => c.setAttribute('aria-pressed', String(on && c === col)));
+      card.classList.toggle('picked', on);
+      if (on) show(Number(col.dataset.cur), col.dataset.eyebrow ?? '', col.dataset.sub ?? '');
+      else show(Number(card.dataset.total), card.dataset.eyebrow ?? '', card.dataset.sub ?? '');
+    }));
+  });
+</script>
+
+<style>
+  .stats-hero { padding: 0; }
+  .inner {
+    border-radius: inherit;
+    padding: calc(var(--u) * 20);
+    display: flex; flex-direction: column; gap: calc(var(--u) * 2);
+    background: linear-gradient(180deg, var(--coral50) 0%, var(--surface) 75%);
+  }
+  .eyebrow { font-size: calc(var(--u) * 10); font-weight: 700; letter-spacing: calc(var(--u) * 0.9); color: var(--fg3); text-transform: uppercase; }
+  .num { font-size: calc(var(--u) * 44); font-weight: 700; letter-spacing: calc(var(--u) * -1.5); line-height: 1.2; margin-top: calc(var(--u) * 4); color: var(--fg); }
+  .unit { font-size: calc(var(--u) * 15); font-weight: 600; letter-spacing: 0; color: var(--fg2); margin-left: calc(var(--u) * 3); }
+  .sub { font-size: calc(var(--u) * 13); color: var(--fg2); margin-bottom: calc(var(--u) * 16); }
+  .chart { display: flex; align-items: flex-end; height: calc(var(--u) * 132); border-bottom: 1px solid var(--ink200); }
+  .col {
+    flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center;
+    padding: 0; border: 0; background: none; cursor: pointer; border-radius: 0;
+  }
+  .col:active .pair { opacity: 0.6; }
+  .pair { position: relative; width: 62%; max-width: calc(var(--u) * 30); height: 100%; }
+  .bar { position: absolute; bottom: 0; border-radius: calc(var(--u) * 6) calc(var(--u) * 6) 0 0; }
+  .prev { left: 22%; right: -22%; background: var(--ink100); }
+  .cur { left: 0; right: 0; background: linear-gradient(180deg, var(--coral500), var(--coral400)); }
+  .picked .col[aria-pressed='false'] .cur { opacity: 0.35; }
+  .col[aria-pressed='true'] .cur { background: linear-gradient(180deg, var(--coral700), var(--coral600)); }
+  .axis { display: flex; margin-top: calc(var(--u) * 6); }
+  .axis span { flex: 1; text-align: center; font-size: calc(var(--u) * 10); font-weight: 600; color: var(--fg3); white-space: nowrap; }
+  .legend { display: flex; align-items: center; gap: calc(var(--u) * 12); margin-top: calc(var(--u) * 12); font-size: calc(var(--u) * 11); color: var(--fg3); }
+  .item { display: inline-flex; align-items: center; gap: calc(var(--u) * 5); }
+  .dot { width: calc(var(--u) * 8); height: calc(var(--u) * 8); border-radius: calc(var(--u) * 2); }
+  .tap { margin-left: auto; }
+</style>

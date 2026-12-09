@@ -1,0 +1,33 @@
+---
+// Text next to a picture. In the DOM (and on narrow screens) the text always
+// comes first, then the picture. From 800 px wide they sit side by side:
+// mediaSide says on which side the picture goes.
+// Slots: default = the text (a SectionHeader or an h3 with paragraphs),
+// "media" = a MediaCard.
+// wideMedia: the picture side takes more room (the statistics cards).
+interface Props { mediaSide?: 'left' | 'right'; wideMedia?: boolean; class?: string }
+const { mediaSide = 'right', wideMedia = false, class: cls } = Astro.props;
+---
+<div class:list={['row', cls, { 'media-left': mediaSide === 'left', 'wide-media': wideMedia }]}>
+  <div class="text"><slot /></div>
+  <div class="media"><slot name="media" /></div>
+</div>
+
+<style>
+  .row { display: flex; flex-direction: column; gap: clamp(28px, 4vw, 56px); }
+  .text { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .media { min-width: 0; }
+  @media (min-width: 800px) {
+    .row { flex-direction: row; align-items: flex-start; }
+    .text { flex: 1 1 340px; padding-top: clamp(28px, 4vw, 48px); }
+    .media { flex: 1 1 380px; }
+    .media-left .media { order: -1; }
+    .wide-media { flex-wrap: wrap; }
+    .wide-media .media { flex: 1.4 1 520px; }
+    .wide-media .text { padding-top: 24px; }
+  }
+  @media (max-width: 640px) {
+    .text { text-align: center; align-items: center; }
+    .text :global(.site-lead) { margin-inline: auto; }
+  }
+</style>

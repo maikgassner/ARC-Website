@@ -1,0 +1,24 @@
+---
+// Mirrors ARC components/DayCarousel.tsx Header / CardTitle as used by the
+// weather blocks: bold title, (i) and share icons next to it, source on the
+// right. Icons are illustrations here (not buttons), so hidden from readers.
+import Icon from '../Icon.astro';
+interface Props { title: string; credit?: string; info?: boolean; share?: boolean }
+const { title, credit, info = true, share = false } = Astro.props;
+---
+<div class="head">
+  <div class="title-wrap">
+    <p class="app-card-title">{title}</p>
+    {info && <Icon name="info" size={14} strokeWidth={2} color="var(--fg3)" class="ico" />}
+    {share && <Icon name="share" size={15} strokeWidth={2} color="var(--fg3)" class="ico share" />}
+  </div>
+  {credit && <p class="credit">{credit}</p>}
+</div>
+
+<style>
+  .head { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 8); padding-bottom: calc(var(--u) * 12); }
+  .title-wrap { display: flex; align-items: center; gap: calc(var(--u) * 8); min-width: 0; }
+  .head :global(.ico) { width: calc(var(--u) * 14); height: calc(var(--u) * 14); flex-shrink: 0; }
+  .head :global(.share) { width: calc(var(--u) * 15); height: calc(var(--u) * 15); }
+  .credit { font-size: calc(var(--u) * 11); color: var(--fg3); white-space: nowrap; }
+</style>

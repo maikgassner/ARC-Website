@@ -1,0 +1,136 @@
+/* Public website (landing page). Base styles shared by the components in
+   src/components/site/. Tokens: tokens.css. Docs: docs/site-ui.md. */
+@import './tokens.css';
+
+/* Plus Jakarta Sans is a variable font: one file covers 400 to 800.
+   Self-hosted copies of the @fontsource files (latin is preloaded). */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/jakarta-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/jakarta-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* Site layout */
+  --site-max: 1200px;
+  --site-gutter: clamp(20px, 4vw, 48px);
+  --site-nav-h: 72px;                       /* Sticky nav height, also the anchor offset. */
+  --site-section-gap: clamp(56px, 8vw, 112px);
+  --site-dark: #1f2224;                     /* Weather section. */
+  --site-eyebrow-on-dark: #f8a98f;          /* coral400: 8.0:1 on --site-dark. */
+  --site-media: #eef1f3;                    /* slate50: grey panel behind phone shots. */
+  --site-phone: #1c1d1e;                    /* Phone frame. */
+  --site-shot-shadow: 0 1px 6px rgba(11, 15, 23, 0.06), 0 12px 32px rgba(11, 15, 23, 0.06);
+  /* Type */
+  --site-h1: clamp(40px, 4.6vw, 64px);
+  --site-h2: clamp(28px, 3.4vw, 44px);
+  --site-h3: clamp(22px, 2.2vw, 28px);
+  --site-lead: clamp(16px, 1.3vw, 18px);
+  color-scheme: light;
+}
+
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: var(--site-nav-h); }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--fg);
+  background: var(--bg);
+  overflow-x: clip;
+}
+img, svg { display: block; max-width: 100%; }
+a { color: inherit; text-decoration: none; }
+button, input, textarea { font: inherit; color: inherit; }
+h1, h2, h3, p { margin: 0; }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+.on-dark :focus-visible, .site-hero :focus-visible { outline-color: #fff; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.skip-link {
+  position: absolute; left: 12px; top: -60px; z-index: 100;
+  background: var(--surface); color: var(--fg); font-weight: 700;
+  padding: 10px 14px; border-radius: var(--radius-sm); box-shadow: var(--shadow-lg);
+}
+.skip-link:focus { top: 12px; }
+
+.wrap { width: 100%; max-width: var(--site-max); margin-inline: auto; padding-inline: var(--site-gutter); }
+.site-section { padding-top: var(--site-section-gap); }
+
+/* Type */
+.site-h2 { font-size: var(--site-h2); line-height: 1.18; font-weight: 600; letter-spacing: -0.02em; }
+.site-h3 { font-size: var(--site-h3); line-height: 1.25; font-weight: 600; letter-spacing: -0.3px; }
+.site-lead { font-size: var(--site-lead); line-height: 1.6; color: var(--ink700); max-width: 560px; }
+.site-eyebrow { font-size: 14px; font-weight: 700; color: var(--accentText); }
+
+/* Filled action button (Get early access, Send message). */
+.site-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 54px; padding: 15px 22px; border: 0; border-radius: var(--radius-md);
+  background: var(--action); color: var(--onAction);
+  font-size: 16px; font-weight: 700; white-space: nowrap; cursor: pointer;
+}
+.site-btn:hover { filter: brightness(0.92); }
+.site-btn:active { filter: brightness(0.88); }
+.site-btn:disabled { background: var(--ink200); color: var(--fg3); cursor: default; filter: none; }
+
+/* Text field (waitlist, contact). */
+.site-field {
+  display: block; width: 100%; min-height: 54px; padding: 14px 16px;
+  border-radius: var(--radius-md); border: 1.5px solid var(--border);
+  background: var(--surface2); font-size: 16px; line-height: 1.5;
+}
+.site-field::placeholder { color: var(--fg3); opacity: 1; }
+.site-field:focus { outline: none; border-color: var(--focus); }
+.site-field:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(198, 78, 44, 0.25); }
+textarea.site-field { min-height: 140px; resize: vertical; }
+
+/* Form messages */
+.site-form-error { font-size: 14px; font-weight: 600; color: var(--dangerFg); }
+
+@media (max-width: 640px) {
+  .site-center-sm { text-align: center; }
+  .site-center-sm .site-lead { margin-inline: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+/* ---------- App cards (src/components/site/app/) ----------
+   Web copies of real app cards. Every size is the app's value in points
+   times --u, so a card looks like the app at any width: --u is 1px when the
+   card's scope is as wide as the card on an iPhone 17 (402 pt screen, 370 pt
+   card), and grows or shrinks with it (between 0.8 and 1.7). Wrap them in
+   .app-scope (a size container); set --app-w on it when the scope is not one
+   370 pt card (the weather cards: 402, the panel plus the card padding). */
+.app-scope { container-type: inline-size; --app-w: 370; }
+.app-scope * { --u: clamp(0.8px, calc(100cqi / var(--app-w)), 1.7px); }
+.app-card {
+  background: var(--surface);
+  border-radius: calc(var(--u) * 20);
+  box-shadow: 0 1px 6px rgba(11, 15, 23, 0.035), 0 12px 32px rgba(11, 15, 23, 0.05);
+  line-height: 1.26;
+  color: var(--fg);
+  text-align: left;
+}
+.app-card-title { font-size: calc(var(--u) * 16); font-weight: 700; letter-spacing: calc(var(--u) * -0.2); color: var(--fg); }

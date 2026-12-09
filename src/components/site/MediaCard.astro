@@ -1,0 +1,14 @@
+---
+// Grey rounded panel that holds a phone mock, a screenshot or an app card.
+interface Props { class?: string }
+const { class: cls } = Astro.props;
+---
+<div class:list={['panel', cls]}><slot /></div>
+
+<style>
+  .panel {
+    border-radius: 24px; background: var(--site-media);
+    padding: clamp(28px, 4vw, 48px) 20px;
+    display: flex; justify-content: center;
+  }
+</style>

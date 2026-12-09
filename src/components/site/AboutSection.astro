@@ -1,0 +1,32 @@
+---
+// "About us" on a soft coral band: text, and the founders' photo (on the
+// left from 800 px, under the text on narrow screens).
+import { Image } from 'astro:assets';
+import SectionHeader from './SectionHeader.astro';
+import team from '../../assets/site/team.jpg';
+---
+<section class="about" id="about" aria-labelledby="about-title">
+  <div class="wrap inner">
+    <div class="text">
+      <SectionHeader eyebrow="About us" title="By skydivers, for skydivers." id="about-title">
+        <p class="site-lead">Arc comes from Liechtenstein, a country smaller than most jump runs. Our ambitions are bigger. We're skydivers building the logbook we always wanted, so stay tuned and follow along.</p>
+      </SectionHeader>
+    </div>
+    <Image src={team} alt="The two founders of Arc on a street at dusk" widths={[480, 720, 1040]} sizes="(max-width: 800px) 92vw, 520px" loading="lazy" class="photo" />
+  </div>
+</section>
+
+<style>
+  .about { margin-top: var(--site-section-gap); background: var(--coral50); }
+  .inner { display: flex; flex-direction: column; gap: clamp(28px, 4vw, 56px); padding-block: clamp(56px, 7vw, 96px); }
+  .text { min-width: 0; }
+  .about :global(.photo) { width: 100%; max-width: 520px; height: auto; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 32px; }
+  @media (min-width: 800px) {
+    .inner { flex-direction: row; align-items: center; }
+    .text { flex: 1 1 420px; }
+    .about :global(.photo) { order: -1; flex: 1 1 360px; min-width: 0; }
+  }
+  @media (max-width: 799px) {
+    .about :global(.photo) { margin-inline: auto; }
+  }
+</style>

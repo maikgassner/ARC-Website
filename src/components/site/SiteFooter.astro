@@ -1,0 +1,35 @@
+---
+// Footer: name, links to Support, Contact and the legal pages, year.
+const year = new Date().getFullYear();
+const LINKS = [
+  { href: '/support', label: 'Support' },
+  { href: '#contact', label: 'Contact' },
+  { href: '/privacy', label: 'Privacy' },
+  { href: '/terms', label: 'Terms' },
+  { href: '/imprint', label: 'Imprint' },
+];
+---
+<footer class="footer">
+  <div class="wrap row">
+    <span class="name">Arc</span>
+    <nav aria-label="Footer" class="links">
+      {LINKS.map((l) => <a href={l.href}>{l.label}</a>)}
+    </nav>
+    <span class="copy">© {year} Arc</span>
+  </div>
+</footer>
+
+<style>
+  .footer { border-top: 1px solid var(--hairline); }
+  .row { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; padding-block: 24px 32px; font-size: 14px; color: var(--fg2); }
+  .name { font-weight: 800; color: var(--fg); }
+  .links { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+  .links a { padding-block: 10px; }
+  .links a:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 4px; }
+  .copy { margin-left: auto; }
+  @media (max-width: 640px) {
+    .row { justify-content: center; text-align: center; gap: 4px 20px; }
+    .links { justify-content: center; gap: 0 20px; }
+    .copy { margin-left: 0; flex-basis: 100%; }
+  }
+</style>

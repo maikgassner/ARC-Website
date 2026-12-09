@@ -1,0 +1,63 @@
+---
+// The statistics app cards: two columns side by side on wide screens
+// (chart + highlights, tiles + dropzones). Below 640 px a sideways carousel,
+// one card per slide, with dots.
+import StatsHeroCard from './app/StatsHeroCard.astro';
+import HighlightsCard from './app/HighlightsCard.astro';
+import StatTiles from './app/StatTiles.astro';
+import DropzonesCard from './app/DropzonesCard.astro';
+const SLIDES = ['Jumps per month', 'Highlights', 'Tiles', 'Dropzones'];
+---
+<div class="stats-cards" data-carousel>
+  <div class="track" data-track tabindex="0" role="region" aria-label="Statistics in the app, examples">
+    <div class="col">
+      <div class="slide app-scope"><StatsHeroCard /></div>
+      <div class="slide app-scope"><HighlightsCard /></div>
+    </div>
+    <div class="col">
+      <div class="slide app-scope"><StatTiles /></div>
+      <div class="slide app-scope"><DropzonesCard /></div>
+    </div>
+  </div>
+  <div class="dots" aria-hidden="true">
+    {SLIDES.map((_, i) => <span class:list={['dot', { on: i === 0 }]}></span>)}
+  </div>
+</div>
+
+<script>
+  // Dots follow the sideways scroll (narrow screens only, where the track scrolls).
+  document.querySelectorAll<HTMLElement>('[data-carousel]').forEach((c) => {
+    const track = c.querySelector<HTMLElement>('[data-track]');
+    const dots = [...c.querySelectorAll<HTMLElement>('.dot')];
+    if (!track || !dots.length) return;
+    let raf = 0;
+    track.addEventListener('scroll', () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const max = track.scrollWidth - track.clientWidth;
+        const i = max > 0 ? Math.round((track.scrollLeft / max) * (dots.length - 1)) : 0;
+        dots.forEach((d, n) => d.classList.toggle('on', n === i));
+      });
+    }, { passive: true });
+  });
+</script>
+
+<style>
+  .stats-cards { min-width: 0; }
+  .track { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .dots { display: none; }
+  @media (max-width: 640px) {
+    .track {
+      display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px;
+      padding: 8px 2px 24px; margin-inline: -2px; scrollbar-width: none; align-items: flex-start;
+    }
+    .track::-webkit-scrollbar { display: none; }
+    .col { display: contents; }
+    .slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: center; }
+    .dots { display: flex; justify-content: center; gap: 6px; margin-top: -8px; }
+    .dot { width: 6px; height: 6px; border-radius: 3px; background: var(--ink200); transition: width 0.2s; }
+    .dot.on { width: 18px; background: var(--action); }
+  }
+  .track:focus-visible { outline-offset: 4px; }
+</style>

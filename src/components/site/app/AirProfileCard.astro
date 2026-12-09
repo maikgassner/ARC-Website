@@ -1,0 +1,88 @@
+---
+// Mirrors the air profile grid on a dropzone page (ARC app/(tabs)/map.tsx,
+// "Air profile · Today": panel.air* styles, tempColor, WindArrow with
+// windColor, the Cold/Warm and wind legends). Built as a real table.
+import AppCardTitle from './AppCardTitle.astro';
+import { AIR_HOURS, AIR_ROWS } from '../../../data/landing';
+
+// Blue (cold) to amber to red (warm), as tempColor() in map.tsx.
+function tempColor(c: number): string {
+  const t = Math.max(0, Math.min(1, (c + 20) / 55));
+  const stops: [number, [number, number, number]][] = [[0, [96, 165, 250]], [0.5, [253, 230, 138]], [1, [248, 113, 113]]];
+  const [a, b] = t <= 0.5 ? [stops[0], stops[1]] : [stops[1], stops[2]];
+  const k = (t - a[0]) / (b[0] - a[0]);
+  const mix = (i: number) => Math.round(a[1][i] + (b[1][i] - a[1][i]) * k);
+  return `rgb(${mix(0)}, ${mix(1)}, ${mix(2)})`;
+}
+// components/WindArrow.tsx: steps in knots, colours from the tokens.
+const WIND_STEPS = [10, 20, 30];
+const WIND_COLORS = ['var(--windLight)', 'var(--windModerate)', 'var(--windFresh)', 'var(--windStrong)'];
+const windColor = (kt: number) => WIND_COLORS[WIND_STEPS.filter((s) => kt >= s).length];
+const FROM: Record<string, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
+const kmhToKt = (kmh: number) => kmh / 1.852;
+const ktToKmh = (kt: number) => Math.round(kt * 1.852);
+// The arrow shows where the wind is heading (from + 180).
+const arrow = (fromDeg: number, kt: number) =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(${(fromDeg + 180) % 360} 12 12)"><path d="M12 2L20 21L12 16L4 21Z" fill="${windColor(kt)}" stroke="var(--ink900)" stroke-width="1.8" stroke-linejoin="round"/></g></svg>`;
+const legendWind = [
+  { kt: 0, label: `< ${ktToKmh(WIND_STEPS[0])}` },
+  { kt: WIND_STEPS[0], label: `${ktToKmh(WIND_STEPS[0])}–${ktToKmh(WIND_STEPS[1])}` },
+  { kt: WIND_STEPS[1], label: `${ktToKmh(WIND_STEPS[1])}–${ktToKmh(WIND_STEPS[2])}` },
+  { kt: WIND_STEPS[2], label: `${ktToKmh(WIND_STEPS[2])}+` },
+];
+---
+<div class="app-card air">
+  <AppCardTitle title="Air profile · Today" credit="Open-Meteo · °C" share />
+  <table class="grid">
+    <caption class="sr-only">Air profile today: temperature in °C and wind in km/h by altitude and hour. Wind direction is where it comes from.</caption>
+    <thead>
+      <tr><td class="alt"></td>{AIR_HOURS.map((h) => <th scope="col" class="hour">{h}</th>)}</tr>
+    </thead>
+    <tbody>
+      {AIR_ROWS.map((row) => (
+        <tr>
+          <th scope="row" class="alt">{row.label}</th>
+          {row.cells.map(([temp, from, kmh]) => (
+            <td>
+              <span class="cell" style={`background:${tempColor(temp)}`}>
+                <span class="temp">{temp}°</span>
+                {from === 'Calm'
+                  ? <span class="wind">Calm</span>
+                  : <span class="wind-row"><span class="arrow" set:html={arrow(FROM[from], kmhToKt(kmh))} /><span class="wind">{from} {kmh}</span></span>}
+              </span>
+            </td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <div class="legend" aria-hidden="true">
+    <span>Cold</span>
+    <span class="swatches">{[-10, 2, 14, 26].map((c) => <span class="swatch" style={`background:${tempColor(c)}`}></span>)}</span>
+    <span>Warm</span>
+  </div>
+  <div class="legend wind-legend" aria-hidden="true">
+    <span>Wind</span>
+    {legendWind.map((w) => <span class="wind-row"><span class="arrow small" set:html={arrow(270, w.kt)} /><span>{w.label}</span></span>)}
+    <span>km/h</span>
+  </div>
+</div>
+
+<style>
+  .air { padding: calc(var(--u) * 16); }
+  .grid { border-collapse: separate; border-spacing: calc(var(--u) * 4); margin: calc(var(--u) * -4); width: calc(100% + var(--u) * 8); table-layout: fixed; }
+  .alt { width: calc(var(--u) * 42); padding: 0; text-align: left; font-size: calc(var(--u) * 10); font-weight: 600; color: var(--fg3); white-space: nowrap; }
+  .hour { padding: 0; font-size: calc(var(--u) * 10); font-weight: 700; color: var(--fg3); text-align: center; }
+  td { padding: 0; }
+  .cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 2); border-radius: calc(var(--u) * 8); padding-block: calc(var(--u) * 6); }
+  .temp { font-size: calc(var(--u) * 12); font-weight: 700; color: var(--ink900); line-height: 1.26; }
+  .wind-row { display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--u) * 2); }
+  .wind { font-size: calc(var(--u) * 9); font-weight: 600; color: var(--ink700); white-space: nowrap; line-height: 1.26; }
+  .arrow { width: calc(var(--u) * 13); height: calc(var(--u) * 13); display: inline-block; }
+  .arrow.small { width: calc(var(--u) * 11); height: calc(var(--u) * 11); }
+  .arrow :global(svg) { width: 100%; height: 100%; }
+  .legend { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 8); margin-top: calc(var(--u) * 12); font-size: calc(var(--u) * 10); font-weight: 600; color: var(--fg3); }
+  .wind-legend { margin-top: calc(var(--u) * 8); }
+  .swatches { display: inline-flex; gap: calc(var(--u) * 3); }
+  .swatch { width: calc(var(--u) * 14); height: calc(var(--u) * 8); border-radius: calc(var(--u) * 2); }
+</style>

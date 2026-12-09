@@ -1,0 +1,44 @@
+---
+// Mirrors ARC app/(tabs)/index.tsx PostCard (home feed): avatar 38, name and
+// time, text, photo (components/PostPhotoGrid.tsx frame), Like, comments and
+// share. A sample post, not live data.
+import { Image } from 'astro:assets';
+import Icon from '../Icon.astro';
+import avatar from '../../../assets/site/post-avatar.jpg';
+import photo from '../../../assets/site/post-photo.jpg';
+import { POST } from '../../../data/landing';
+---
+<div class="app-card post">
+  <div class="top">
+    <Image src={avatar} alt="" width={76} height={76} class="avatar" loading="lazy" />
+    <div class="who">
+      <p class="name">{POST.author}</p>
+      <p class="when">{POST.when}</p>
+    </div>
+  </div>
+  <p class="text">{POST.body}</p>
+  <Image src={photo} alt="A group of wingsuit and freefly jumpers in a green field after a heli jump, mountains behind" widths={[320, 524]} sizes="(max-width: 640px) 90vw, 320px" class="photo" loading="lazy" />
+  <div class="actions" aria-hidden="true">
+    <span class="act"><Icon name="heart" size={17} strokeWidth={1.8} color="var(--fg2)" class="ico" />Like</span>
+    <span class="act"><Icon name="message-circle" size={17} strokeWidth={1.8} color="var(--fg2)" class="ico" />{POST.comments}</span>
+    <span class="spacer"></span>
+    <span class="act"><Icon name="share-2" size={17} strokeWidth={1.8} color="var(--fg2)" class="ico" /></span>
+  </div>
+  <p class="sr-only">0 likes, {POST.comments} comments.</p>
+</div>
+
+<style>
+  .post { padding: calc(var(--u) * 16); }
+  .top { display: flex; gap: calc(var(--u) * 12); align-items: flex-start; margin-bottom: calc(var(--u) * 12); }
+  .top :global(.avatar) { width: calc(var(--u) * 38); height: calc(var(--u) * 38); border-radius: 50%; flex-shrink: 0; }
+  .who { flex: 1; min-width: 0; }
+  .name { font-size: calc(var(--u) * 14); line-height: calc(var(--u) * 21); font-weight: 700; color: var(--fg); }
+  .when { font-size: calc(var(--u) * 12); color: var(--fg3); margin-top: calc(var(--u) * 1); }
+  .text { font-size: calc(var(--u) * 14); line-height: calc(var(--u) * 21); color: var(--fg); margin: calc(var(--u) * 8) 0 calc(var(--u) * 4); }
+  .post :global(.photo) { width: 100%; height: auto; border-radius: calc(var(--u) * 20); margin-top: calc(var(--u) * 8); background: var(--ink100); }
+  .actions { display: flex; gap: calc(var(--u) * 8); padding-top: calc(var(--u) * 12); }
+  .act { display: inline-flex; align-items: center; gap: calc(var(--u) * 5); min-height: calc(var(--u) * 32); padding-right: calc(var(--u) * 12); font-size: calc(var(--u) * 13); font-weight: 600; color: var(--fg2); }
+  .act :global(.ico) { width: calc(var(--u) * 17); height: calc(var(--u) * 17); }
+  .spacer { flex: 1; }
+  .act:last-child { padding-right: 0; }
+</style>
