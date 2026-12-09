@@ -1,5 +1,8 @@
 ---
-import Legal from '../layouts/Legal.astro';
+import SiteLayout from '../layouts/SiteLayout.astro';
+import LegalText from '../components/site/LegalText.astro';
 import { PRIVACY } from '../data/legal';
 ---
-<Legal title="Privacy Policy" sections={PRIVACY} />
+<SiteLayout title="Privacy Policy · Arc">
+  <LegalText title="Privacy Policy" sections={PRIVACY} />
+</SiteLayout>

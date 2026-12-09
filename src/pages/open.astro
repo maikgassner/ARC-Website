@@ -1,5 +1,6 @@
 ---
-import Base from '../layouts/Base.astro';
+import SiteLayout from '../layouts/SiteLayout.astro';
+import ArcLogo from '../components/site/ArcLogo.astro';
 
 // Landing for links shared from the app (utils/shareLinks there):
 //   /open?place=<DZ or tunnel name>&where=<Town, Country>
@@ -11,31 +12,35 @@ import Base from '../layouts/Base.astro';
 // hands over with the same arc:// deep links the app uses. Everything comes
 // from the link and goes in as text only; ids must be UUIDs.
 ---
-<Base title="Open in Arc" description="A dropzone or wind tunnel shared from Arc, the skydiving logbook app." noindex>
-  <div class="wrap narrow open-page">
+<SiteLayout title="Open in Arc · Arc" description="A dropzone or wind tunnel shared from Arc, the skydiving logbook app." noindex>
+  <div class="wrap site-page open-page">
     <div class="card">
-      <img src="/img/arc-icon.png" alt="" width="64" height="64" class="icon">
+      <ArcLogo size={64} class="icon" />
       <p class="kicker" data-kicker>Shared from Arc</p>
       <h1 data-place>A place on Arc</h1>
       <p class="where" data-where hidden></p>
-      <a class="btn" data-open href="arc://location">Open in Arc</a>
+      <a class="site-btn btn" data-open href="arc://location">Open in Arc</a>
       <p class="hint" data-hint>Opens the dropzone or tunnel with its weather, hours and prices in the Arc app.</p>
       <p class="hint small">No Arc yet? It's in beta right now. <a href="/">See what Arc is</a>.</p>
     </div>
   </div>
-</Base>
+</SiteLayout>
 
 <style>
-  .open-page { padding-top: 56px; padding-bottom: 72px; }
-  .card { background: var(--surface); border-radius: 24px; box-shadow: var(--shadow); padding: 32px 24px; text-align: center; display: grid; justify-items: center; gap: 6px; }
-  .icon { border-radius: 16px; margin-bottom: 8px; }
-  .kicker { margin: 0; font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3); }
-  h1 { margin: 0; font-size: clamp(1.6rem, 6vw, 2.2rem); font-weight: 800; line-height: 1.15; }
-  .where { margin: 0; color: var(--fg-2); font-size: 1.05rem; }
-  .btn { margin-top: 18px; display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 28px; border-radius: 16px; background: var(--action, #C64E2C); color: #fff; font-weight: 700; text-decoration: none; font-size: 1.05rem; }
-  .hint { margin: 10px 0 0; color: var(--fg-3); font-size: .92rem; max-width: 34ch; }
-  .hint.small { font-size: .85rem; margin-top: 6px; }
-  .hint a { color: var(--accent-text, #B04524); font-weight: 600; }
+  .card {
+    max-width: 480px; margin: 0 auto; background: var(--surface); border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-card), 0 0 0 1px var(--hairline); padding: clamp(28px, 5vw, 40px) 24px;
+    text-align: center; display: grid; justify-items: center; gap: 8px;
+  }
+  .card :global(.icon) { margin-bottom: 8px; }
+  .kicker { font-size: 14px; font-weight: 700; color: var(--accentText); }
+  h1 { font-size: clamp(28px, 5vw, 36px); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+  .where { color: var(--fg2); font-size: 17px; }
+  .where[hidden] { display: none; }
+  .btn { margin-top: 18px; }
+  .hint { margin-top: 10px; color: var(--fg3); font-size: 15px; max-width: 34ch; }
+  .hint.small { font-size: 14px; margin-top: 4px; }
+  .hint a { color: var(--accentText); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 </style>
 
 <script>

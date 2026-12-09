@@ -1,0 +1,14 @@
+---
+// List of FaqItem (the questions). Optional title above it (h2).
+interface Props { title?: string; id?: string }
+const { title, id } = Astro.props;
+---
+<section class="faq" aria-labelledby={title ? id : undefined}>
+  {title && <h2 class="site-h3 faq-title" id={id}>{title}</h2>}
+  <div class="list"><slot /></div>
+</section>
+
+<style>
+  .faq-title { margin-bottom: 20px; }
+  .list { display: flex; flex-direction: column; gap: 12px; }
+</style>

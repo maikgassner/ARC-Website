@@ -1,0 +1,35 @@
+---
+// Privacy policy and terms: page intro with the draft note and date, then
+// the sections from src/data/legal.ts (the same text as the app) in Prose.
+import PageIntro from './PageIntro.astro';
+import Prose from './Prose.astro';
+import { UPDATED, type LegalSection } from '../../data/legal';
+interface Props { title: string; sections: LegalSection[] }
+const { title, sections } = Astro.props;
+---
+<article class="wrap site-page site-column legal">
+  <PageIntro eyebrow="Legal" title={title}>
+    <p class="draft" role="note">Draft, work in progress. Content may change.</p>
+    <p class="updated">{UPDATED}</p>
+  </PageIntro>
+  <Prose class="legal-body">
+    {sections.map((sec) => (
+      <section>
+        <h2>{sec.heading}</h2>
+        {sec.paragraphs?.map((p) => <p>{p}</p>)}
+        {sec.bullets && <ul>{sec.bullets.map((b) => <li>{b}</li>)}</ul>}
+        {sec.after?.map((p) => <p>{p}</p>)}
+      </section>
+    ))}
+  </Prose>
+</article>
+
+<style>
+  .draft {
+    align-self: flex-start; margin-top: 6px;
+    background: var(--amber50); border: 1px solid var(--amber500); border-radius: var(--radius-sm);
+    padding: 10px 14px; color: var(--fg); font-weight: 600; font-size: 15px;
+  }
+  .updated { font-size: 14px; color: var(--fg3); }
+  .legal :global(.legal-body) { margin-top: 24px; }
+</style>

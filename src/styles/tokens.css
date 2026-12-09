@@ -4,7 +4,7 @@
    what the admin needs on top (sizes, type presets, avatars, old aliases).
    Public site usage: docs/site-ui.md. Admin usage: docs/admin-ui.md.
 
-   Note: styles/global.css (legal pages, Base layout) still has its own older
+   Note: styles/global.css (admin base styles only) still has its own older
    names (--fg-2, --fg-3, --accent-text). They don't clash with these. */
 
 :root {

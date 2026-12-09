@@ -1,39 +1,141 @@
 ---
-import Base from '../layouts/Base.astro';
+import SiteLayout from '../layouts/SiteLayout.astro';
+import PageIntro from '../components/site/PageIntro.astro';
+import Faq from '../components/site/Faq.astro';
+import FaqItem from '../components/site/FaqItem.astro';
+import AnnotatedShot from '../components/site/AnnotatedShot.astro';
+import logbook from '../assets/site/logbook.jpg';
+import transfer from '../assets/site/import-export.jpg';
+import map from '../assets/site/map-hohenems.jpg';
 
-// Paths match the app's menus (ARC, 2026-10-09).
-const faq = [
-  { q: 'How do I get a jump signed?', a: 'Open the jump in your logbook, tap Sign and send the request to a friend. They sign in the app with their name, role and licence number.' },
-  { q: 'Can I bring my old paper logbook?', a: 'Yes. In the logbook, tap ⋯ → Scan logbook pages, or import an Excel or CSV file. You check every row before anything is saved.' },
-  { q: 'How do I export my logbook?', a: 'Settings → Data → Export logbook. You get an Excel file with every jump, including signatures.' },
-  { q: 'Who can see my medical info?', a: 'Only you — unless you chose to show it to your friends. You can change this or withdraw your consent anytime in Emergency & medical.' },
-  { q: 'Some dropzone info is wrong.', a: 'Open the dropzone and tap Suggest changes. We review suggestions before they go live.' },
-  { q: 'How do I report or block someone?', a: 'Tap ⋯ on their profile, post or comment and choose Report, or Block on their profile. We review reports within 24 hours.' },
-  { q: 'How do I delete my account?', a: 'Settings → Delete account. Everything is deleted right away — export your logbook first if you want to keep a copy.' },
-  { q: 'Found a bug or have an idea?', a: 'Settings → Report a bug or Share your feedback — or write to us.' },
-];
+// Steps and labels as in the app (ARC, checked 2026-12-09): Logbook tab ⋯
+// (LogbookTransferSheet), Settings (You tab, gear), jump detail "Sign this
+// jump", Map place ⋯ "Suggest an edit", emergency-medical. Change them
+// together with the app. Mark positions are % of the screenshot (640 x 1385).
+// Logbook ⋯: a ring around the button, its number just below it.
+const dots = [{ x: 90.6, y: 8.9, ring: { w: 11.5, h: 5.4 } }, { x: 90.6, y: 15.2, n: 1 }];
+const topBand = { top: 0, bottom: 34 };
+const sheetBand = { top: 40, bottom: 98 };
 ---
-<Base title="Support" description="Help with Arc, the skydiving logbook app.">
-  <div class="wrap narrow support">
-    <h1>Support</h1>
-    <p class="lead">Questions about Arc? <a href="/#contact">Send us a message</a> — we usually answer within a day or two.</p>
+<SiteLayout title="Support · Arc" description="Help with Arc, the skydiving logbook app.">
+  <div class="wrap site-page site-column support">
+    <PageIntro eyebrow="Support" title="How can we help?">
+      <p class="site-lead">Questions about Arc? <a href="/#contact">Send us a message</a>, we usually answer within a day or two.</p>
+    </PageIntro>
 
-    <h2>Frequently asked</h2>
-    {faq.map(item => (
-      <details>
-        <summary>{item.q}</summary>
-        <p>{item.a}</p>
-      </details>
-    ))}
+    <Faq title="Frequently asked" id="faq-title">
+      <FaqItem q="How do I get a jump signed?" id="sign">
+        <p>A friend confirms your jump in their own Arc, or signs by hand on your phone.</p>
+        <ol>
+          <li>In the <strong>Logbook</strong> tab, open the jump.</li>
+          <li>Tap <strong>Sign this jump</strong> at the bottom. If Arc knows who you jumped with, the button asks them straight away (<strong>Request signature from</strong> and their name).</li>
+          <li>Choose <strong>Request from a friend</strong> and pick them, or <strong>Sign by hand</strong> to let them sign right on your phone.</li>
+        </ol>
+        <p>Your friend gets a push notification and signs in the app. Their name and licence number go into your logbook.</p>
+        <AnnotatedShot slot="media" src={logbook} alt="The Logbook tab with a list of jumps." crop={{ top: 30, bottom: 66 }}
+          marks={[{ x: 50, y: 39.2, n: 1, ring: { w: 92, h: 7.4 } }]} />
+      </FaqItem>
+
+      <FaqItem q="Can I bring my old paper logbook?" id="import">
+        <p>Yes. Arc reads photos of your paper pages, or imports an Excel or CSV file.</p>
+        <ol>
+          <li>In the <strong>Logbook</strong> tab, tap <strong>⋯</strong> at the top right.</li>
+          <li>Choose <strong>Open camera</strong> to photograph your pages, or <strong>Import an Excel or CSV file</strong> (one jump per row, with a header row).</li>
+          <li>Arc shows you what it found. Jumps it's sure about you save in one go, the rest you check first.</li>
+        </ol>
+        <p>You'll find the same in Settings → Data → Import jumps.</p>
+        <AnnotatedShot slot="media" src={logbook} alt="The Logbook tab, with the ⋯ button at the top right." width={180} crop={topBand}
+          marks={dots} />
+        <AnnotatedShot slot="media" src={transfer} alt="The Your logbook sheet with Open camera and Import an Excel or CSV file." width={180} crop={sheetBand}
+          marks={[{ x: 50, y: 74.9, n: 2, ring: { w: 94, h: 15.6 } }]} />
+      </FaqItem>
+
+      <FaqItem q="How do I export my logbook?" id="export">
+        <p>You get an Excel file with every jump, including signatures. It opens in Excel, Numbers and Google Sheets.</p>
+        <ol>
+          <li>In the <strong>Logbook</strong> tab, tap <strong>⋯</strong> at the top right.</li>
+          <li>Tap <strong>Skydives as Excel</strong>. For your tunnel time, switch the logbook to <strong>Tunnel time</strong> first, then tap <strong>Tunnel log as Excel</strong>.</li>
+          <li>Save or share the file.</li>
+        </ol>
+        <p>You'll find the same in Settings → Data → Export logbook.</p>
+        <AnnotatedShot slot="media" src={logbook} alt="The Logbook tab, with the ⋯ button at the top right." width={180} crop={topBand}
+          marks={dots} />
+        <AnnotatedShot slot="media" src={transfer} alt="The Your logbook sheet with Skydives as Excel under Export." width={180} crop={sheetBand}
+          marks={[{ x: 50, y: 90.5, n: 2, ring: { w: 94, h: 8.2 } }]} />
+      </FaqItem>
+
+      <FaqItem q="Who can see my jumps?" id="who-sees-jumps">
+        <ul>
+          <li><strong>Your friends</strong> see your full profile with your logbook and tunnel log.</li>
+          <li><strong>Everyone else on Arc</strong> sees your name, photo, home dropzone and jump totals, and your skill charts.</li>
+        </ul>
+        <p>In Settings → Social you can hide your jump count (<strong>Show jump count</strong>) and stop Arc from suggesting you to other jumpers (<strong>Suggest me to other jumpers</strong>). Under Skills, <strong>Friends only</strong> shows your skill charts to friends only.</p>
+      </FaqItem>
+
+      <FaqItem q="Who can see my medical info?" id="medical">
+        <p>Only you, unless you choose to show it to your friends. It's never public.</p>
+        <ol>
+          <li>In the <strong>You</strong> tab, tap <strong>Emergency &amp; medical</strong>.</li>
+          <li>Tap <strong>⋯</strong> at the top right, then <strong>Edit details</strong>.</li>
+          <li>Switch <strong>Visible to my friends</strong> on or off and tap <strong>Save changes</strong>.</li>
+        </ol>
+        <p>To withdraw your consent, tap ⋯ → <strong>Withdraw medical consent</strong>. Your medical info is then deleted.</p>
+      </FaqItem>
+
+      <FaqItem q="Some dropzone info is wrong." id="dropzone-wrong">
+        <p>Suggest a fix. We review suggestions before they go live.</p>
+        <ol>
+          <li>In the <strong>Map</strong> tab, tap the dropzone and then <strong>Open dropzone</strong>.</li>
+          <li>Tap <strong>⋯</strong> at the top right and choose <strong>Suggest an edit</strong>.</li>
+          <li>Change what's wrong and tap <strong>Submit for review</strong>.</li>
+        </ol>
+        <AnnotatedShot slot="media" src={map} alt="The Map tab with Skydive Hohenems selected and the Open dropzone button." crop={{ top: 48, bottom: 87 }}
+          marks={[{ x: 68.8, y: 81.3, n: 1, ring: { w: 48, h: 6.8 } }]} />
+      </FaqItem>
+
+      <FaqItem q="A dropzone or tunnel is missing." id="dropzone-missing">
+        <p>Suggest it for the map. We check it before it goes live.</p>
+        <ol>
+          <li>In the <strong>Map</strong> tab, search for its name.</li>
+          <li>Tap <strong>Suggest «name» for the map</strong> under the results.</li>
+          <li>Add what you know (all optional) and tap <strong>Send for review</strong>.</li>
+        </ol>
+      </FaqItem>
+
+      <FaqItem q="How do I report or block someone?" id="report">
+        <ul>
+          <li><strong>A person:</strong> open their profile, tap <strong>⋯</strong> and choose <strong>Report</strong> or <strong>Block</strong> (with their name).</li>
+          <li><strong>A post or comment:</strong> tap <strong>⋯</strong> on it and choose <strong>Report post</strong> or <strong>Report comment</strong>.</li>
+          <li><strong>A chat message:</strong> press and hold it and choose <strong>Report</strong>.</li>
+        </ul>
+        <p>We review reports within 24 hours. You find the people you blocked in Settings → Social → <strong>Blocked people</strong>.</p>
+      </FaqItem>
+
+      <FaqItem q="Can I log jumps without a connection?" id="offline">
+        <p>Yes. Log the jump as usual. Arc keeps it on your phone, shows it in your logbook as <strong>Not synced yet</strong> and syncs it as soon as you're online. Signing works once it has synced.</p>
+      </FaqItem>
+
+      <FaqItem q="How do I delete my account?" id="delete-account">
+        <p>Everything is deleted right away and can't be undone. Export your logbook first if you want to keep a copy.</p>
+        <ol>
+          <li>In the <strong>You</strong> tab, tap the gear at the top right to open <strong>Settings</strong>.</li>
+          <li>Scroll to the bottom and tap <strong>Delete account</strong>.</li>
+          <li>Type DELETE and tap <strong>Delete my account</strong>.</li>
+        </ol>
+      </FaqItem>
+
+      <FaqItem q="Found a bug or have an idea?" id="feedback">
+        <ol>
+          <li>In the <strong>You</strong> tab, tap the gear at the top right to open <strong>Settings</strong>.</li>
+          <li>Under <strong>Help us improve</strong>, tap <strong>Report a bug</strong> or <strong>Share your feedback</strong>.</li>
+          <li>Tell us what happened or what you'd change and tap <strong>Send report</strong> or <strong>Send feedback</strong>.</li>
+        </ol>
+        <p>Or <a href="/#contact">write to us</a>.</p>
+      </FaqItem>
+    </Faq>
   </div>
-</Base>
+</SiteLayout>
 
 <style>
-  .support { padding-top: 48px; }
-  .support h1 { font-size: clamp(2rem, 5vw, 2.6rem); font-weight: 800; }
-  .support h2 { font-size: 1.25rem; margin-top: 40px; }
-  .lead { color: var(--fg-2); font-size: 1.05rem; }
-  details { background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); padding: 0 18px; margin-bottom: 12px; }
-  summary { cursor: pointer; font-weight: 700; padding: 16px 0; min-height: 44px; }
-  details p { margin: 0 0 16px; color: var(--fg-2); }
+  .support { display: flex; flex-direction: column; gap: clamp(40px, 5vw, 56px); }
 </style>

@@ -1,9 +1,11 @@
 ---
 // Footer: name, links to Support, Contact and the legal pages, year.
+// Contact is the landing page's form (#contact there, /#contact elsewhere).
 const year = new Date().getFullYear();
+const home = Astro.url.pathname === '/';
 const LINKS = [
   { href: '/support', label: 'Support' },
-  { href: '#contact', label: 'Contact' },
+  { href: home ? '#contact' : '/#contact', label: 'Contact' },
   { href: '/privacy', label: 'Privacy' },
   { href: '/terms', label: 'Terms' },
   { href: '/imprint', label: 'Imprint' },

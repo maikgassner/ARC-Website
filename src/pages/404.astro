@@ -1,9 +1,16 @@
 ---
-import Base from '../layouts/Base.astro';
+import SiteLayout from '../layouts/SiteLayout.astro';
+import PageIntro from '../components/site/PageIntro.astro';
 ---
-<Base title="Not found">
-  <div class="wrap narrow" style="padding-block: 80px; text-align: center;">
-    <h1>Off the landing area.</h1>
-    <p style="color: var(--fg-2)">This page doesn't exist. <a href="/">Back to Arc</a></p>
+<SiteLayout title="Not found · Arc">
+  <div class="wrap site-page nf">
+    <PageIntro eyebrow="404" title="Off the landing area." center>
+      <p class="site-lead">This page doesn't exist.</p>
+    </PageIntro>
+    <a class="site-btn" href="/">Back to Arc</a>
   </div>
-</Base>
+</SiteLayout>
+
+<style>
+  .nf { display: flex; flex-direction: column; align-items: center; gap: 28px; min-height: 60vh; }
+</style>

@@ -2,7 +2,12 @@
 // Fixed top bar: logo, section links, "Get in touch". Transparent with white
 // text over the hero, solid once the hero has scrolled away. Below 980 px
 // the links move into a menu (button, Escape closes, focus stays inside).
+// On every other page (support, legal, auth, 404) the bar is solid from the
+// start and the links go to the landing page's sections (/#logbook).
 import Icon from './Icon.astro';
+import ArcLogo from './ArcLogo.astro';
+const home = Astro.url.pathname === '/';
+const base = home ? '' : '/';
 const NAV_LINKS = [
   { href: '#logbook', label: 'Logbook' },
   { href: '#statistics', label: 'Statistics' },
@@ -11,18 +16,18 @@ const NAV_LINKS = [
   { href: '#weather', label: 'Weather' },
   { href: '#community', label: 'Community' },
   { href: '#about', label: 'About us' },
-];
+].map((l) => ({ ...l, href: base + l.href }));
 ---
-<header class="nav" data-nav>
+<header class:list={['nav', { solid: !home }]} data-nav>
   <div class="bar">
-    <a href="#top" class="brand" aria-label="Arc, back to the top">
-      <span class="mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M4 17c2-7 5-10 8-10s6 3 8 10" /></svg></span>
+    <a href={home ? '#top' : '/'} class="brand" aria-label={home ? 'Arc, back to the top' : 'Arc home'}>
+      <ArcLogo size={34} class="logo" />
       <span class="word">Arc</span>
     </a>
     <nav aria-label="Main" class="links">
       {NAV_LINKS.map((l) => <a href={l.href}>{l.label}</a>)}
     </nav>
-    <a href="#contact" class="cta">Get in touch</a>
+    <a href={`${base}#contact`} class="cta">Get in touch</a>
     <button type="button" class="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="site-menu" data-menu-btn>
       <span class="icon-open"><Icon name="menu" size={20} /></span>
       <span class="icon-close"><Icon name="x" size={20} /></span>
@@ -96,7 +101,6 @@ const NAV_LINKS = [
     padding-inline: clamp(20px, 5vw, 80px);
   }
   .brand { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-  .mark { width: 34px; height: 34px; border-radius: 10px; background: var(--action); display: grid; place-items: center; }
   .word { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
   .links { display: flex; gap: 24px; flex: 1; font-size: 15px; font-weight: 600; }
   .links a { opacity: 0.88; padding-block: 8px; }

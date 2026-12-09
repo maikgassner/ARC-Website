@@ -1,0 +1,20 @@
+---
+// Long text (privacy, terms, imprint): readable measure (about 68
+// characters), h2 / h3, paragraphs, lists and links in the action colour.
+interface Props { class?: string }
+const { class: cls } = Astro.props;
+---
+<div class:list={['prose', cls]}><slot /></div>
+
+<style>
+  .prose { max-width: 68ch; color: var(--ink700); font-size: 17px; line-height: 1.7; }
+  .prose :global(h2) { font-size: clamp(20px, 2vw, 24px); line-height: 1.3; font-weight: 700; letter-spacing: -0.3px; color: var(--fg); margin: 44px 0 12px; }
+  .prose :global(h3) { font-size: 18px; font-weight: 700; color: var(--fg); margin: 28px 0 8px; }
+  .prose :global(p) { margin: 0 0 14px; }
+  .prose :global(ul), .prose :global(ol) { margin: 0 0 16px; padding-left: 22px; display: grid; gap: 10px; }
+  .prose :global(li)::marker { color: var(--ink400); }
+  .prose :global(a) { color: var(--accentText); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+  .prose :global(a:hover) { color: var(--action); }
+  .prose :global(address) { font-style: normal; }
+  .prose > :global(:first-child) { margin-top: 0; }
+</style>

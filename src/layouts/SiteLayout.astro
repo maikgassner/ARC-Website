@@ -1,13 +1,16 @@
 ---
-// Public landing page shell: head (meta, Open Graph, icons, analytics, font
-// preload), skip link, SiteNav, <main>, SiteFooter. The legal and support
-// pages keep layouts/Base.astro. Docs: docs/site-ui.md.
+// Shell of every public page (landing, support, legal, auth, open, 404):
+// head (meta, Open Graph, icons, analytics, font preload), skip link,
+// SiteNav, <main>, SiteFooter. Subpages get the solid nav with links to the
+// landing sections (SiteNav reads the path). noindex: pages that must not be
+// in search results (auth, open, imprint, 404). Docs: docs/site-ui.md.
 import '../styles/site.css';
 import SiteNav from '../components/site/SiteNav.astro';
 import SiteFooter from '../components/site/SiteFooter.astro';
+import { SITE } from '../data/site';
 
-interface Props { title: string; description: string; ogDescription?: string; keywords?: string }
-const { title, description, ogDescription = description, keywords } = Astro.props;
+interface Props { title: string; description?: string; ogDescription?: string; keywords?: string; noindex?: boolean }
+const { title, description = SITE.description, ogDescription = description, keywords, noindex = false } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const image = new URL('/img/arc-icon-512.png', Astro.site);
 ---
@@ -20,6 +23,7 @@ const image = new URL('/img/arc-icon-512.png', Astro.site);
   <title>{title}</title>
   <meta name="description" content={description}>
   {keywords && <meta name="keywords" content={keywords}>}
+  {noindex && <meta name="robots" content="noindex, nofollow">}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Arc">
   <meta property="og:title" content={title}>
@@ -32,7 +36,6 @@ const image = new URL('/img/arc-icon-512.png', Astro.site);
   <meta name="twitter:image" content={image}>
   <link rel="canonical" href={canonical}>
   <meta name="theme-color" content="#c64e2c">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" type="image/png" sizes="48x48" href="/favicon.png">
   <link rel="apple-touch-icon" href="/img/arc-icon-512.png">
   <link rel="preload" href="/fonts/jakarta-latin.woff2" as="font" type="font/woff2" crossorigin>

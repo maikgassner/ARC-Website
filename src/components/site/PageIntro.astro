@@ -1,0 +1,19 @@
+---
+// Top of a subpage (support, legal, imprint): eyebrow, h1 and lead
+// paragraph(s) in the default slot. Like SectionHeader, but with the page's
+// h1. center: centred block (404).
+interface Props { eyebrow?: string; title: string; center?: boolean; class?: string }
+const { eyebrow, title, center = false, class: cls } = Astro.props;
+---
+<header class:list={['intro', cls, { center }]}>
+  {eyebrow && <p class="site-eyebrow">{eyebrow}</p>}
+  <h1 class="site-page-h1">{title}</h1>
+  <slot />
+</header>
+
+<style>
+  .intro { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
+  .intro :global(.site-lead a) { color: var(--accentText); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .center { align-items: center; text-align: center; margin-inline: auto; }
+  .center :global(.site-lead) { margin-inline: auto; }
+</style>

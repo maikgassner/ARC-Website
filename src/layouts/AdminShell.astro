@@ -38,7 +38,6 @@ const NAV: Record<Page, NavId> = {
     <title>{`${title} · Arc admin`}</title>
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#c64e2c" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon.png" />
     {/* Paint the stored database before first render, so the PROD/TEST label never flashes the wrong one. A blocking file: the CSP allows no inline scripts. */}
     <script is:inline src="/admin-env.js"></script>

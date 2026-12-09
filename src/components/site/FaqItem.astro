@@ -1,0 +1,58 @@
+---
+// One question: native <details>/<summary> (Enter and Space open it, no JS),
+// a white card like the app's, chevron that turns when open. The answer goes
+// in the default slot: <p>, <ol class="steps">, <ul>, links. Pictures in the
+// slot "media" (AnnotatedShot): beside the text from 760 px, below it on
+// narrow screens (text first).
+import Icon from './Icon.astro';
+interface Props { q: string; id?: string; open?: boolean }
+const { q, id, open = false } = Astro.props;
+const hasMedia = Astro.slots.has('media');
+---
+<details class="item" id={id} open={open}>
+  <summary>
+    <span class="q">{q}</span>
+    <span class="chev"><Icon name="chevron-right" size={20} /></span>
+  </summary>
+  <div class:list={['body', { 'with-media': hasMedia }]}>
+    <div class="text"><slot /></div>
+    {hasMedia && <div class="media"><slot name="media" /></div>}
+  </div>
+</details>
+
+<style>
+  .item { background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-card), 0 0 0 1px var(--hairline); }
+  summary {
+    display: flex; align-items: center; gap: 16px; min-height: 60px;
+    padding: 16px 20px; cursor: pointer; list-style: none;
+    font-size: 17px; font-weight: 700; line-height: 1.35; border-radius: var(--radius-lg);
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary:hover .q { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--ink300); }
+  summary:focus-visible { outline-offset: -3px; }
+  .q { flex: 1; }
+  .chev {
+    flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--ink100); color: var(--fg2); transform: rotate(90deg); transition: transform 0.2s;
+  }
+  .item[open] .chev { transform: rotate(-90deg); }
+  .body { padding: 0 20px 20px; display: grid; gap: 20px; }
+  @media (min-width: 760px) {
+    .with-media { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 32px; }
+  }
+  .media { display: flex; gap: 12px; justify-content: center; min-width: 0; }
+  .text { color: var(--ink700); line-height: 1.6; max-width: 62ch; }
+  .text :global(p + p), .text :global(p + ol), .text :global(ol + p), .text :global(p + ul), .text :global(ul + p) { margin-top: 12px; }
+  .text :global(ol), .text :global(ul) { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 10px; }
+  .text :global(ul li) { position: relative; padding-left: 18px; }
+  .text :global(ul li)::before { content: ''; position: absolute; left: 2px; top: 0.7em; width: 6px; height: 6px; border-radius: 50%; background: var(--ink400); }
+  .text :global(ol) { counter-reset: step; }
+  .text :global(ol li) { counter-increment: step; position: relative; padding-left: 36px; min-height: 26px; }
+  .text :global(ol li)::before {
+    content: counter(step); position: absolute; left: 0; top: 0;
+    width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--action); color: var(--onAction); font-size: 13px; font-weight: 700; line-height: 1;
+  }
+  .text :global(strong) { color: var(--fg); font-weight: 700; }
+  .text :global(a) { color: var(--accentText); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+</style>

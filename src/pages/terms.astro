@@ -1,5 +1,8 @@
 ---
-import Legal from '../layouts/Legal.astro';
+import SiteLayout from '../layouts/SiteLayout.astro';
+import LegalText from '../components/site/LegalText.astro';
 import { TERMS } from '../data/legal';
 ---
-<Legal title="Terms" sections={TERMS} />
+<SiteLayout title="Terms · Arc">
+  <LegalText title="Terms" sections={TERMS} />
+</SiteLayout>
