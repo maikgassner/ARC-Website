@@ -39,7 +39,7 @@ const GROUPS: { label: string; items: { id: NavId; label: string; href: string; 
 <nav class="sb" id="admin-nav" aria-label="Admin" data-sidebar>
   <div class="sb-brand">
     <span class="sb-mark" aria-hidden="true">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M4 17c2-7 5-10 8-10s6 3 8 10" /></svg>
+      <svg viewBox="0 0 60.06 60.06" width="32" height="32"><defs><linearGradient id="sb-lg" x1="30" y1="63" x2="30" y2="-70" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8f0000"/><stop offset=".63" stop-color="#ffa54e"/></linearGradient></defs><rect width="60.06" height="60.06" rx="13" fill="url(#sb-lg)"/><path d="M51.4,42.07c-2.88-.14-8.31-12.01-21.36-12.01-13.85,0-19.6,12.22-21.21,12.22-4.81,0,8.18-24.5,21.31-24.5s25.48,24.5,21.26,24.29Z" fill="#fff"/></svg>
     </span>
     <span class="sb-word">Arc</span>
     <span class="sb-admin">ADMIN</span>
@@ -86,7 +86,8 @@ const GROUPS: { label: string; items: { id: NavId; label: string; href: string; 
     background: var(--surface); border-right: 1px solid var(--hairline); color: var(--fg);
   }
   .sb-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
-  .sb-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--action); display: grid; place-items: center; flex-shrink: 0; }
+  .sb-mark { width: 32px; height: 32px; display: block; flex-shrink: 0; }
+  .sb-mark svg { display: block; }
   .sb-word { font-size: 18px; font-weight: 800; letter-spacing: -0.4px; }
   .sb-admin { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: var(--fg3); margin-top: 2px; }
 

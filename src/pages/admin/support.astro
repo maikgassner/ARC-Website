@@ -23,7 +23,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   .sup :global(.sup-reply-head) { display: flex; align-items: center; gap: var(--s2); font-size: 13px; }
   .sup :global(.sup-reply-head strong) { font-weight: 700; }
   .sup :global(.sup-to) { color: var(--fg3); }
-  .sup :global(.sup-mark) { width: 24px; height: 24px; border-radius: 7px; background: var(--action); color: var(--onAction); display: grid; place-items: center; flex-shrink: 0; }
+  .sup :global(.sup-mark) { width: 24px; height: 24px; display: block; flex-shrink: 0; }
   .sup :global(.sup-box) { display: block; padding: var(--s3) 14px; border-radius: var(--radius-md); background: var(--surface2); border: var(--focus-border) solid var(--border); }
   .sup :global(.sup-box:focus-within) { border-color: var(--focus); background: var(--surface); }
   .sup :global(.sup-box textarea) { all: unset; display: block; width: 100%; min-height: 72px; font-size: 15px; line-height: 21px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -213,7 +213,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     };
     return el('div', { class: 'sup-reply' },
       el('div', { class: 'sup-reply-head' },
-        el('span', { class: 'sup-mark', 'aria-hidden': 'true' }, svgIcon('M4 17c2-7 5-10 8-10s6 3 8 10', 14, 3)),
+        el('img', { class: 'sup-mark', src: '/favicon.svg', alt: '', width: 24, height: 24 }),
         el('strong', { textContent: 'Reply in Arc' }), el('span', { class: 'sup-to', textContent: `as Arc, to ${first}` })),
       box,
       el('label', { class: 'sup-box' }, input),
