@@ -292,7 +292,7 @@ export async function toAvatar(file: Blob, size = AVATAR_PX): Promise<Blob> {
 // The website tools (fill / logo / import) use the admin-fill-from-website
 // edge function, which is only deployed on PROD — TEST lives in another
 // Supabase org.
-export const PROD_ONLY = 'Website tools only run on PROD — switch to PROD at the top (the edge function isn’t deployed on TEST).';
+export const PROD_ONLY = 'Website tools only run on PROD. Switch to PROD in the sidebar, the edge function is not deployed on TEST.';
 
 // Shrinks an already-square profile photo to AVATAR_PX (no re-cropping) —
 // for photos saved before the 400 px limit. null when it's small already.

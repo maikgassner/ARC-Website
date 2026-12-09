@@ -1,0 +1,1222 @@
+---
+// Edit or add one dropzone / wind tunnel: every field the app's forms have,
+// plus photos. /admin/places/edit?kind=dz&name=<name>, ?name=<name> (first
+// match), ?new (optionally &kind=tunnel). Writes go through
+// admin_save_location(), admin_rename_location(), admin_convert_location(),
+// admin_delete_location(), admin_add_location_photos() and
+// admin_delete_location_photo() (ARC/supabase/migrations 0089, 0094, 0095,
+// 0115). Website tools use the admin-fill-from-website edge function (PROD
+// only). Field lists, hours and checklist: lib/places.ts.
+import AdminShell from '../../../layouts/AdminShell.astro';
+---
+<AdminShell title="Place" sub="Edit a dropzone or wind tunnel." active="places" header={false}>
+  <div class="pe" data-editor></div>
+</AdminShell>
+
+<style>
+  .pe { display: flex; flex-direction: column; gap: 20px; }
+  .pe :global(.pe-layout) { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .pe :global(.pe-main) { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: var(--s4); }
+  .pe :global(.pe-rail) { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: var(--s4); }
+  .pe :global(.pe-lead) { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--ink100); box-shadow: inset 0 0 0 1px var(--hairline); }
+  .pe :global(.pe-tl) { padding-left: var(--s1); }
+  .pe :global(.pe-group) { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+  .pe :global(.pe-row) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+  .pe :global(.pe-linkbtn) { border: 0; background: none; padding: 0; cursor: pointer; font: 600 12px/1.4 var(--font-sans); color: var(--action); }
+  .pe :global(.pe-status) { margin: 0; font: var(--text-helper); color: var(--fg3); }
+  .pe :global(.pe-status.err) { color: var(--dangerFg); font-weight: 600; }
+
+  /* Address with suggestions */
+  .pe :global(.pe-ac) { position: relative; }
+  .pe :global(.pe-ac-list) {
+    position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; margin: 0; padding: 6px; list-style: none;
+    background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); max-height: 320px; overflow: auto;
+  }
+  .pe :global(.pe-ac-list li) { padding: 10px 12px; border-radius: 10px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+  .pe :global(.pe-ac-list li[aria-selected="true"]), .pe :global(.pe-ac-list li:hover) { background: var(--bg); }
+  .pe :global(.pe-ac-list strong) { font-size: 14px; }
+  .pe :global(.pe-ac-list small) { font-size: 12px; color: var(--fg3); }
+  .pe :global(.pe-pin) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .pe :global(.pe-pin .a-link) { font-size: 12px; }
+
+  /* Profile photo row */
+  .pe :global(.pe-photo) { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: var(--s3); border-radius: var(--radius-sm); background: var(--surface2); }
+  .pe :global(.pe-photo-btn) { all: unset; cursor: zoom-in; display: block; line-height: 0; border-radius: 50%; }
+  .pe :global(.pe-photo-btn:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .pe :global(.pe-photo-img) { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; box-shadow: inset 0 0 0 1px var(--hairline); }
+  .pe :global(.pe-photo-text) { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; }
+  .pe :global(.pe-photo-text strong) { font-size: 14px; line-height: 1.4; }
+  .pe :global(.pe-photo-text span) { font-size: 12px; line-height: 1.4; color: var(--fg3); }
+  .pe :global(.pe-photo-more) { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--s2); }
+  .pe :global(.pe-photo-more:empty) { display: none; }
+  .pe :global(.pe-logos) { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pe :global(.pe-logo-opt) { all: unset; cursor: pointer; line-height: 0; border-radius: 50%; }
+  .pe :global(.pe-logo-opt img) { width: 56px; height: 56px; border-radius: 50%; box-shadow: 0 0 0 1px var(--border); }
+  .pe :global(.pe-logo-opt:hover img), .pe :global(.pe-logo-opt:focus-visible img) { box-shadow: 0 0 0 2px var(--focus); }
+
+  /* Chips (aircraft, facilities…) */
+  .pe :global(.pe-chipfield) { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; border-radius: var(--radius-sm); }
+  .pe :global(.pe-chipfield.flagged) { background: var(--amber50); padding: 10px var(--s3); }
+  .pe :global(.pe-chipfield.flagged > .a-tl) { color: var(--warnFg); }
+  .pe :global(.pe-chip-add) { flex: 0 1 240px; padding: 5px var(--s3); border-radius: var(--radius-pill); }
+  .pe :global(.pe-chip-add input) { font: var(--text-chip); }
+
+  /* Opening hours: one tile per day */
+  .pe :global(.pe-hours) { display: flex; flex-direction: column; gap: var(--s3); border-radius: var(--radius-sm); }
+  .pe :global(.pe-hours.flagged) { background: var(--amber50); padding: var(--s3); }
+  .pe :global(.pe-hours-body) { display: flex; flex-direction: column; gap: var(--s2); }
+  .pe :global(.pe-days) { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s2); }
+  .pe :global(.pe-day) {
+    all: unset; box-sizing: border-box; cursor: pointer; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: var(--s2) var(--s1); border-radius: var(--radius-sm); background: var(--surface2); box-shadow: inset 0 0 0 1px var(--hairline); text-align: center;
+  }
+  .pe :global(.pe-day strong) { font-size: 14px; line-height: 1.3; }
+  .pe :global(.pe-day small) { max-width: 100%; font-size: 11px; line-height: 1.3; color: var(--fg3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pe :global(.pe-day.open) { background: var(--action); color: var(--onAction); box-shadow: none; }
+  .pe :global(.pe-day.open small) { color: var(--onAction); opacity: .85; }
+  .pe :global(.pe-day.closed) { background: var(--ink100); box-shadow: none; }
+  .pe :global(.pe-day[aria-pressed="true"]) { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .pe :global(.pe-day:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  /* Photos and webcams */
+  .pe :global(.pe-gallery) { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--s2); }
+  .pe :global(.pe-gallery:empty) { display: none; }
+  .pe :global(.pe-media) { position: relative; min-width: 0; }
+  .pe :global(.pe-media .a-thumb) { width: 100%; height: auto; aspect-ratio: 4 / 3; }
+  .pe :global(.pe-media.pending img) { opacity: .7; }
+  .pe :global(.pe-media-x) {
+    position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 0; border-radius: 50%; cursor: pointer;
+    display: grid; place-items: center; background: rgba(0, 0, 0, .6); color: #fff;
+  }
+  .pe :global(.pe-media-tag) { position: absolute; left: 6px; bottom: 6px; padding: 2px 8px; border-radius: var(--radius-pill); background: rgba(0, 0, 0, .6); color: #fff; font-size: 11px; font-weight: 700; }
+  .pe :global(.pe-drop) {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s4); border-radius: var(--radius-sm);
+    border: 1.5px dashed var(--border); font-size: 13px; color: var(--fg3);
+  }
+  .pe :global(.pe-cams) { display: flex; flex-direction: column; gap: var(--s2); }
+  .pe :global(.pe-cams:empty) { display: none; }
+  .pe :global(.pe-cam) { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: var(--s2); border-radius: var(--radius-sm); background: var(--surface2); }
+  .pe :global(.pe-cam img), .pe :global(.pe-cam .pe-noimg) { width: 84px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--ink100); display: grid; place-items: center; font-size: 11px; color: var(--fg3); }
+  .pe :global(.pe-cam .a-link), .pe :global(.pe-cam > span:nth-child(2)) { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pe :global(.pe-add) { display: flex; gap: var(--s2); align-items: stretch; }
+  .pe :global(.pe-add > .a-field) { flex: 1; }
+
+  /* Rail */
+  .pe :global(.pe-count) { font-size: 14px; font-weight: 700; }
+  .pe :global(.pe-rail .a-card-head-text) { flex-basis: 0; }
+  .pe :global(.pe-preview) { display: flex; align-items: center; gap: var(--s3); padding: var(--s3); border-radius: var(--radius-sm); background: var(--surface2); }
+  .pe :global(.pe-preview img) { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+  .pe :global(.pe-preview-text) { min-width: 0; display: flex; flex-direction: column; }
+  .pe :global(.pe-preview-text strong) { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+  .pe :global(.pe-preview-text span) { font-size: 12px; line-height: 1.4; color: var(--fg3); overflow-wrap: anywhere; }
+  .pe :global(.a-savebar .a-btn.danger) { padding-left: 0; }
+
+  @media (min-width: 1100px) {
+    .pe :global(.pe-rail) { position: sticky; top: 24px; }
+  }
+  @media (max-width: 700px) {
+    .pe :global(.pe-days) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .pe :global(.pe-cam) { grid-template-columns: 64px minmax(0, 1fr); }
+    .pe :global(.pe-cam img), .pe :global(.pe-cam .pe-noimg) { width: 64px; height: 44px; }
+    .pe :global(.pe-cam > :last-child) { grid-column: 1 / -1; justify-self: start; }
+    .pe :global(.pe-add) { flex-direction: column; }
+  }
+</style>
+
+<script>
+  import type { SupabaseClient } from '@supabase/supabase-js';
+  import { el, add, svgIcon, photoUrl, openLightbox, toast, initAdmin, errorText, toAvatar, PROD_ONLY, BUCKET, type Env } from '../../../lib/admin';
+  import {
+    pageHeader, card, segmented, chip, button, externalLink, progressBar, avatar, fieldTile, fieldGrid, saveBar, thumb,
+    toggleSwitch, fileButton, checkList, emptyState, loadingState, errorState, formatNumber,
+  } from '../../../lib/adminUi';
+  import { richTextEditor } from '../../../lib/richText';
+  import { parseCoords, placeFromMapsUrl, isShortMapsLink, urlIn, cityOf, formatAddress, searchAddress, searchAddressNow, reverseGeocode, type Geo } from '../../../lib/maps';
+  import {
+    FIELDS, SHARED_KEYS, CURRENCY_BY_COUNTRY, FT_PER_M, WEEKDAYS, WEEKDAYS_SHORT, fieldOf, loadPlaces, checklist, seasonText, parseSeason,
+    parseHours, serializeHours, str, num, list, isEmpty, metres, townOf, kindLabel, editUrl, withDemo, fnErrorText, readDraft, readLogos,
+    base64Blob, slug, toJpeg, webcamImageUrl, type Kind, type Val, type Values, type PlaceRow, type Field, type Draft,
+  } from '../../../lib/places';
+  import { placesDemoClient } from '../../../lib/placesDemo';
+
+  type Pending = { file: File; url: string };
+  type Photo = { id: string | number; photo_path: string };
+  type Editing = { kind: Kind; original: string | null; values: Values; initial: Values; gallery: Photo[]; pending: Pending[] };
+
+  const root = document.querySelector('[data-editor]') as HTMLElement;
+  const X_ICON = 'M18 6 6 18M6 6l12 12';
+  let sb: SupabaseClient;
+  let env: Env = 'prod';
+  let places: PlaceRow[] = [];
+  let ed: Editing | null = null;
+  let errors: Record<string, string> = {};
+  // Fields the website filled in this session: amber "· From website" until edited.
+  const fromWeb = new Set<string>();
+  let fillStatus = '';
+  let saving = false;
+
+  // Boxes repainted while typing (the form itself is only rebuilt on open,
+  // fill from website and kind switch, so focus is never lost).
+  const headBox = el('div');
+  const checkBox = el('div');
+  const previewBox = el('div');
+  const statusText = el('span', { class: 'a-savebar-status', role: 'status' });
+
+  const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  const cur = (): Editing => {
+    if (!ed) throw new Error('No place open');
+    return ed;
+  };
+  const snapshot = (v: Values): Values => JSON.parse(JSON.stringify(v)) as Values;
+  const IGNORED = new Set(['_alt_m0', '_country', '_city']);
+
+  function changedCount(): number {
+    if (!ed) return 0;
+    const { values, initial } = ed;
+    const keys = new Set([...Object.keys(values), ...Object.keys(initial)].filter((k) => !IGNORED.has(k)));
+    let n = 0;
+    for (const k of keys) {
+      const a = values[k], b = initial[k];
+      if (isEmpty(a) && isEmpty(b)) continue;
+      if (JSON.stringify(a) !== JSON.stringify(b)) n++;
+    }
+    return n + ed.pending.length;
+  }
+  const dirty = () => changedCount() > 0;
+
+  // ---------- Small pieces ----------
+
+  const byKey = (key: string) => root.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+
+  // A field tile inside a [data-key] wrapper (errors and the amber flag find it).
+  function tile(key: string, label: string, control: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, hint?: string) {
+    const flagged = fromWeb.has(key);
+    const t = fieldTile({ label: flagged ? `${label} · From website` : label, control, flagged });
+    t.querySelector('.a-field-label')?.setAttribute('data-label', label);
+    if (errors[key]) t.classList.add('invalid');
+    return el('div', { class: 'a-field-wrap', 'data-key': key },
+      t,
+      el('p', { class: 'a-field-error', role: 'alert', hidden: !errors[key], textContent: errors[key] ?? '' }),
+      hint && el('p', { class: 'a-hint', textContent: hint }));
+  }
+
+  function unflag(key: string) {
+    if (!fromWeb.delete(key)) return;
+    const wrap = byKey(key);
+    if (!wrap) return;
+    wrap.classList.remove('flagged');
+    wrap.querySelectorAll('.flagged').forEach((n) => n.classList.remove('flagged'));
+    wrap.querySelectorAll<HTMLElement>('[data-label]').forEach((n) => { n.textContent = n.dataset.label ?? ''; });
+  }
+
+  function clearError(key: string) {
+    if (!errors[key]) return;
+    delete errors[key];
+    const wrap = byKey(key);
+    wrap?.querySelector('.a-field.invalid')?.classList.remove('invalid');
+    const p = wrap?.querySelector<HTMLElement>('.a-field-error');
+    if (p) { p.hidden = true; p.textContent = ''; }
+  }
+
+  function setVal(key: string, v: Val) {
+    cur().values[key] = v;
+    unflag(key);
+    clearError(key);
+    touch();
+  }
+
+  // Sets a value and the input showing it (the address fills country / location / currency).
+  function setField(key: string, v: string) {
+    cur().values[key] = v;
+    const input = byKey(key)?.querySelector<HTMLInputElement | HTMLSelectElement>('input, select');
+    if (input) input.value = v;
+    clearError(key);
+  }
+
+  // ---------- Fields ----------
+
+  function numberValue(f: Field, raw: string): number | null {
+    if (raw === '') return null;
+    const n = Number(raw.replace(/['\s]/g, '').replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0) return null;
+    return f.decimal ? Math.round(n * 100) / 100 : Math.round(n);
+  }
+
+  function textField(f: Field) {
+    const { values, original } = cur();
+    const isNum = f.type === 'number';
+    const input = el('input', {
+      type: 'text', value: str(values[f.key]), placeholder: f.placeholder ?? '',
+      inputMode: isNum ? (f.decimal ? 'decimal' : 'numeric') : undefined,
+    });
+    input.addEventListener('input', () => {
+      setVal(f.key, isNum ? numberValue(f, input.value) : input.value);
+      if (f.key === 'name' && !original) paintHead();
+    });
+    const renaming = f.key === 'name' && original !== null;
+    return tile(f.key, f.label, input, renaming ? 'Renaming keeps photos, reviews, favourites and home DZs.' : f.hint);
+  }
+
+  function selectField(f: Field) {
+    const v = str(cur().values[f.key]);
+    const options = f.options ?? [];
+    // A stored value outside the list still shows (and stays selected).
+    const opts = v && !options.some(([val]) => val === v) ? [...options, [v, v] as [string, string]] : options;
+    const select = el('select', { onchange: () => setVal(f.key, select.value || null) },
+      ...opts.map(([val, label]) => el('option', { value: val, textContent: label, selected: v === val })));
+    return tile(f.key, f.label, select, f.hint);
+  }
+
+  // Description: **bold**, [text](url) links and "- " bullets (lib/richText.ts).
+  // Text only: the preview builds nodes with el(), links through safeHref.
+  function richField(f: Field) {
+    const rt = richTextEditor(str(cur().values[f.key]), f.placeholder ?? '', (v) => setVal(f.key, v));
+    return el('div', { class: 'pe-group' },
+      rt.toolbar,
+      tile(f.key, f.label, rt.textarea, f.hint),
+      rt.label,
+      rt.preview);
+  }
+
+  // chipsText = stored as one comma-separated text (aircraft), chips = text[].
+  function chipsField(f: Field) {
+    const read = (): string[] => {
+      const v = cur().values[f.key];
+      if (Array.isArray(v)) return list(v);
+      const s = str(v);
+      return s.trim() ? s.split(/\s*[,;\n]\s*/).filter(Boolean) : [];
+    };
+    const write = (items: string[]) => setVal(f.key, f.type === 'chipsText' ? (items.join(', ') || null) : items);
+    const input = el('input', { type: 'text', placeholder: f.placeholder ?? 'Type and press Enter', 'aria-label': `Add to ${f.label.toLowerCase()}` });
+    const adder = el('label', { class: 'a-field pe-chip-add' }, input);
+    const row = el('div', { class: 'a-chips' });
+    const paint = () => {
+      const items = read();
+      row.replaceChildren(
+        ...items.map((item, i) => chip({ label: item, kind: 'selected', onRemove: () => { write(read().filter((_, j) => j !== i)); paint(); } })),
+        ...(f.suggest ?? []).filter((s) => !items.includes(s)).map((s) => chip({ label: s, kind: 'suggest', onClick: () => { write([...read(), s]); paint(); } })),
+        adder);
+    };
+    const commit = () => {
+      const parts = input.value.split(',').map((s) => s.trim()).filter(Boolean);
+      if (!parts.length) return;
+      const items = read();
+      write([...items, ...parts.filter((p) => !items.includes(p))]);
+      input.value = '';
+      paint();
+      input.focus();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
+    input.addEventListener('blur', () => { if (input.value.trim()) commit(); });
+    paint();
+    const flagged = fromWeb.has(f.key);
+    const label = el('span', { class: 'a-tl pe-tl', textContent: flagged ? `${f.label} · From website` : f.label, 'data-label': f.label });
+    return el('div', { class: `pe-chipfield${flagged ? ' flagged' : ''}`, 'data-key': f.key },
+      label, row,
+      el('p', { class: 'a-field-error', role: 'alert', hidden: !errors[f.key], textContent: errors[f.key] ?? '' }),
+      el('p', { class: 'a-hint', textContent: f.hint ?? (f.suggest ? 'Tap a suggestion, or type one and press Enter.' : 'Type one and press Enter.') }));
+  }
+
+  function field(key: string): HTMLElement | null {
+    const f = fieldOf(cur().kind, key);
+    if (!f) return null;
+    switch (f.type) {
+      case 'text': case 'number': return textField(f);
+      case 'select': return selectField(f);
+      case 'textarea': return richField(f);
+      case 'chips': case 'chipsText': return chipsField(f);
+      case 'address': return addressField(f);
+      case 'hours': return hoursField();
+    }
+  }
+  const fields = (...keys: string[]) => keys.map(field).filter((n): n is HTMLElement => !!n);
+
+  // ---------- Address → pin, country, currency ----------
+  function addressField(f: Field) {
+    const vals = cur().values;
+    const input = el('input', { type: 'text', value: str(vals.address), placeholder: f.placeholder ?? '', autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false' });
+    const listBox = el('ul', { class: 'pe-ac-list', role: 'listbox', hidden: true });
+    const pin = el('p', { class: 'a-hint pe-pin' });
+    let results: Geo[] = [];
+    let active = -1;
+    let timer: number | undefined;
+    let seq = 0;
+
+    const paintPin = () => {
+      const lat = num(vals.lat), lng = num(vals.lng);
+      if (lat == null || lng == null) {
+        pin.replaceChildren('No pin yet. Pick an address from the suggestions, or paste a Google Maps link or “lat, lng”.');
+        return;
+      }
+      pin.replaceChildren(
+        'Pin set ·',
+        externalLink('Check on map', `https://www.google.com/maps?q=${lat},${lng}`),
+        '·',
+        el('button', {
+          type: 'button', class: 'pe-linkbtn', textContent: 'Remove pin',
+          // Clears the position only. Pick an address or paste a Google Maps
+          // link or "lat, lng" to set the new one (saving needs a pin).
+          onclick: () => { vals.lat = null; vals.lng = null; vals.address = ''; input.value = ''; touch(); paintPin(); input.focus(); },
+        }));
+    };
+    const showList = (show: boolean) => { listBox.hidden = !show; input.setAttribute('aria-expanded', String(show)); };
+    const choose = (g: Geo) => {
+      vals.lat = +g.lat.toFixed(6);
+      vals.lng = +g.lng.toFixed(6);
+      vals._country = g.p.country ?? '';
+      vals._city = cityOf(g.p);
+      const text = formatAddress(g.p);
+      input.value = text;
+      vals.address = text;
+      if (cur().kind === 'dz') { if (g.p.country) setField('country', String(g.p.country)); }
+      else setField('location', [str(vals._city), str(vals._country)].filter(Boolean).join(', '));
+      const currency = CURRENCY_BY_COUNTRY[String(g.p.countrycode ?? '').toUpperCase()];
+      if (currency && !str(vals.currency)) setField('currency', currency);
+      unflag('address');
+      clearError('address');
+      showList(false);
+      paintPin();
+      touch();
+    };
+    const paintList = () => {
+      showList(results.length > 0);
+      listBox.replaceChildren(...results.map((g, i) => {
+        const p = g.p;
+        const title = p.name || [p.street, p.housenumber].filter(Boolean).join(' ') || cityOf(p) || p.country;
+        const sub = [p.name ? [p.street, p.housenumber].filter(Boolean).join(' ') : '', [p.postcode, cityOf(p)].filter(Boolean).join(' '), p.country].filter(Boolean).join(', ');
+        return el('li', { role: 'option', 'aria-selected': String(i === active), onmousedown: (e: Event) => { e.preventDefault(); choose(g); } },
+          el('strong', { textContent: String(title ?? '') }), sub && el('small', { textContent: sub }));
+      }));
+    };
+
+    input.addEventListener('input', () => {
+      vals.address = input.value;
+      unflag('address');
+      touch();
+      clearTimeout(timer);
+      const q = input.value.trim();
+      const link = urlIn(q);
+      if (link && isShortMapsLink(link)) { input.value = link; void useMapsLink(link); return; }
+      if (link) { input.value = link; void useMapsUrl(link); return; }
+      if (parseCoords(q)) { void useMapsUrl(q); return; }
+      if (q.length < 3) { results = []; paintList(); return; }
+      timer = window.setTimeout(async () => {
+        const mine = ++seq;
+        pin.textContent = 'Searching… (Enter searches right away)';
+        try {
+          const r = await searchAddress(q);
+          if (mine === seq) { results = r; active = -1; paintList(); }
+        } catch (e) {
+          console.warn('Address search failed', e);
+        }
+        if (mine === seq) paintPin();
+      }, 300);
+    });
+    // Pin from coordinates or a long Google Maps URL. The address text comes
+    // from the reverse lookup. For a field in the middle of nowhere that may
+    // be empty, so the place name from the link (or what Photon knows) is kept.
+    async function useMapsUrl(url: string) {
+      const coords = parseCoords(url);
+      const place = placeFromMapsUrl(url);
+      if (!coords) {
+        if (place) { input.value = place; input.dispatchEvent(new Event('input')); return; } // search by name
+        toast('No coordinates in that link. Try “Share → Copy link”, or paste “lat, lng”.');
+        return;
+      }
+      // Pin right away (with the place name as address text). The street
+      // address and country follow from the reverse lookup.
+      choose({ lat: coords[0], lng: coords[1], p: {} });
+      input.value = place || `${coords[0].toFixed(5)}, ${coords[1].toFixed(5)}`;
+      vals.address = input.value;
+      toast('Pin set from the link. Looking up the address…');
+      const g = await reverseGeocode(coords[0], coords[1]).catch(() => null);
+      if (vals.lat !== +coords[0].toFixed(6) || vals.lng !== +coords[1].toFixed(6)) return; // pin changed meanwhile
+      if (!g) { toast('Pin set. No address found there, check the country.'); return; }
+      choose({ ...g, lat: coords[0], lng: coords[1] });
+      if (place && !str(vals.address).toLowerCase().includes(place.toLowerCase())) { input.value = `${place}, ${str(vals.address)}`; vals.address = input.value; }
+      toast('Pin set from the link. Check the address text.');
+    }
+    // maps.app.goo.gl/… share links carry no coordinates. The edge function
+    // follows the redirect (PROD only).
+    async function useMapsLink(short: string) {
+      if (env === 'test') { toast(PROD_ONLY); return; }
+      toast('Opening the Google Maps link…');
+      const { data, error } = await sb.functions.invoke('admin-fill-from-website', { body: { url: short, mode: 'resolve' } });
+      const resolved = (data as { url?: unknown } | null)?.url;
+      if (error || typeof resolved !== 'string' || isShortMapsLink(resolved)) {
+        const why = error ? await fnErrorText(error, 'no address came back') : 'no address came back';
+        toast(`Could not open that link (${why}). Paste the address or “lat, lng” instead.`);
+        return;
+      }
+      await useMapsUrl(resolved);
+    }
+
+    input.addEventListener('keydown', async (e) => {
+      if (e.key === 'Enter' && (listBox.hidden || !results.length)) {
+        e.preventDefault();
+        const q = input.value.trim();
+        if (q.length < 3 || urlIn(q)) return;
+        const mine = ++seq;
+        pin.textContent = 'Searching…';
+        const r = await searchAddressNow(q).catch((err: unknown) => { console.warn('Address search failed', err); return [] as Geo[]; });
+        if (mine !== seq) return;
+        paintPin();
+        results = r; active = -1; paintList();
+        if (!r.length) toast('No address found. Try street, town and country.');
+        return;
+      }
+      if (listBox.hidden || !results.length) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); active = (active + 1) % results.length; paintList(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); active = (active - 1 + results.length) % results.length; paintList(); }
+      else if (e.key === 'Enter') { e.preventDefault(); choose(results[Math.max(0, active)]); }
+      else if (e.key === 'Escape') { showList(false); }
+    });
+    input.addEventListener('blur', () => setTimeout(() => showList(false), 150));
+    paintPin();
+    const flagged = fromWeb.has('address');
+    const t = fieldTile({ label: flagged ? `${f.label} · From website` : f.label, control: input, flagged });
+    t.querySelector('.a-field-label')?.setAttribute('data-label', f.label);
+    if (errors.address) t.classList.add('invalid');
+    return el('div', { class: 'a-field-wrap', 'data-key': 'address' },
+      el('div', { class: 'pe-ac' }, t, listBox),
+      el('p', { class: 'a-field-error', role: 'alert', hidden: !errors.address, textContent: errors.address ?? '' }),
+      pin);
+  }
+
+  // ---------- Opening hours ----------
+  // Fixed hours are optional on top of the link: the switch shows the days.
+  // Each day keeps its own text ("09:00–sunset", "Closed", or empty = not
+  // shown in the app). Pick days, then type their hours. Switching off
+  // clears the hours on save.
+  function hoursField() {
+    const vals = cur().values;
+    const days = parseHours(str(vals.hours));
+    const picked = new Set<number>(days.every((d) => !d) ? [0, 1, 2, 3, 4, 5, 6] : []);
+    const save = () => setVal('hours', serializeHours(days) || null);
+    const grid = el('div', { class: 'pe-days', role: 'group', 'aria-label': 'Days' });
+    const input = el('input', { type: 'text', placeholder: 'e.g. 09:00–sunset' });
+    const hoursTile = fieldTile({ label: 'Hours', control: input });
+    const label = hoursTile.querySelector('.a-field-label');
+    const common = () => {
+      const vs = [...picked].map((i) => days[i]);
+      return vs.length && vs.every((x) => x === vs[0]) ? vs[0] : null;
+    };
+    const paintDays = () => grid.replaceChildren(...days.map((d, i) => el('button', {
+      type: 'button', class: `pe-day${d === 'Closed' ? ' closed' : d ? ' open' : ''}`, 'aria-pressed': String(picked.has(i)),
+      title: `${WEEKDAYS[i]}: ${d || 'not shown'}`,
+      onclick: () => { if (picked.has(i)) picked.delete(i); else picked.add(i); paintPick(); },
+    }, el('strong', { textContent: WEEKDAYS_SHORT[i] }), el('small', { textContent: d === 'Closed' ? 'Closed' : d || 'Not shown' }))));
+    const paintPick = () => {
+      paintDays();
+      const order = [...picked].sort((a, b) => a - b);
+      if (label) label.textContent = order.length === 7 ? 'Hours every day' : order.length ? `Hours on ${order.map((i) => WEEKDAYS_SHORT[i]).join(', ')}` : 'Hours';
+      input.disabled = !order.length;
+      const c = common();
+      input.value = c ?? '';
+      input.placeholder = !order.length ? 'Pick one or more days above' : c === null ? 'Different hours. Type to give them all the same' : 'e.g. 09:00–sunset';
+    };
+    const setPicked = (value: string) => { picked.forEach((i) => { days[i] = value; }); save(); paintPick(); };
+    input.addEventListener('input', () => { picked.forEach((i) => { days[i] = input.value; }); save(); paintDays(); });
+    paintPick();
+    const body = el('div', { class: 'pe-hours-body', hidden: !vals._showHours },
+      grid,
+      hoursTile,
+      el('div', { class: 'pe-row' },
+        button({ label: 'All days', kind: 'secondary', small: true, onClick: () => { for (let i = 0; i < 7; i++) picked.add(i); paintPick(); } }),
+        button({ label: 'Set to closed', kind: 'secondary', small: true, onClick: () => setPicked('Closed') }),
+        button({ label: 'Clear', kind: 'secondary', small: true, onClick: () => setPicked('') })),
+      el('p', { class: 'a-hint', textContent: 'Pick days, then type their hours. A day left empty is not shown in the app. “Closed” says so.' }));
+    const flagged = fromWeb.has('hours');
+    return el('div', { class: `pe-hours${flagged ? ' flagged' : ''}`, 'data-key': 'hours' },
+      flagged && el('span', { class: 'a-tl', textContent: 'Opening hours · From website', 'data-label': 'Opening hours' }),
+      toggleSwitch({ label: 'Also show fixed opening hours in the app', checked: vals._showHours === true, onChange: (on) => { vals._showHours = on; body.hidden = !on; unflag('hours'); touch(); } }),
+      body);
+  }
+
+  // ---------- Profile photo ----------
+  async function uploadImage(file: Blob, folder: string, mode: 'photo' | 'avatar' | 'ready' = 'photo'): Promise<string> {
+    const { data: u } = await sb.auth.getUser();
+    const blob = mode === 'ready' ? file : mode === 'avatar' ? await toAvatar(file) : await toJpeg(file);
+    const path = `${u.user?.id}/admin/${folder}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+    const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg' });
+    if (error) throw error;
+    return path;
+  }
+
+  // avatar_path: the round icon on the map and at the top of the place page.
+  // Made square automatically (photos cropped to the centre, logos fitted on
+  // white). "Find on website" uses the same logo search as /admin/import.
+  function photoRow() {
+    const vals = cur().values;
+    const box = el('div', { class: 'pe-photo', 'data-key': 'photo' });
+    let logos: { blob: Blob; url: string }[] = [];
+    let status = '';
+    let statusErr = false;
+    const setPhoto = async (blob: Blob, mode: 'avatar' | 'ready') => {
+      toast('Uploading…');
+      try {
+        setVal('avatar_path', await uploadImage(blob, `${slug(str(vals.name) || 'place')}-avatar`, mode));
+        paint();
+        paintHead();
+        toast('Profile photo ready. Save to apply.');
+      } catch (e) { toast(`Upload failed: ${msg(e)}`); }
+    };
+    const findLogo = async () => {
+      const url = str(vals.website).trim();
+      if (!url) { status = 'Add the website first (Contact, or Fill from website).'; statusErr = true; paint(); return; }
+      if (env === 'test') { status = PROD_ONLY; statusErr = true; paint(); return; }
+      logos.forEach((l) => URL.revokeObjectURL(l.url));
+      logos = []; status = 'Looking for the logo on the website…'; statusErr = false; paint();
+      const { data, error } = await sb.functions.invoke('admin-fill-from-website', { body: { url, mode: 'logo' } });
+      if (error) { status = `Could not search: ${await fnErrorText(error, 'no answer')}`; statusErr = true; paint(); return; }
+      let bad = 0;
+      for (const l of readLogos(data)) {
+        try {
+          const blob = await toAvatar(base64Blob(l));
+          logos.push({ blob, url: URL.createObjectURL(blob) });
+        } catch (e) {
+          bad++;
+          console.warn('Logo option could not be read', e);
+        }
+      }
+      status = logos.length ? 'Click one to use it.' : bad ? 'Found images, but none could be read.' : 'No logo found on the home page.';
+      statusErr = !logos.length;
+      paint();
+    };
+    const paint = () => {
+      const path = str(vals.avatar_path);
+      box.replaceChildren(
+        path
+          ? el('button', { type: 'button', class: 'pe-photo-btn', 'aria-label': 'Open profile photo', onclick: () => openLightbox(photoUrl(env, path)) },
+              el('img', { class: 'pe-photo-img', src: photoUrl(env, path), alt: '' }))
+          : avatar({ id: `${cur().kind}:${str(vals.name)}`, name: str(vals.name) || '?', size: 48 }),
+        el('div', { class: 'pe-photo-text' },
+          el('strong', { textContent: 'Profile photo' }),
+          el('span', { textContent: 'Logo or photo, made square for you. Other pictures go under Photos.' })),
+        el('div', { class: 'pe-row' },
+          fileButton({ label: path ? 'Replace' : 'Upload', small: true, onFiles: ([file]) => setPhoto(file, 'avatar') }),
+          button({ label: 'Find on website', kind: 'secondary', small: true, onClick: findLogo }),
+          path && button({ label: 'Remove', kind: 'ghost', small: true, onClick: () => { setVal('avatar_path', null); paint(); paintHead(); } })),
+        el('div', { class: 'pe-photo-more' },
+          status && el('p', { class: `pe-status${statusErr ? ' err' : ''}`, textContent: status }),
+          logos.length > 0 && el('div', { class: 'pe-logos' }, ...logos.map((l, i) =>
+            el('button', { type: 'button', class: 'pe-logo-opt', title: 'Use this one', onclick: () => setPhoto(l.blob, 'ready') }, el('img', { src: l.url, alt: `Logo option ${i + 1}` }))))));
+    };
+    paint();
+    return box;
+  }
+
+  // ---------- Gallery ----------
+  // On an existing place photos go live right away. On a new one they wait
+  // here and upload right after the first save.
+  function galleryCard() {
+    const grid = el('div', { class: 'pe-gallery' });
+    const count = el('span', { class: 'pe-count' });
+    const paint = () => {
+      const e = cur();
+      grid.replaceChildren(
+        ...e.gallery.map((p) => {
+          const src = photoUrl(env, p.photo_path);
+          return el('div', { class: 'pe-media' },
+            thumb({ src, alt: 'Gallery photo', onOpen: () => openLightbox(src) }),
+            el('button', {
+              type: 'button', class: 'pe-media-x', 'aria-label': 'Remove photo',
+              onclick: async () => {
+                if (!confirm('Remove this photo from the gallery?')) return;
+                const { error } = await sb.rpc('admin_delete_location_photo', { p_kind: e.kind, p_id: p.id });
+                if (error) { toast(`Not removed: ${error.message}`); return; }
+                e.gallery = e.gallery.filter((x) => x.id !== p.id);
+                paint();
+                toast('Photo removed');
+              },
+            }, svgIcon(X_ICON, 14, 2.4)));
+        }),
+        ...e.pending.map((p) => el('div', { class: 'pe-media pending' },
+          thumb({ src: p.url, alt: 'Photo waiting to upload', onOpen: () => openLightbox(p.url) }),
+          el('span', { class: 'pe-media-tag', textContent: 'Uploads on save' }),
+          el('button', {
+            type: 'button', class: 'pe-media-x', 'aria-label': 'Remove photo',
+            onclick: () => { URL.revokeObjectURL(p.url); e.pending = e.pending.filter((x) => x !== p); paint(); touch(); },
+          }, svgIcon(X_ICON, 14, 2.4)))),
+      );
+      const n = e.gallery.length + e.pending.length;
+      count.textContent = `${formatNumber(n)} ${n === 1 ? 'photo' : 'photos'}`;
+    };
+    const drop = el('div', { class: 'pe-drop' });
+    add(drop,
+      fileButton({
+        label: 'Add photos', small: true, multiple: true, dropTarget: drop,
+        onFiles: async (files) => {
+          const e = cur();
+          if (!e.original) {
+            e.pending.push(...files.map((file) => ({ file, url: URL.createObjectURL(file) })));
+            paint();
+            touch();
+            return;
+          }
+          const n = files.length;
+          toast(`Uploading ${n} ${n === 1 ? 'photo' : 'photos'}…`);
+          try {
+            await addGalleryPhotos(files);
+            paint();
+            toast(`${n} ${n === 1 ? 'photo' : 'photos'} added`);
+          } catch (err) { toast(`Upload failed: ${msg(err)}`); }
+        },
+      }),
+      el('span', { textContent: 'Pick several, or drop them here.' }));
+    paint();
+    return card({ title: 'Photos', sub: 'The gallery on the place page. On a saved place they go live right away.', aside: count }, grid, drop);
+  }
+
+  async function addGalleryPhotos(files: File[]) {
+    const e = cur();
+    const name = e.original;
+    if (!name) throw new Error('Save the place first');
+    const paths = await Promise.all(files.map((f) => uploadImage(f, slug(name))));
+    const { error } = await sb.rpc('admin_add_location_photos', { p_kind: e.kind, p_name: name, p_paths: paths });
+    if (error) throw error;
+    await loadGallery();
+  }
+
+  async function loadGallery() {
+    const e = cur();
+    if (!e.original) return;
+    const { data, error } = await sb.from(e.kind === 'dz' ? 'dz_photos' : 'tunnel_photos')
+      .select('*').eq(e.kind === 'dz' ? 'dz_name' : 'tunnel_name', e.original).eq('status', 'approved').order('created_at');
+    if (error) { toast(`Photos not loaded: ${error.message}`); return; }
+    e.gallery = (Array.isArray(data) ? data : []).flatMap((r) => {
+      const row = r as { id?: unknown; photo_path?: unknown };
+      return (typeof row.id === 'string' || typeof row.id === 'number') && typeof row.photo_path === 'string' ? [{ id: row.id, photo_path: row.photo_path }] : [];
+    });
+  }
+
+  // ---------- Webcams (dropzones) ----------
+  function webcamsCard() {
+    const vals = cur().values;
+    const listBox = el('div', { class: 'pe-cams' });
+    const input = el('input', { type: 'url', placeholder: 'https://… webcam image or page' });
+    const read = () => list(vals.webcams);
+    const paint = () => listBox.replaceChildren(...read().map((url, i) => {
+      const img = webcamImageUrl(url);
+      return el('div', { class: 'pe-cam' },
+        img ? el('img', { src: img, alt: '', loading: 'lazy' }) : el('span', { class: 'pe-noimg', textContent: 'Web page' }),
+        // Only http(s) links open. Webcams can come from user suggestions.
+        externalLink(url.replace(/^https?:\/\/(www\.)?/i, ''), url),
+        button({ label: 'Remove', kind: 'ghost', small: true, onClick: () => { setVal('webcams', read().filter((_, j) => j !== i)); paint(); } }));
+    }));
+    const commit = () => {
+      const url = input.value.trim();
+      if (!url) return;
+      if (!/^https?:\/\//i.test(url)) { toast('Webcam links need to start with http:// or https://'); return; }
+      setVal('webcams', [...read(), url]);
+      input.value = '';
+      paint();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
+    paint();
+    return card({ title: 'Webcams nearby', sub: 'Image links, and swisswebcams or Windy pages, show a live preview in the app.' },
+      listBox,
+      el('div', { class: 'pe-add', 'data-key': 'webcams' }, fieldTile({ label: 'Webcam link', control: input }), button({ label: 'Add', kind: 'secondary', onClick: commit })));
+  }
+
+  // ---------- Fill from website ----------
+  // admin-fill-from-website reads the place's site and returns a draft
+  // (Claude). Only EMPTY fields are filled, so nothing typed is overwritten.
+  // The address goes through the same lookup as typing it (pin, country).
+  function fillCard() {
+    const vals = cur().values;
+    const input = el('input', { type: 'url', value: str(vals.website), placeholder: 'https://…' });
+    const status = el('p', { class: `pe-status${/^Could not|^Website tools/.test(fillStatus) ? ' err' : ''}`, textContent: fillStatus, role: 'status' });
+    const btn = button({
+      label: 'Fill empty fields',
+      onClick: async () => {
+        const url = input.value.trim();
+        const say = (text: string, err = false) => { fillStatus = text; status.textContent = text; status.classList.toggle('err', err); };
+        if (!url) { say('Paste the website address first.', true); input.focus(); return; }
+        if (env === 'test') { say(PROD_ONLY, true); return; }
+        (btn as HTMLButtonElement).disabled = true;
+        say('Reading the website… (10 to 30 seconds)');
+        const { data, error } = await sb.functions.invoke('admin-fill-from-website', { body: { url, kind: cur().kind } });
+        (btn as HTMLButtonElement).disabled = false;
+        const draft = readDraft((data as { draft?: unknown } | null)?.draft);
+        if (error || !draft) { say(`Could not fill: ${error ? await fnErrorText(error, 'no draft came back') : 'No draft came back.'}`, true); return; }
+        const pages = (data as { pages?: unknown }).pages;
+        const pageCount = Array.isArray(pages) ? pages.length : 1;
+        const n = await applyDraft(draft, url);
+        const kind = cur().kind;
+        const warn: Record<string, string> = {
+          tandem_only: 'The site looks tandem only (nothing for fun jumpers). ',
+          not_skydiving: 'This does not look like a dropzone or tunnel. ',
+          wind_tunnel: kind === 'dz' ? 'The site looks like a wind tunnel. Switch the type? ' : '',
+          dropzone: kind === 'tunnel' ? 'The site looks like a dropzone. Switch the type? ' : '',
+        };
+        fillStatus = `${warn[draft.category ?? ''] ?? ''}Filled ${n} ${n === 1 ? 'field' : 'fields'} from ${pageCount} ${pageCount === 1 ? 'page' : 'pages'}.${draft.notes ? ` Note: ${draft.notes}` : ''} Check the amber fields before saving.`;
+        render();
+        toast(`Filled ${n} ${n === 1 ? 'field' : 'fields'}. Please check them.`);
+      },
+    });
+    return card({ title: 'Fill from website', sub: 'Reads home, contact, prices and info pages. Only fills empty fields.' },
+      fieldTile({ label: 'Website', control: input }), btn, fillStatus && status);
+  }
+
+  async function applyDraft(d: Draft, url: string): Promise<number> {
+    const e = cur();
+    const v = e.values;
+    let n = 0;
+    const put = (key: string, val: Val) => {
+      if (isEmpty(val) || !isEmpty(v[key])) return;
+      v[key] = val; fromWeb.add(key); n++;
+    };
+    if (!e.original) put('name', d.name);
+    put('website', d.website || url);
+    put('phone', d.phone);
+    put('description', d.description);
+    put('facilities', d.facilities);
+    put('hours_url', d.hours_url);
+    if (d.hours_per_day?.some((x) => x.trim()) && isEmpty(v.hours)) {
+      v.hours = serializeHours(Array.from({ length: 7 }, (_, i) => d.hours_per_day?.[i] ?? ''));
+      v._showHours = true; fromWeb.add('hours'); n++;
+    }
+    if (e.kind === 'dz') {
+      put('altitude_m', d.altitude_m != null ? Math.round(d.altitude_m) : null);
+      put('aircraft', d.aircraft?.length ? d.aircraft.join(', ') : null);
+      put('guest_ticket_price', d.guest_ticket_price);
+      put('currency', d.currency);
+      put('stay', d.stay);
+      put('country', d.country);
+    } else {
+      put('location', d.location);
+      put('diameter', d.diameter); put('height', d.height); put('max_speed', d.max_speed);
+      put('price_no_coach_regular', d.price_no_coach_regular); put('price_coach_regular', d.price_coach_regular);
+      put('pricing_times_note', d.pricing_times_note);
+      put('currency', d.currency);
+    }
+    // Address → pin via the same lookup the address field uses.
+    if (d.address && (v.lat == null || v.lng == null)) {
+      try {
+        const hit = (await searchAddressNow(d.address))[0] ?? (await searchAddress(d.address))[0];
+        if (hit) {
+          v.lat = +hit.lat.toFixed(6); v.lng = +hit.lng.toFixed(6);
+          v._country = hit.p.country ?? ''; v._city = cityOf(hit.p);
+          if (e.kind === 'dz') { if (isEmpty(v.country) && hit.p.country) { v.country = String(hit.p.country); fromWeb.add('country'); } }
+          else if (isEmpty(v.location)) { v.location = [str(v._city), str(v._country)].filter(Boolean).join(', '); fromWeb.add('location'); }
+        }
+      } catch (err) {
+        // The pin stays empty. The admin picks the address by hand.
+        console.warn('Address from the website not found', err);
+      }
+      if (isEmpty(v.address)) { v.address = d.address; fromWeb.add('address'); n++; }
+    }
+    return n;
+  }
+
+  // ---------- Rail: checklist and preview ----------
+  // The checklist counts hours only while they are switched on (off clears them on save).
+  const checkValues = (): Values => {
+    const v = cur().values;
+    return v._showHours ? v : { ...v, hours: null };
+  };
+
+  function focusField(key: string) {
+    const target = byKey(key);
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.querySelector<HTMLElement>('input:not([type="file"]):not(:disabled), textarea, select, button')?.focus({ preventScroll: true });
+  }
+
+  function paintRail() {
+    const e = cur();
+    const items = checklist(e.kind, checkValues());
+    const done = items.filter((i) => i.done).length;
+    checkBox.replaceChildren(card({ title: 'Checklist', aside: el('span', { class: 'pe-count', textContent: `${done}/${items.length}` }) },
+      progressBar({ value: done, max: items.length, label: 'Info complete', showCount: false }),
+      checkList(items.map((i) => ({ label: i.label, done: i.done, action: { label: 'Add', onClick: () => focusField(i.field) } })))));
+
+    const v = e.values;
+    const name = str(v.name).trim() || (e.kind === 'dz' ? 'New dropzone' : 'New wind tunnel');
+    const alt = num(v.altitude_m);
+    const sub = e.kind === 'dz'
+      ? [str(v.country), alt != null && `${formatNumber(alt)} m`, str(v.aircraft).split(',')[0]?.trim()].filter(Boolean).join(' · ')
+      : [str(v.location), str(v.diameter)].filter(Boolean).join(' · ');
+    const path = str(v.avatar_path);
+    const where = e.kind === 'dz' ? [townOf(str(v.address)), str(v.country)].filter(Boolean).join(', ') : str(v.location);
+    const pageLink = e.original && el('a', {
+      class: 'a-link', target: '_blank', rel: 'noopener noreferrer', textContent: 'Open place page',
+      href: `/open?place=${encodeURIComponent(e.original)}${where ? `&where=${encodeURIComponent(where)}` : ''}`,
+    });
+    previewBox.replaceChildren(card({ title: 'In the app' },
+      el('div', { class: 'pe-preview' },
+        path ? el('img', { src: photoUrl(env, path), alt: '' }) : avatar({ id: `${e.kind}:${name}`, name, size: 36 }),
+        el('div', { class: 'pe-preview-text' }, el('strong', { textContent: name }), sub && el('span', { textContent: sub }))),
+      pageLink || el('p', { class: 'pe-status', textContent: 'The place page link works once it is saved.' })));
+  }
+
+  function paintStatus() {
+    const e = cur();
+    const n = changedCount();
+    statusText.textContent = n ? `${formatNumber(n)} unsaved ${n === 1 ? 'change' : 'changes'}` : e.original ? 'No changes' : 'Name and address are required.';
+  }
+
+  // After every edit: status, checklist, preview.
+  function touch() {
+    if (!ed) return;
+    paintStatus();
+    paintRail();
+  }
+
+  // ---------- Header ----------
+  function paintHead() {
+    const e = cur();
+    const v = e.values;
+    const title = e.original ?? (str(v.name).trim() || (e.kind === 'dz' ? 'New dropzone' : 'New wind tunnel'));
+    document.title = `${title} · Arc admin`;
+    const path = str(v.avatar_path);
+    const where = e.kind === 'dz' ? [townOf(str(v.address)), str(v.country)].filter(Boolean).join(', ') : str(v.location);
+    const sub = e.original ? [kindLabel(e.kind), where].filter(Boolean).join(' · ') : 'New place. Name and address are required.';
+    const head = pageHeader({
+      title, sub,
+      back: { href: withDemo('/admin/places'), label: 'Places' },
+      lead: path ? el('img', { class: 'pe-lead', src: photoUrl(env, path), alt: '' }) : avatar({ id: `${e.kind}:${title}`, name: title, size: 56 }),
+      actions: [segmented<Kind>({ label: 'Type of place', value: e.kind, options: [{ value: 'dz', label: 'Dropzone' }, { value: 'tunnel', label: 'Tunnel' }], onChange: switchKind })],
+    });
+    head.querySelector('.a-back')?.addEventListener('click', (ev) => {
+      if (dirty() && !confirm('Discard your changes?')) { ev.preventDefault(); return; }
+      discard();
+      ed = null; // no second "leave page?" question from beforeunload
+    });
+    headBox.replaceChildren(head);
+  }
+
+  // ---------- Layout ----------
+  function render() {
+    const e = cur();
+    const dz = e.kind === 'dz';
+    const basics = card({ title: 'Basics', sub: 'What people see at the top of the place page and on the map.' },
+      ...fields('name', 'address'),
+      fieldGrid(...fields(dz ? 'country' : 'location')),
+      photoRow());
+    const main = dz
+      ? [
+          basics,
+          card({ title: 'Jumping', sub: fromWeb.size ? 'Fields marked in amber came from the website. Check them before saving.' : 'Exit altitude, season and the aircraft they fly.' },
+            fieldGrid(...fields('altitude_m', 'season_text')), ...fields('aircraft')),
+          card({ title: 'Opening hours and prices', sub: 'Shown on the place page under Today.' },
+            ...fields('hours', 'hours_url'), fieldGrid(...fields('guest_ticket_price', 'currency'))),
+          card({ title: 'Contact' }, fieldGrid(...fields('website', 'phone'))),
+          card({ title: 'About', sub: 'Description, facilities and where to stay.' }, ...fields('description', 'facilities', 'stay')),
+          galleryCard(),
+          webcamsCard(),
+          card({ title: 'Advanced', sub: 'Airfield code, old names and the föhn warning.' },
+            fieldGrid(...fields('icao', 'foehn_region')), ...fields('foehn_region_label', 'former_names')),
+        ]
+      : [
+          basics,
+          card({ title: 'Tunnel', sub: 'Chamber size and speed.' }, fieldGrid(...fields('diameter', 'height', 'max_speed'))),
+          card({ title: 'Opening hours', sub: 'Shown on the place page under Today.' }, ...fields('hours', 'hours_url')),
+          card({ title: 'Prices', sub: 'Per hour of flying.' },
+            fieldGrid(...fields('currency', 'pricing_times_note', 'price_no_coach_regular', 'price_no_coach_off', 'price_coach_regular', 'price_coach_off'))),
+          card({ title: 'Contact' }, fieldGrid(...fields('website', 'phone'))),
+          card({ title: 'About', sub: 'Description and facilities.' }, ...fields('description', 'facilities')),
+          galleryCard(),
+        ];
+
+    const cancel = button({ label: 'Cancel', kind: 'secondary', onClick: leave });
+    const save = button({ label: 'Save changes', onClick: () => void saveNow() });
+    save.setAttribute('data-save', '');
+    root.replaceChildren(
+      headBox,
+      el('div', { class: 'pe-layout' },
+        el('div', { class: 'pe-main' }, ...main),
+        el('aside', { class: 'pe-rail', 'aria-label': 'Helpers' }, fillCard(), checkBox, previewBox)),
+      saveBar({
+        start: e.original ? button({ label: 'Delete place', kind: 'danger', onClick: () => void deletePlace() }) : undefined,
+        status: statusText,
+        actions: [cancel, save],
+      }));
+    paintHead();
+    touch();
+  }
+
+  // ---------- Open, switch, leave ----------
+  async function openPlace(kind: Kind, place: PlaceRow | null) {
+    const values: Values = place ? { ...place } : {};
+    const ft = num(values.altitude_ft);
+    if (kind === 'dz' && ft != null) {
+      values.altitude_m = metres(ft);
+      values._alt_m0 = values.altitude_m; // unchanged metres: keep the exact feet value
+    }
+    if (kind === 'dz') values.season_text = seasonText(values.season);
+    values._showHours = !!str(values.hours).trim();
+    discard();
+    ed = { kind, original: place?.name ?? null, values, initial: snapshot(values), gallery: [], pending: [] };
+    fromWeb.clear();
+    errors = {};
+    fillStatus = '';
+    if (place) await loadGallery();
+    render();
+    window.scrollTo({ top: 0 });
+  }
+
+  function discard() {
+    ed?.pending.forEach((p) => URL.revokeObjectURL(p.url));
+    if (ed) ed.pending = [];
+  }
+
+  function leave() {
+    if (dirty() && !confirm('Discard your changes?')) return;
+    discard();
+    ed = null;
+    location.href = withDemo('/admin/places');
+  }
+
+  // New place: switching keeps whatever both forms share. Saved place: it is
+  // converted (admin_convert_location, 0115 moves the shared fields, photos
+  // and reviews; it refuses while logbooks, favourites, home DZs, events or
+  // posts use the name). Kind-specific fields are filled in afterwards.
+  async function switchKind(kind: Kind) {
+    const e = cur();
+    if (kind === e.kind) return;
+    if (!e.original) {
+      const v = e.values;
+      const kept: Values = {};
+      for (const k of SHARED_KEYS) if (v[k] !== undefined) kept[k] = v[k];
+      if (kind === 'dz' && str(v._country)) kept.country = v._country;
+      if (kind === 'tunnel' && (str(v._city) || str(v._country))) kept.location = [str(v._city), str(v._country)].filter(Boolean).join(', ');
+      if (kind === 'dz') kept.season_text = '';
+      ed = { ...e, kind, values: kept, initial: snapshot({ _showHours: kept._showHours ?? false }) };
+      errors = {};
+      render();
+      return;
+    }
+    const converted = await convert(e, kind);
+    if (!converted) paintHead(); // put the switch back
+  }
+
+  async function convert(e: Editing, target: Kind): Promise<boolean> {
+    const original = e.original;
+    if (!original) return false;
+    if (dirty() && !confirm('Your unsaved changes will be lost. Continue?')) return false;
+    let where: string | null = null;
+    if (target === 'tunnel') {
+      const guess = [townOf(str(e.values.address)), str(e.values.country)].filter(Boolean).join(', ');
+      where = prompt(`“${original}” becomes a wind tunnel. Its location (town, country):`, guess);
+      if (where === null) return false;
+    } else if (!confirm(`“${original}” becomes a dropzone. Tunnel details (size, prices) don't carry over. Continue?`)) return false;
+    const { data, error } = await sb.rpc('admin_convert_location', { p_kind: e.kind, p_name: original, p_location: where });
+    if (error) { toast(`Not converted: ${error.message}`); return false; }
+    toast(`${original} is now a ${target === 'dz' ? 'dropzone' : 'wind tunnel'} · ${String(data ?? '')}`);
+    discard();
+    ed = null;
+    await reloadAndOpen(target, original);
+    return true;
+  }
+
+  async function reloadAndOpen(kind: Kind, name: string) {
+    const res = await loadPlaces(sb);
+    if ('error' in res) { root.replaceChildren(errorState({ message: errorText(res.error), onRetry: () => void reloadAndOpen(kind, name) })); return; }
+    places = res.places;
+    const p = places.find((x) => x.kind === kind && x.name === name);
+    if (!p) { showMissing(name); return; }
+    history.replaceState(null, '', editUrl(p));
+    await openPlace(kind, p);
+  }
+
+  // Mostly for cleaning up bulk imports (/admin/import). Photos, suggestions
+  // and reviews of the place go with it (admin_delete_location, 0094).
+  async function deletePlace() {
+    const e = cur();
+    const original = e.original;
+    if (!original) return;
+    if (!confirm(`Delete “${original}” with its photos, reviews and suggestions? This can’t be undone.`)) return;
+    const { error } = await sb.rpc('admin_delete_location', { p_kind: e.kind, p_name: original });
+    if (error) { toast(`Not deleted: ${error.message}`); return; }
+    discard();
+    ed = null;
+    toast(`Deleted · ${original}`);
+    location.href = withDemo('/admin/places');
+  }
+
+  // ---------- Validation ----------
+  function validate(): Record<string, string> {
+    const { kind, original, values: v } = cur();
+    const out: Record<string, string> = {};
+    const name = str(v.name).trim();
+    if (!name) out.name = 'Give the place a name.';
+    else if (name !== original && places.some((p) => p.kind === kind && p.name !== original && p.name.toLowerCase() === name.toLowerCase()))
+      out.name = `“${name}” already exists. Open it from the list instead.`;
+    else if (places.some((p) => p.kind !== kind && p.name.toLowerCase() === name.toLowerCase()))
+      out.name = `A ${kind === 'dz' ? 'tunnel' : 'dropzone'} is already called “${name}”. Give this one its own name (e.g. the tunnel’s brand).`;
+    if (v.lat == null || v.lng == null) out.address = 'Pick an address from the suggestions so the pin can be placed.';
+    if (kind === 'dz' && !str(v.country).trim()) out.country = 'Country is required. Pick an address or type it.';
+    if (kind === 'tunnel' && !str(v.location).trim()) out.location = 'Location is required, e.g. “Winterthur, Switzerland”.';
+    const alt = num(v.altitude_m);
+    if (kind === 'dz' && alt != null && (alt < 300 || alt > 8000)) out.altitude_m = 'Exit altitude in metres, e.g. 4000.';
+    if (kind === 'dz' && parseSeason(str(v.season_text)) === null) out.season_text = 'Write it like “1 Apr – 31 Oct”, or leave it empty if it’s open all year.';
+    const price = num(v.guest_ticket_price);
+    if (kind === 'dz' && price != null && price < 0) out.guest_ticket_price = 'Can’t be negative.';
+    if (kind === 'dz' && price != null && !str(v.currency).trim()) out.currency = 'Which currency is the ticket price in?';
+    const ic = str(v.icao).trim();
+    if (kind === 'dz' && ic && !/^[a-z0-9]{3,4}$/i.test(ic)) out.icao = '3 to 4 letters or digits, e.g. LOIH.';
+    const hu = str(v.hours_url).trim();
+    if (hu && (/\s/.test(hu) || !/^(https?:\/\/)?[^/]+\.[a-z]{2,}/i.test(hu))) out.hours_url = 'That doesn’t look like a web address.';
+    for (const k of ['price_no_coach_regular', 'price_no_coach_off', 'price_coach_regular', 'price_coach_off']) {
+      const p = num(v[k]);
+      if (kind === 'tunnel' && p != null && p < 0) out[k] = 'Can’t be negative.';
+    }
+    return out;
+  }
+
+  function showErrors(found: Record<string, string>) {
+    errors = found;
+    let first: HTMLElement | null = null;
+    for (const [key, text] of Object.entries(found)) {
+      const wrap = byKey(key);
+      if (!wrap) continue;
+      wrap.querySelector('.a-field')?.classList.add('invalid');
+      const p = wrap.querySelector<HTMLElement>('.a-field-error');
+      if (p) { p.hidden = false; p.textContent = text; }
+      first ??= wrap;
+    }
+    if (first) {
+      first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      first.querySelector<HTMLElement>('input, textarea, select')?.focus({ preventScroll: true });
+    }
+    const n = Object.keys(found).length;
+    toast(`Please fix ${n} ${n === 1 ? 'field' : 'fields'}`);
+  }
+
+  // ---------- Save ----------
+  function payloadOf(e: Editing): Values {
+    const { kind, values } = e;
+    const payload: Values = {};
+    for (const f of FIELDS[kind]) {
+      if (f.key === 'altitude_m' || f.key === 'season_text' || (f.key === 'address' && kind === 'tunnel')) continue;
+      let v = values[f.key];
+      if (typeof v === 'string') v = v.trim() || null;
+      payload[f.key] = v ?? (f.type === 'chips' ? [] : null);
+    }
+    if (kind === 'dz') {
+      const m = num(values.altitude_m);
+      payload.altitude_ft = m == null ? null : m === values._alt_m0 ? values.altitude_ft : Math.round(m * FT_PER_M);
+      payload.webcams = list(values.webcams);
+      payload.season = parseSeason(str(values.season_text)) || null;
+    }
+    const hu = str(payload.hours_url);
+    if (hu && !/^https?:\/\//i.test(hu)) payload.hours_url = `https://${hu}`;
+    if (payload.icao) payload.icao = str(payload.icao).toUpperCase();
+    if (!values._showHours) payload.hours = null;
+    payload.lat = values.lat;
+    payload.lng = values.lng;
+    payload.avatar_path = values.avatar_path ?? null;
+    return payload;
+  }
+
+  async function saveNow() {
+    if (!ed || saving) return;
+    const found = validate();
+    if (Object.keys(found).length) { showErrors(found); return; }
+    const e = ed;
+    const { kind, original } = e;
+    const payload = payloadOf(e);
+    const newName = str(payload.name);
+    const btn = root.querySelector<HTMLButtonElement>('[data-save]');
+    const busy = (on: boolean) => { saving = on; if (btn) btn.disabled = on; };
+    busy(true);
+    // Rename first (admin_rename_location, 0095: moves photos, reviews,
+    // favourites… to the new name), then save the fields under the new name.
+    let target = original;
+    if (original && newName && newName !== original) {
+      if (!confirm(`Rename “${original}” to “${newName}”? Photos, reviews, favourites and home DZs move along. Logbook entries keep the old name.`)) { busy(false); return; }
+      const ren = await sb.rpc('admin_rename_location', { p_kind: kind, p_old: original, p_new: newName });
+      if (ren.error) {
+        busy(false);
+        if (ren.error.message.includes('duplicate key')) { showErrors({ name: `“${newName}” already exists.` }); return; }
+        if (ren.error.message.includes('Could not find the function')) { toast('Renaming needs migration 0095 in this database first.'); return; }
+        toast(`Not renamed: ${ren.error.message}`);
+        return;
+      }
+      target = String(ren.data ?? newName);
+      e.original = target;
+    }
+    const { data, error } = await sb.rpc('admin_save_location', { p_kind: kind, p_original_name: target, p_data: payload });
+    if (error) {
+      busy(false);
+      if (error.message.includes('duplicate key')) { showErrors({ name: `“${newName}” already exists.` }); return; }
+      if (error.message.includes('Name is required')) { showErrors({ name: 'Give the place a name.' }); return; }
+      toast(`Not saved: ${error.message}`);
+      return;
+    }
+    const saved = String(data ?? newName);
+
+    // New place: now that it exists, upload the photos that were waiting.
+    const waiting = e.pending;
+    if (!original && waiting.length) {
+      e.original = saved;
+      toast(`Saved. Uploading ${waiting.length} ${waiting.length === 1 ? 'photo' : 'photos'}…`);
+      try { await addGalleryPhotos(waiting.map((p) => p.file)); }
+      catch (err) { toast(`Saved, but the photo upload failed: ${msg(err)}`); }
+    }
+    discard();
+    busy(false);
+    ed = null;
+    toast(`Saved · ${saved}`);
+    await reloadAndOpen(kind, saved);
+  }
+
+  window.addEventListener('beforeunload', (e) => { if (ed && dirty()) e.preventDefault(); });
+
+  // ---------- Load ----------
+  function showMissing(name: string) {
+    document.title = 'Place not found · Arc admin';
+    root.replaceChildren(
+      pageHeader({ title: 'Place not found', back: { href: withDemo('/admin/places'), label: 'Places' } }),
+      emptyState({ title: `No place called “${name}”`, text: 'It may have been renamed or deleted. Find it in the list.', action: button({ label: 'All places', kind: 'secondary', href: withDemo('/admin/places') }) }));
+  }
+
+  async function load() {
+    root.replaceChildren(loadingState(8));
+    const res = await loadPlaces(sb);
+    if ('error' in res) {
+      root.replaceChildren(errorState({ message: errorText(res.error), onRetry: () => void load() }));
+      return;
+    }
+    places = res.places;
+    const params = new URLSearchParams(location.search);
+    const kindParam = params.get('kind') === 'tunnel' ? 'tunnel' : params.get('kind') === 'dz' ? 'dz' : null;
+    const name = params.get('name');
+    const demo = import.meta.env.DEV && params.has('demo');
+    if (name) {
+      const p = places.find((x) => x.name === name && (!kindParam || x.kind === kindParam));
+      if (!p) { showMissing(name); return; }
+      await openPlace(p.kind, p);
+      // Dev preview of "Fill from website" (amber fields): &fill
+      if (demo && params.has('fill')) root.querySelector<HTMLButtonElement>('.pe-rail .a-btn.primary')?.click();
+      return;
+    }
+    // Dev preview of a filled-in place: /admin/places/edit?demo&edit
+    if (demo && params.has('edit')) {
+      const p = places.find((x) => x.kind === 'dz' && x.avatar_path);
+      if (p) { await openPlace(p.kind, p); return; }
+    }
+    if (params.has('new')) {
+      await openPlace(kindParam ?? 'dz', null);
+      // Dev previews: &invalid shows the errors, &q=<text> types an address.
+      if (demo && params.has('invalid')) await saveNow();
+      const q = demo ? params.get('q') : null;
+      if (q) {
+        const a = byKey('address')?.querySelector<HTMLInputElement>('input');
+        if (a) { a.value = q; a.dispatchEvent(new Event('input')); a.focus(); }
+      }
+      return;
+    }
+    location.replace(withDemo('/admin/places'));
+  }
+
+  initAdmin((client, e) => {
+    if (ed && dirty() && !confirm('Reload and discard your changes?')) return;
+    sb = client; env = e;
+    discard();
+    ed = null;
+    return load();
+  }, import.meta.env.DEV ? placesDemoClient : undefined);
+</script>

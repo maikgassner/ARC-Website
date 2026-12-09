@@ -15,6 +15,7 @@ const ICON = {
   close: 'M18 6 6 18M6 6l12 12',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5',
   warning: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+  check: 'M20 6 9 17l-5-5',
 };
 
 // 1'284, 4'000, 12'500.5 (Swiss style, as in the app and the template).
@@ -309,6 +310,51 @@ export function meter(o: { label: string; sub?: string; amount: string; value: n
       el('span', { class: 'a-meter-amount', textContent: o.amount })),
     o.sub && el('span', { class: 'a-meter-sub', textContent: o.sub }),
     progressBar({ value: o.value, max: o.max, label: o.label, showCount: false, tone: o.tone }));
+}
+
+// On / off switch with a label ("Also show fixed opening hours in the app").
+export function toggleSwitch(o: { label: string; checked?: boolean; onChange: (v: boolean) => void }) {
+  const input = el('input', { type: 'checkbox', role: 'switch', checked: !!o.checked, onchange: () => o.onChange(input.checked) });
+  return el('label', { class: 'a-switch' }, input, el('span', { class: 'a-switch-track', 'aria-hidden': 'true' }), el('span', { textContent: o.label }));
+}
+
+// A button that opens the file picker. Files can also be dropped on it, or
+// on `dropTarget` (a whole card row) when given. Only images by default.
+export function fileButton(o: { label: string; kind?: 'primary' | 'secondary'; small?: boolean; multiple?: boolean; accept?: string; onFiles: (files: File[]) => void; dropTarget?: HTMLElement }) {
+  const accept = o.accept ?? 'image/*';
+  const input = el('input', { type: 'file', accept, multiple: !!o.multiple, class: 'sr-only' });
+  const take = (files: FileList | null | undefined) => {
+    const picked = Array.from(files ?? []).filter((f) => accept !== 'image/*' || f.type.startsWith('image/'));
+    if (picked.length) o.onFiles(o.multiple ? picked : picked.slice(0, 1));
+  };
+  input.addEventListener('change', () => { take(input.files); input.value = ''; });
+  const node = el('label', { class: `a-btn ${o.kind ?? 'secondary'}${o.small ? ' small' : ''} a-file` }, input, o.label);
+  const target = o.dropTarget ?? node;
+  target.addEventListener('dragover', (e) => { e.preventDefault(); target.classList.add('a-drag'); });
+  target.addEventListener('dragleave', () => target.classList.remove('a-drag'));
+  target.addEventListener('drop', (e) => { e.preventDefault(); target.classList.remove('a-drag'); take(e.dataTransfer?.files); });
+  return node;
+}
+
+// Steps of a flow (Import: region, candidates, add). done: green tick,
+// active: coral ring and number, todo: grey number.
+export function stepper(steps: { label: string; state: 'done' | 'active' | 'todo' }[]) {
+  return el('ol', { class: 'a-steps', 'aria-label': 'Steps' },
+    ...steps.map((s, i) => el('li', { class: `a-step ${s.state}`, 'aria-current': s.state === 'active' ? 'step' : undefined },
+      el('span', { class: 'a-step-dot', 'aria-hidden': 'true' }, s.state === 'done' ? svgIcon(ICON.check, 14, 3) : String(i + 1)),
+      el('span', { class: 'a-step-label', textContent: s.label }),
+      s.state === 'done' && el('span', { class: 'sr-only', textContent: ' (done)' }))));
+}
+
+// Ticked list (an edit page's Checklist card). Open items can carry an
+// action ("Add") that jumps to the field.
+export function checkList(items: { label: string; done: boolean; action?: { label: string; onClick: () => void } }[]) {
+  return el('ul', { class: 'a-checklist' },
+    ...items.map((i) => el('li', { class: i.done ? 'done' : '' },
+      el('span', { class: 'a-check-dot', 'aria-hidden': 'true' }, i.done ? svgIcon(ICON.check, 12, 3.2) : null),
+      el('span', { class: 'a-checklist-label', textContent: i.label }),
+      el('span', { class: 'sr-only', textContent: i.done ? ', done' : ', missing' }),
+      !i.done && i.action && el('button', { type: 'button', class: 'a-checklist-btn', textContent: i.action.label, onclick: i.action.onClick }))));
 }
 
 // A failed action, said where it happened (the list stays as it was).

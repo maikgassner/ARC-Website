@@ -87,6 +87,10 @@ accepts HTML.
 | `thumb({ src, alt, onOpen, size })`, `thumbs(...)` | Image button that opens the lightbox | size in px or `'wide'` | Photos to review, screenshots |
 | `bubble({ text, meta, mine })` in a `.a-thread` box | Chat message, ours right in coral | | Support conversations |
 | `checkbox({ label, checked, onChange })` | Coral checkbox with a label | | "Mark as done after sending" |
+| `toggleSwitch({ label, checked, onChange })` | Coral on / off switch with a label | focus ring, reduced motion | A setting that shows or hides more fields ("Also show fixed opening hours in the app") |
+| `fileButton({ label, kind, small, multiple, accept, onFiles, dropTarget })` | Button that opens the file picker. Files can also be dropped on it or on `dropTarget` | drag over: coral tint | Uploads (profile photo, gallery). Images only by default |
+| `stepper(steps)` | Row of steps with a number, `done` (green tick), `active` (coral ring), `todo` | | Flows in steps (Import: region, candidates, add) |
+| `checkList(items)` | Ticked list, open items bold with an optional action ("Add") | | An edit page's Checklist card |
 | `alertLine(text)` | Coral-tint line with role alert, hidden while empty | | A failed action where it happened (the list stays) |
 | `emptyState({ title, text, action })` | | | A list with nothing in it. Say why and what next |
 | `loadingState(rows)` | Grey bones | reduced motion: no pulse | While loading. Never an endless skeleton |
@@ -97,6 +101,12 @@ Formatting: `formatNumber(1284)` gives `1'284`. `formatBytes(n)` gives
 `212 MB` / `1.4 GB` (binary units, `MB` and `GB` constants exported).
 `timeAgo(iso)` gives "Just now", "35 min ago", "5 h ago", "Yesterday",
 "3 days ago", then a date.
+
+Shell props: `back={{ href, label }}` puts a back link above the title
+(Import). `header={false}` hides the static header for pages that build their
+own with `pageHeader()` (the place editor). Slot `actions` adds buttons next
+to Refresh ("Bulk add", "Add place"). Give them `hidden` and show them in the
+page's `initAdmin()` callback.
 
 Helpers: `setPageSub(text)` replaces the shell's sub line under the title
 (PageHeader marks it `data-page-sub`), so pages can put real numbers there
@@ -122,7 +132,8 @@ Under 700 px tiles go two per row and decision buttons stretch.
    photos, new places and edit suggestions. Decline there has no confirm,
    as before the redesign (the submitter can send it again). Removing a
    place and deleting a post always ask first.
-3. **Edit page** (place, event): back link, title with avatar, cards with
+3. **Edit page** (place: `/admin/places/edit?kind=dz&name=…`, `?new`;
+   `/admin/places?open=<name>` still works and forwards there): back link, title with avatar, cards with
    field tiles in a two-column grid, a helper rail on the right (fill from
    website, checklist), save bar at the bottom.
 4. **Dashboard** (Analytics): header with period segments and pill filters,
