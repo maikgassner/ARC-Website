@@ -184,7 +184,7 @@ export function optionTiles<T extends string>(o: { label: string; options: { val
   o.options.forEach((opt) => add(group, el('button', {
     type: 'button', role: 'radio', class: 'a-option', 'data-value': opt.value,
     onclick: () => { paint(opt.value); o.onChange(opt.value); },
-  }, el('span', { class: 'a-option-title', textContent: opt.title }), opt.sub && el('span', { class: 'a-option-sub', textContent: opt.sub }))));
+  }, el('span', { class: 'a-option-title', textContent: opt.title }), opt.sub && el('span', { class: 'a-subtext', textContent: opt.sub }))));
   paint(o.value);
   return group;
 }
@@ -193,9 +193,10 @@ export function optionTiles<T extends string>(o: { label: string; options: { val
 
 // primary: one per view, the main action. secondary: grey fill. ghost: text
 // only. danger: coral text for delete / decline (always asks first).
-// small: compact size for buttons inside table rows.
-export function button(o: { label: string; kind?: 'primary' | 'secondary' | 'ghost' | 'danger'; plus?: boolean; href?: string; onClick?: (e: MouseEvent) => void; disabled?: boolean; type?: 'button' | 'submit'; small?: boolean; title?: string }) {
-  const cls = `a-btn ${o.kind ?? 'primary'}${o.small ? ' small' : ''}`;
+// small: compact size for buttons inside table rows. link: plain coral
+// text without padding ("Show 50 more" in a table footer).
+export function button(o: { label: string; kind?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'link'; plus?: boolean; href?: string; onClick?: (e: MouseEvent) => void; disabled?: boolean; type?: 'button' | 'submit'; small?: boolean; title?: string }) {
+  const cls = o.kind === 'link' ? 'a-link-btn' : `a-btn ${o.kind ?? 'primary'}${o.small ? ' small' : ''}`;
   const kids = [o.plus && svgIcon(ICON.plus, 16, 2.4), o.label];
   if (o.href) return el('a', { class: cls, href: o.href, onclick: o.onClick, title: o.title }, ...kids);
   return el('button', { type: o.type ?? 'button', class: cls, disabled: !!o.disabled, onclick: o.onClick, title: o.title }, ...kids);
@@ -610,6 +611,30 @@ export function timeAgo(iso: string, now = Date.now()): string {
   if (d < 2) return 'Yesterday';
   if (d < 30) return `${d} days ago`;
   return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+// ---------- Days ----------
+// A calendar day ("2026-12-09", a longer timestamp is cut to its day) as a
+// Date at local noon. new Date('2026-12-09') is UTC midnight, which is the
+// day before anywhere west of UTC.
+export const dayDate = (isoDay: string) => new Date(`${isoDay.slice(0, 10)}T12:00:00`);
+
+// Zurich wall-clock time of an instant, as a UTC timestamp with the same fields.
+const zurichFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Zurich', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+function zurichWall(t: number): number {
+  const p: Record<string, number> = {};
+  for (const x of zurichFmt.formatToParts(new Date(t))) if (x.type !== 'literal') p[x.type] = Number(x.value);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+}
+// Today in Zurich as "2026-12-09".
+export const zurichToday = (now = Date.now()) => new Date(zurichWall(now)).toISOString().slice(0, 10);
+// Monday 00:00 in Zurich (summer and winter time) as an instant.
+export function zurichWeekStart(now = Date.now()): number {
+  const wall = new Date(zurichWall(now));
+  const monday = Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate() - ((wall.getUTCDay() + 6) % 7));
+  let t = monday - (zurichWall(monday) - monday);
+  t = monday - (zurichWall(t) - t);
+  return t;
 }
 
 // 212 MB, 1.4 GB, 640 KB. Binary units (1 GB = 1024 MB), as Supabase counts.

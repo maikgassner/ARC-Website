@@ -21,11 +21,9 @@ import AdminShell from '../../layouts/AdminShell.astro';
   .places :global(.pl-logo) { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--ink100); box-shadow: inset 0 0 0 1px var(--hairline); }
   .places :global(.pl-two) { display: flex; flex-direction: column; min-width: 0; }
   .places :global(.pl-name) { font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--fg); overflow-wrap: anywhere; }
-  .places :global(.pl-sub) { font-size: 12px; line-height: 1.4; color: var(--fg3); overflow-wrap: anywhere; }
   .places :global(.pl-info) { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
   .places :global(.pl-info .a-progress) { align-self: stretch; }
   .places :global(.pl-info .a-badge) { align-self: flex-start; }
-  .places :global(.pl-more) { border: 0; background: none; padding: 0; cursor: pointer; font: var(--text-link); color: var(--action); }
   @media (max-width: 700px) {
     /* Stacked rows: name, then type, then the completeness bar full width. */
     .places :global(.a-tr > .a-td:nth-child(3)) { flex: 1 1 100%; }
@@ -36,10 +34,11 @@ import AdminShell from '../../layouts/AdminShell.astro';
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { el, initAdmin, errorText, photoUrl, type Env } from '../../lib/admin';
   import {
-    statTile, tileRow, searchField, segmented, pillSelect, filterRow, dataTable, badge, avatar, progressBar,
+    statTile, tileRow, searchField, segmented, pillSelect, filterRow, dataTable, badge, avatar, progressBar, button,
     emptyState, loadingState, errorState, formatNumber, setPageSub,
   } from '../../lib/adminUi';
-  import { loadPlaces, checklist, countryOf, whereOf, haystack, fold, metres, num, str, editUrl, newUrl, withDemo, type PlaceRow, type Kind } from '../../lib/places';
+  import { loadPlaces, checklist, placeCountry, whereOf, haystack, metres, num, textOf, editUrl, newUrl, withDemo, type PlaceRow, type Kind } from '../../lib/places';
+  import { fold } from '../../lib/text';
   import { placesDemoClient } from '../../lib/placesDemo';
 
   type Band = 'all' | 'complete' | 'few' | 'many';
@@ -81,7 +80,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
   function paintFilters() {
     const counts = new Map<string, number>();
-    for (const { p } of items) { const c = countryOf(p); if (c) counts.set(c, (counts.get(c) ?? 0) + 1); }
+    for (const { p } of items) { const c = placeCountry(p); if (c) counts.set(c, (counts.get(c) ?? 0) + 1); }
     if (country && !counts.has(country)) country = '';
     filtersBox.replaceChildren(filterRow(
       searchField({ label: 'Search places', placeholder: 'Search name, country or town', value: search, onInput: (v) => { search = v; shownCount = PAGE; paintTable(); } }),
@@ -103,23 +102,23 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
   function placeCell(i: Item) {
     const { p } = i;
-    const avatarPath = str(p.avatar_path);
-    const where = whereOf(p) || countryOf(p);
+    const avatarPath = textOf(p.avatar_path);
+    const where = whereOf(p) || placeCountry(p);
     // Recently added: the date in the sub line.
-    const sub = [sort === 'recent' && str(p.created_at) && `Added ${dateLabel(str(p.created_at))}`, where].filter(Boolean).join(' · ');
+    const sub = [sort === 'recent' && textOf(p.created_at) && `Added ${dateLabel(textOf(p.created_at))}`, where].filter(Boolean).join(' · ');
     return el('div', { class: 'pl-place' },
       avatarPath
         ? el('img', { class: 'pl-logo', src: photoUrl(env, avatarPath), alt: '', loading: 'lazy' })
         : avatar({ id: `${p.kind}:${p.name}`, name: p.name, size: 36 }),
       el('div', { class: 'pl-two' },
         el('span', { class: 'pl-name', textContent: p.name }),
-        sub && el('span', { class: 'pl-sub', textContent: sub })));
+        sub && el('span', { class: 'a-subtext', textContent: sub })));
   }
 
   function infoCell(i: Item) {
     return el('div', { class: 'pl-info' },
       progressBar({ value: i.done, max: i.total, label: `Info complete for ${i.p.name}` }),
-      el('span', { class: 'pl-sub', textContent: i.missing.length ? `Missing ${i.missing.join(', ')}` : 'Complete' }));
+      el('span', { class: 'a-subtext', textContent: i.missing.length ? `Missing ${i.missing.join(', ')}` : 'Complete' }));
   }
 
   // A line under the name for dropzones: altitude, aircraft, ticket price.
@@ -128,31 +127,31 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const ft = num(p.altitude_ft);
     const price = num(p.guest_ticket_price);
     const facts = p.kind === 'dz'
-      ? [ft != null && `${formatNumber(metres(ft))} m`, str(p.aircraft), price != null && `${formatNumber(price, 2)} ${str(p.currency)}`.trim()]
-      : [str(p.diameter)];
+      ? [ft != null && `${formatNumber(metres(ft))} m`, textOf(p.aircraft), price != null && `${formatNumber(price, 2)} ${textOf(p.currency)}`.trim()]
+      : [textOf(p.diameter)];
     const line = facts.filter(Boolean).join(' · ');
     return el('div', { class: 'pl-info' },
       badge(p.kind === 'dz' ? 'Dropzone' : 'Tunnel', p.kind === 'dz' ? 'coral' : 'slate'),
-      line && el('span', { class: 'pl-sub', textContent: line }));
+      line && el('span', { class: 'a-subtext', textContent: line }));
   }
 
   function paintTable() {
     const q = fold(search.trim());
     const matching = items.filter((i) =>
       (kind === 'all' || i.p.kind === kind) &&
-      (!country || countryOf(i.p) === country) &&
+      (!country || placeCountry(i.p) === country) &&
       (!q || haystack(i.p).includes(q)));
     const inView = matching.filter((i) => inBand(i, band));
     const byName = (a: Item, b: Item) => a.p.name.localeCompare(b.p.name);
     inView.sort(sort === 'name' ? byName
-      : sort === 'recent' ? (a, b) => str(b.p.created_at).localeCompare(str(a.p.created_at)) || byName(a, b)
+      : sort === 'recent' ? (a, b) => textOf(b.p.created_at).localeCompare(textOf(a.p.created_at)) || byName(a, b)
         : (a, b) => (b.total - b.done) - (a.total - a.done) || byName(a, b));
     const page = inView.slice(0, shownCount);
     const more = Math.min(PAGE, inView.length - page.length);
     // Footer: "Showing 50 of 423" left, "Show 50 more" right (the foot is a flex row).
     const footer = document.createDocumentFragment();
     footer.append(`Showing ${formatNumber(page.length)} of ${formatNumber(inView.length)}`);
-    if (more > 0) footer.append(el('button', { type: 'button', class: 'pl-more', textContent: `Show ${formatNumber(more)} more`, onclick: () => { shownCount += PAGE; paintTable(); } }));
+    if (more > 0) footer.append(button({ kind: 'link', label: `Show ${formatNumber(more)} more`, onClick: () => { shownCount += PAGE; paintTable(); } }));
     const filtered = !!q || kind !== 'all' || !!country || band !== 'all';
     tableBox.replaceChildren(dataTable({
       columns: [

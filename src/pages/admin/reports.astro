@@ -2,16 +2,18 @@
 // Old address of Reports (until stage 8 of the admin redesign). Everything
 // worth keeping moved into Analytics: the usage numbers into Overview, the
 // rest into the "Users & content" tab.
+import { ADMIN_CSP } from '../../lib/adminCsp';
 ---
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content={ADMIN_CSP} />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <meta http-equiv="refresh" content="0; url=/admin/analytics#content" />
     <title>Analytics · Arc admin</title>
-    <script is:inline>location.replace('/admin/analytics' + (/[?&]demo\b/.test(location.search) ? '?demo' : '') + '#content');</script>
+    <script is:inline src="/admin-redirect.js" data-to="/admin/analytics" data-hash="#content"></script>
   </head>
   <body>
     <p><a href="/admin/analytics#content">Reports are part of Analytics now.</a></p>

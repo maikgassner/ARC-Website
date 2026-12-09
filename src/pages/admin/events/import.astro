@@ -50,11 +50,12 @@ import '../../../styles/admin-events.css';
     emptyState, loadingState, errorState, formatNumber, setPageSub,
   } from '../../../lib/adminUi';
   import {
-    SOURCES, typeOf, draftFrom, checkDraft, saveDraft, loadEventPlaces, dateRange, today, hostOf, setGeocoder, importUrl, eventsUrl,
+    SOURCES, typeOf, draftFrom, checkDraft, saveDraft, loadEventPlaces, dateRange, today, setGeocoder, importUrl, eventsUrl,
     obj, arr, txt, isoDay, type Source, type Found, type Draft, type Place,
   } from '../../../lib/events';
   import { eventEditor, framed, probeFit, readPageEvents } from '../../../lib/eventForm';
   import { eventsDemoClient, demoFound, demoGeocoder } from '../../../lib/eventsDemo';
+  import { fold, hostOf, slug } from '../../../lib/text';
 
   const ALL = '__all';
   const root = document.querySelector('[data-import]') as HTMLElement;
@@ -84,7 +85,6 @@ import '../../../styles/admin-events.css';
   const listBox = el('div');
 
   // ---------- Reading the sources ----------
-  const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   // HTML description to plain text with paragraph breaks (never put in the DOM as HTML).
   function htmlToText(html: string) {
     const doc = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n'), 'text/html');
@@ -105,7 +105,7 @@ import '../../../styles/admin-events.css';
         throw new Error(msg);
       }
       return readPageEvents(data).map((e): Found => ({
-        src, id: `${slug(e.title)}-${e.start}`, title: e.title, start: e.start, end: e.end, type: '',
+        src, id: `${slug(e.title, '')}-${e.start}`, title: e.title, start: e.start, end: e.end, type: '',
         locName: e.place, locAddress: '', locWebsite: '', description: e.description, image: null, link: e.link, price: e.price ?? '',
       }));
     }
@@ -168,7 +168,7 @@ import '../../../styles/admin-events.css';
 
   // Already in Arc under another id (made by hand, or the source's title
   // changed since): the days overlap and the titles share most words.
-  const words = (t: string) => new Set(t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  const words = (t: string) => new Set(fold(t)
     .replace(/\b(20\d\d|the|and|der|die|das|und|de|la|le|el|by|with|at|in)\b/g, ' ')
     .split(/[^a-z0-9]+/).filter((w) => w.length > 1));
   function sameInArc(it: Draft): boolean {

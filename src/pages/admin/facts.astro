@@ -33,6 +33,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { el, initAdmin, errorText, toast } from '../../lib/admin';
+  import { demoClient, hoursAgo } from '../../lib/demoClient';
   import {
     statTile, tileRow, searchField, segmented, filterRow, dataTable, button, avatar, badge, card,
     emptyState, loadingState, errorState, alertLine, timeAgo, formatNumber, setPageSub,
@@ -278,8 +279,8 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
   // Local preview with fake data: `npm run dev`, then /admin/facts?demo.
   // import.meta.env.DEV is false in the build, so this never ships.
-  function demoClient(): SupabaseClient {
-    const ago = (h: number) => new Date(Date.now() - h * 3600000).toISOString();
+  function demo(): SupabaseClient {
+    const ago = hoursAgo;
     const f = (id: string, place: string, kind: 'dz' | 'tunnel', fieldName: Fact['field'], value: unknown, status: Status, who: string | null, h: number, extra: Partial<Fact> = {}): Fact => ({
       id, place_kind: kind, place_id: `p${id}`, place_name: place, field: fieldName, value, status, submitter_id: who ? `u-${who}` : null,
       submitter_name: who, submitter_blocked: false, confirmations: 0, created_at: ago(h), resolved_at: null, dispute_submission_id: null, ...extra,
@@ -293,9 +294,8 @@ import AdminShell from '../../layouts/AdminShell.astro';
       f('6', 'Skydive Spa', 'dz', 'aircraft', '1x Cessna 208', 'removed', 'Spam Bot', 120, { submitter_blocked: true, resolved_at: ago(100) }),
       f('7', 'Skydive Ticino', 'dz', 'aircraft', '1x Pilatus Porter', 'community', null, 75),
     ];
-    const rpc = async (fn: string) => ({ data: fn === 'admin_list_place_facts' ? rows : null, error: null });
-    return { rpc } as unknown as SupabaseClient;
+    return demoClient({ rpc: { admin_list_place_facts: () => rows } });
   }
 
-  initAdmin((client) => { sb = client; errBox.textContent = ''; return load(); }, import.meta.env.DEV ? demoClient : undefined);
+  initAdmin((client) => { sb = client; errBox.textContent = ''; return load(); }, import.meta.env.DEV ? demo : undefined);
 </script>

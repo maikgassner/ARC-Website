@@ -5,8 +5,7 @@
 // import.meta.env.DEV is true, so it never ships.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Found, Source } from './events';
-
-type Row = Record<string, unknown>;
+import { demoClient, type DemoRow as Row } from './demoClient';
 
 const ev = (id: string, title: string, event_date: string, end_date: string | null, place: string, dz_name: string | null, category: string | null, extra: Row = {}): Row => ({
   id, title, event_date, end_date, place, dz_name, category, organizer_id: 'demo', organizer_name: 'Arc', description: '', discs: [],
@@ -45,44 +44,15 @@ const demoRows = (): Record<string, Row[]> => ({
   event_import_skips: [{ source: 'swissskydive', source_id: '905' }],
 });
 
-type Filter = (r: Row) => boolean;
-
 export function eventsDemoClient(): SupabaseClient {
-  const ROWS = demoRows();
-  const query = (table: string) => {
-    const filters: Filter[] = [];
-    const result = () => ({ data: (ROWS[table] ?? []).filter((r) => filters.every((f) => f(r))), error: null });
-    const api = {
-      select: () => api,
-      order: () => api,
-      range: () => api,
-      eq: (k: string, v: unknown) => { filters.push((r) => r[k] === v); return api; },
-      in: (k: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[k])); return api; },
-      match: (m: Row) => { filters.push((r) => Object.entries(m).every(([k, v]) => r[k] === v)); return api; },
-      update: () => api,
-      insert: async () => ({ error: null }),
-      delete: () => api,
-      maybeSingle: async () => ({ data: result().data[0] ?? null, error: null }),
-      then: (ok: (r: ReturnType<typeof result>) => unknown) => Promise.resolve(result()).then(ok),
-    };
-    return api;
-  };
-  const rpc = async (fn: string) => ({ data: fn === 'admin_import_event' ? 'e1' : null, error: null });
-  const invoke = async () => ({
-    data: { events: [
+  return demoClient({
+    rows: demoRows(),
+    rpc: { admin_import_event: () => 'e1' },
+    invoke: () => ({ events: [
       { title: 'HeadUp Camp', start: '2027-03-26', end: '2027-03-28', place: 'Skydive DeLand', description: 'Three days of head-up coaching.', link: 'https://example.com/headup', price: 'USD 450' },
       { title: 'Angle Week Empuria', start: '2027-04-12', end: '2027-04-16', place: 'Skydive Empuriabrava, Spain', description: '', link: null, price: null },
-    ] },
-    error: null,
+    ] }),
   });
-  const client = {
-    from: query,
-    rpc,
-    functions: { invoke },
-    auth: { getUser: async () => ({ data: { user: { id: 'demo' } } }) },
-    storage: { from: () => ({ upload: async () => ({ error: null }) }) },
-  };
-  return client as unknown as SupabaseClient;
 }
 
 // No map lookups in the preview: every address is near Zürich.

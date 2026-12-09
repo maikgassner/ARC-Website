@@ -18,10 +18,12 @@ import AdminShell from '../layouts/AdminShell.astro';
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { el, photoUrl, openLightbox, toast, initAdmin, inboxChanged, errorText, plainMentions, type Env, type Child } from '../lib/admin';
   import { FIELDS } from '../lib/places';
+  import { firstName } from '../lib/text';
+  import { demoClient, hoursAgo } from '../lib/demoClient';
   import {
     statTile, tileRow, inboxLayout, inboxList, inboxItem, avatar, detailPane, decisionBar, compareTable, noteBox,
     thumb, thumbs, button, externalLink, badge, fieldTile, fieldGrid, emptyState, loadingState, errorState, alertLine,
-    timeAgo, formatNumber, setPageSub, onShortcut,
+    timeAgo, formatNumber, countOf, setPageSub, onShortcut,
   } from '../lib/adminUi';
 
   type Photo = { source: 'dz_photos' | 'tunnel_photos'; id: string; location: string; photo_path: string; created_at: string; submitter: string | null };
@@ -58,7 +60,6 @@ import AdminShell from '../layouts/AdminShell.astro';
 
   const narrow = window.matchMedia('(max-width: 900px)');
   const who = (name: string | null) => name?.trim() || 'Unknown';
-  const firstName = (name: string | null) => who(name).split(/\s+/)[0];
   const placeKind = (tunnel: boolean) => (tunnel ? 'Tunnel' : 'Dropzone');
   const photoSrc = (path: string) => photoUrl(env, path);
   const openPhoto = (path: string, alt: string) => thumb({ src: photoSrc(path), alt, onOpen: () => openLightbox(photoSrc(path)) });
@@ -161,7 +162,7 @@ import AdminShell from '../layouts/AdminShell.astro';
     },
       compareTable({ headers: ['Field', 'Now', 'Suggested'], rows }),
       pin && el('p', { class: 'a-detail-sub' }, mapLink('Current pin', e.changes!.lat.from, e.changes!.lng.from), ' · ', mapLink('Suggested pin', e.changes!.lat.to, e.changes!.lng.to)),
-      e.note && noteBox({ label: `Note from ${firstName(e.submitter)}`, text: e.note }),
+      e.note && noteBox({ label: `Note from ${firstName(e.submitter, 'Unknown')}`, text: e.note }),
       err,
       reviewBar('edits', e.source, e.id, e.location, err, { editAfter: e.location }),
     );
@@ -183,7 +184,7 @@ import AdminShell from '../layouts/AdminShell.astro';
       (c.photo_paths?.length ?? 0) > 0 && el('div', { class: 'a-field-wrap' },
         el('span', { class: 'a-tl', textContent: `Gallery · ${c.photo_paths!.length}` }),
         thumbs(...c.photo_paths!.map((p, i) => openPhoto(p, `gallery photo ${i + 1}`)))),
-      c.note && noteBox({ label: `Note from ${firstName(c.submitter)}`, text: c.note }),
+      c.note && noteBox({ label: `Note from ${firstName(c.submitter, 'Unknown')}`, text: c.note }),
       err,
       reviewBar('creates', c.source, c.id, c.name, err),
     );
@@ -234,7 +235,7 @@ import AdminShell from '../layouts/AdminShell.astro';
         fieldTile({ label: 'Reason', value: REMOVAL_REASON[r.reason] ?? r.reason }),
         r.duplicate_of ? fieldTile({ label: 'Duplicate of', value: r.duplicate_of }) : null,
       ),
-      r.note && noteBox({ label: `Note from ${firstName(r.submitter)}`, text: r.note }),
+      r.note && noteBox({ label: `Note from ${firstName(r.submitter, 'Unknown')}`, text: r.note }),
       err,
       decisionBar({ start: remove, actions: [keep], note: 'Keep closes the request. Remove place deletes it for everyone.', keys: 'Keys: J next, K previous.' }),
     );
@@ -274,7 +275,7 @@ import AdminShell from '../layouts/AdminShell.astro';
       aside: r.hidden ? badge(`Hidden automatically · ${r.report_count} reports`, 'coral') : undefined,
     },
       text != null && noteBox({ label: `The ${thing}`, text, quote: true }),
-      r.details && noteBox({ label: `Note from ${firstName(r.reporter)}`, text: r.details }),
+      r.details && noteBox({ label: `Note from ${firstName(r.reporter, 'Unknown')}`, text: r.details }),
       err,
       decisionBar({ start: text != null ? remove : undefined, actions: text != null ? [keep] : [keep, remove], note: consequence, keys: 'Keys: J next, K previous.' }),
     );
@@ -293,7 +294,6 @@ import AdminShell from '../layouts/AdminShell.astro';
 
   // ---------- List ----------
 
-  const plural = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
   function listItem(it: Item, i: number) {
     const pick = () => select(i);
@@ -301,7 +301,7 @@ import AdminShell from '../layouts/AdminShell.astro';
     switch (it.list) {
       case 'edits': {
         const n = Object.keys(it.x.changes ?? {}).filter((k) => k !== 'lng').length;
-        return inboxItem({ lead: avatar({ id: it.x.submitter ?? it.x.id, name: who(it.x.submitter) }), title: it.x.location, meta: timeAgo(it.x.created_at), sub: `${plural(n, 'change')} · by ${who(it.x.submitter)}`, active, onClick: pick });
+        return inboxItem({ lead: avatar({ id: it.x.submitter ?? it.x.id, name: who(it.x.submitter) }), title: it.x.location, meta: timeAgo(it.x.created_at), sub: `${countOf(n, 'changes')} · by ${who(it.x.submitter)}`, active, onClick: pick });
       }
       case 'creates':
         return inboxItem({ lead: avatar({ id: it.x.submitter ?? it.x.id, name: who(it.x.submitter) }), title: it.x.name, meta: timeAgo(it.x.created_at), sub: `New ${it.x.kind === 'tunnel' ? 'tunnel' : 'dropzone'} · by ${who(it.x.submitter)}`, active, onClick: pick });
@@ -391,8 +391,8 @@ import AdminShell from '../layouts/AdminShell.astro';
 
   // Local preview with fake data: `npm run dev`, then /admin?demo.
   // import.meta.env.DEV is false in the build, so this never ships.
-  function demoClient(): SupabaseClient {
-    const ago = (h: number) => new Date(Date.now() - h * 3600000).toISOString();
+  function demo(): SupabaseClient {
+    const ago = hoursAgo;
     const queue: Queue = {
       photos: [
         { source: 'dz_photos', id: '1', location: 'Skydive Hohenems', photo_path: '/img/landing/post.jpg', created_at: ago(3), submitter: 'Lena Frei' },
@@ -417,9 +417,8 @@ import AdminShell from '../layouts/AdminShell.astro';
         { source: 'location_removal_requests', id: 'q1', kind: 'dz', location: 'Skydive Algarve', reason: 'duplicate', note: 'Same place as Skydive Portugal.', duplicate_of: 'Skydive Portugal', still_exists: true, created_at: ago(70), submitter: 'Julia Hasler' },
       ],
     };
-    const rpc = async (fn: string) => ({ data: fn === 'admin_moderation_queue' ? queue : null, error: null });
-    return { rpc } as unknown as SupabaseClient;
+    return demoClient({ rpc: { admin_moderation_queue: () => queue } });
   }
 
-  initAdmin((client, e) => { sb = client; env = e; return load(); }, import.meta.env.DEV ? demoClient : undefined);
+  initAdmin((client, e) => { sb = client; env = e; return load(); }, import.meta.env.DEV ? demo : undefined);
 </script>

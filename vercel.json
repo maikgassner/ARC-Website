@@ -2,7 +2,9 @@
   "headers": [
     {
       "source": "/.well-known/apple-app-site-association",
-      "headers": [{ "key": "Content-Type", "value": "application/json" }]
+      "headers": [
+        { "key": "Content-Type", "value": "application/json" }
+      ]
     },
     {
       "source": "/(.*)",
@@ -12,6 +14,18 @@
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" }
+      ]
+    },
+    {
+      "source": "/admin",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://jbcfgxxdbnjtxclygpgm.supabase.co https://mgqsxbzqdgvgvnukvknp.supabase.co https:; connect-src 'self' https://jbcfgxxdbnjtxclygpgm.supabase.co https://mgqsxbzqdgvgvnukvknp.supabase.co https://nominatim.openstreetmap.org https://photon.komoot.io https://overpass-api.de https://overpass.private.coffee https://overpass.kumi.systems https://core.service.elfsight.com https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" }
+      ]
+    },
+    {
+      "source": "/admin/(.*)",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://jbcfgxxdbnjtxclygpgm.supabase.co https://mgqsxbzqdgvgvnukvknp.supabase.co https:; connect-src 'self' https://jbcfgxxdbnjtxclygpgm.supabase.co https://mgqsxbzqdgvgvnukvknp.supabase.co https://nominatim.openstreetmap.org https://photon.komoot.io https://overpass-api.de https://overpass.private.coffee https://overpass.kumi.systems https://core.service.elfsight.com https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" }
       ]
     }
   ]

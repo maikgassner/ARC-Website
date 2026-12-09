@@ -6,6 +6,7 @@
 // friends (ARC/supabase/migrations/0089_admin_locations.sql).
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchAllRows } from './admin';
+import { fold } from './text';
 
 export type Kind = 'dz' | 'tunnel';
 // Every column value a place row or the editor holds.
@@ -16,7 +17,7 @@ export type PlaceRow = Values & { name: string; kind: Kind };
 export const kindLabel = (k: Kind) => (k === 'dz' ? 'Dropzone' : 'Wind tunnel');
 
 // ---------- Reading values ----------
-export const str = (v: Val): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
+export const textOf = (v: Val): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
 export const num = (v: Val): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
 export const list = (v: Val): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 export const isEmpty = (v: Val) => v == null || v === '' || (Array.isArray(v) && v.length === 0);
@@ -41,7 +42,7 @@ function toRows(data: unknown, kind: Kind): PlaceRow[] {
   if (!Array.isArray(data)) return [];
   return data.map((r) => {
     const row = r as Values;
-    return { ...row, name: str(row.name), kind };
+    return { ...row, name: textOf(row.name), kind };
   });
 }
 
@@ -61,7 +62,7 @@ export async function loadPlaces(sb: SupabaseClient, columns = '*'): Promise<{ p
 
 // One key per place name: accents, case, spaces and punctuation don't count
 // ("Skydive Zürich" = "skydive zurich" = "SkydiveZurich").
-export const placeKey = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+export const placeKey = (name: string) => fold(name).replace(/[^a-z0-9]+/g, '');
 
 // Places by placeKey of their name and of each former name (0154). The
 // current name wins when a former name of another place is the same.
@@ -155,7 +156,7 @@ export const metres = (ft: number) => Math.round(ft * 0.3048);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const mdText = (v: string) => { const [m, d] = v.split('-').map(Number); return `${d} ${MONTHS[m - 1]}`; };
 export function seasonText(season: Val): string {
-  const m = str(season).match(/^(\d{2}-\d{2})\/(\d{2}-\d{2})$/);
+  const m = textOf(season).match(/^(\d{2}-\d{2})\/(\d{2}-\d{2})$/);
   return m ? `${mdText(m[1])} – ${mdText(m[2])}` : '';
 }
 // '' = empty (all year), null = not readable.
@@ -237,7 +238,7 @@ type CheckItem = { label: string; short: string; done: boolean; field: string };
 export function checklist(kind: Kind, v: Values): CheckItem[] {
   const has = (k: string) => !isEmpty(v[k]);
   const items: CheckItem[] = [
-    { label: 'Name', short: 'name', done: !!str(v.name).trim(), field: 'name' },
+    { label: 'Name', short: 'name', done: !!textOf(v.name).trim(), field: 'name' },
     { label: 'Address and pin', short: 'pin', done: v.lat != null && v.lng != null, field: 'address' },
     { label: 'Profile photo', short: 'photo', done: has('avatar_path'), field: 'photo' },
   ];
@@ -259,16 +260,15 @@ export function checklist(kind: Kind, v: Values): CheckItem[] {
 
 // ---------- Country and search ----------
 // Dropzones have the country as a column, tunnels at the end of "Town, Country".
-export const countryOf = (p: PlaceRow) => (p.kind === 'dz' ? str(p.country) : str(p.location).split(',').pop() ?? '').trim();
+export const placeCountry = (p: PlaceRow) => (p.kind === 'dz' ? textOf(p.country) : textOf(p.location).split(',').pop() ?? '').trim();
 // "…, 41110 Bollullos de la Mitación, Spain" → "Bollullos de la Mitación"
 export function townOf(address: string): string {
   const parts = address.split(',').map((x) => x.trim()).filter(Boolean);
   return parts.length >= 2 ? parts[parts.length - 2].replace(/^[\d\s-]+/, '').trim() : '';
 }
 // "Town, Country" for a row: tunnels have it, dropzones get it from the address.
-export const whereOf = (p: PlaceRow) => (p.kind === 'tunnel' ? str(p.location) : [townOf(str(p.address)), str(p.country)].filter(Boolean).join(', '));
+export const whereOf = (p: PlaceRow) => (p.kind === 'tunnel' ? textOf(p.location) : [townOf(textOf(p.address)), textOf(p.country)].filter(Boolean).join(', '));
 
-export const fold = (x: string) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 // The search also knows the German name and the ISO code ("Schweiz", "CH"
 // find Switzerland), and ignores accents.
 const COUNTRY_ALIASES = (() => {
@@ -291,7 +291,7 @@ const COUNTRY_ALIASES = (() => {
 })();
 // Former names too: the editor's hint says search finds the place under them.
 export const haystack = (p: PlaceRow) =>
-  fold([p.name, ...list(p.former_names), str(p.country), str(p.location), str(p.address), COUNTRY_ALIASES.get(fold(countryOf(p)))].filter(Boolean).join(' '));
+  fold([p.name, ...list(p.former_names), textOf(p.country), textOf(p.location), textOf(p.address), COUNTRY_ALIASES.get(fold(placeCountry(p)))].filter(Boolean).join(' '));
 
 // ---------- Links between the pages ----------
 // Dev preview (?demo) carries over so the fake data stays on.
@@ -358,8 +358,6 @@ export function readLogos(raw: unknown): { data: string; type: string }[] {
   });
 }
 export const base64Blob = (l: { data: string; type: string }) => new Blob([Uint8Array.from(atob(l.data), (c) => c.charCodeAt(0))], { type: l.type });
-
-export const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'place';
 
 // Downscale big desk photos before upload (the app uploads ~0.7 quality JPEGs).
 export async function toJpeg(file: Blob, max = 1800): Promise<Blob> {

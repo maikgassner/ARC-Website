@@ -2,16 +2,18 @@
 // Old address of the events page (until stage 7 of the admin redesign).
 // The list is /admin/events now, the import /admin/events/import. The old
 // page had no URL parameters, so everything goes to the list.
+import { ADMIN_CSP } from '../../lib/adminCsp';
 ---
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content={ADMIN_CSP} />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <meta http-equiv="refresh" content="0; url=/admin/events" />
     <title>Events · Arc admin</title>
-    <script is:inline>location.replace('/admin/events' + (/[?&]demo\b/.test(location.search) ? '?demo' : ''));</script>
+    <script is:inline src="/admin-redirect.js" data-to="/admin/events"></script>
   </head>
   <body>
     <p><a href="/admin/events">Events are here now.</a></p>

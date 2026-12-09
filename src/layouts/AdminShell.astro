@@ -10,6 +10,7 @@ import '../styles/admin-tokens.css';
 import '../styles/admin-ui.css';
 import Sidebar, { type NavId } from '../components/admin/Sidebar.astro';
 import PageHeader from '../components/admin/PageHeader.astro';
+import { ADMIN_CSP } from '../lib/adminCsp';
 
 type Page = 'moderation' | 'places' | 'facts' | 'import' | 'events' | 'event-import' | 'analytics' | 'support' | 'storage';
 // back: a link above the title (Import goes back to Places).
@@ -31,14 +32,16 @@ const NAV: Record<Page, NavId> = {
 <html lang="en" class="arc-admin">
   <head>
     <meta charset="utf-8" />
+    {/* Same policy as the /admin/* header in vercel.json (lib/adminCsp.ts). As a meta it also holds in astro preview and the dev server. */}
+    <meta http-equiv="Content-Security-Policy" content={ADMIN_CSP} />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{`${title} · Arc admin`}</title>
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#c64e2c" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon.png" />
-    {/* Paint the stored database before first render, so the PROD/TEST label never flashes the wrong one. */}
-    <script is:inline>try { if (localStorage.getItem('arc-admin-env') === 'test') document.documentElement.dataset.env = 'test'; } catch (e) { /* storage blocked: initAdmin falls back to PROD */ }</script>
+    {/* Paint the stored database before first render, so the PROD/TEST label never flashes the wrong one. A blocking file: the CSP allows no inline scripts. */}
+    <script is:inline src="/admin-env.js"></script>
   </head>
   <body>
     <a class="a-skip" href="#main">Skip to content</a>
@@ -105,6 +108,25 @@ const NAV: Record<Page, NavId> = {
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && root.classList.contains('nav-open')) setOpen(false); });
       nav.addEventListener('click', (e) => { if ((e.target as Element).closest('a, [data-env], [data-signout]') && narrow.matches) setOpen(false); });
       narrow.addEventListener('change', () => { if (!narrow.matches) setOpen(false); });
+
+      // Sidebar links load ahead when the pointer rests on one (80 ms) or it
+      // gets keyboard focus, like Astro's "hover" prefetch. Done here and not
+      // with Astro's prefetch, which would add its script to the public pages
+      // too. Each page once, never the open one, not on Save-Data.
+      const fetched = new Set([location.pathname]);
+      const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+      const prefetch = (a: HTMLAnchorElement) => {
+        const url = new URL(a.href, location.href);
+        if (saveData || url.origin !== location.origin || fetched.has(url.pathname)) return;
+        fetched.add(url.pathname);
+        document.head.append(Object.assign(document.createElement('link'), { rel: 'prefetch', href: url.pathname }));
+      };
+      let timer: number | undefined;
+      nav.querySelectorAll<HTMLAnchorElement>('a.sb-item').forEach((a) => {
+        a.addEventListener('mouseenter', () => { clearTimeout(timer); timer = window.setTimeout(() => prefetch(a), 80); });
+        a.addEventListener('mouseleave', () => clearTimeout(timer));
+        a.addEventListener('focus', () => prefetch(a));
+      });
     </script>
   </body>
 </html>

@@ -19,6 +19,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { ENVS, type Env } from './admin';
 import { searchAddressNow } from './maps';
 import { withDemo, loadPlaces, placeIndex, placeKey, list } from './places';
+import { fold, hostOf } from './text';
+import { dayDate } from './adminUi';
 
 // ---------- Event types ----------
 // events.category, same keys as the app. One list: a new type (for example
@@ -155,32 +157,31 @@ export function originOf(e: EventRow, myId: string): { label: string; arc: boole
 
 // ---------- Dates ----------
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const day = (iso: string) => new Date(`${iso}T12:00:00`);
 export const isPast = (e: { event_date: string; end_date: string | null }, from = today()) => (e.end_date ?? e.event_date) < from;
 // "25 Dec 2026"
-export const fullDate = (iso: string) => (iso ? day(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+export const fullDate = (iso: string) => (iso ? dayDate(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 // "25 to 31 Dec", "27 Dec to 6 Jan", "5 Mar". The year only when it is not this year.
 export function dateRange(start: string, end: string | null): string {
   if (!start) return 'No date';
-  const s = day(start);
+  const s = dayDate(start);
   const thisYear = new Date().getFullYear();
   const opts = (d: Date): Intl.DateTimeFormatOptions => ({ day: 'numeric', month: 'short', ...(d.getFullYear() !== thisYear ? { year: 'numeric' } : {}) });
   if (!end || end === start) return s.toLocaleDateString('en-GB', opts(s));
-  const e = day(end);
+  const e = dayDate(end);
   if (s.getFullYear() === e.getFullYear() && s.getMonth() === e.getMonth()) return `${s.getDate()} to ${e.toLocaleDateString('en-GB', opts(e))}`;
   return `${s.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(s.getFullYear() !== e.getFullYear() ? { year: 'numeric' } : {}) })} to ${e.toLocaleDateString('en-GB', opts(e))}`;
 }
 // "DEC" and "25" for the date chip.
 export function dateChip(iso: string): { month: string; day: string } {
   if (!iso) return { month: '', day: '?' };
-  const d = day(iso);
+  const d = dayDate(iso);
   return { month: d.toLocaleDateString('en-GB', { month: 'short' }).toUpperCase(), day: String(d.getDate()) };
 }
 // Number of days, both ends counted ("7 days").
 export function dayCount(start: string, end: string | null): number {
   if (!start) return 0;
   if (!end) return 1;
-  return Math.round((day(end).getTime() - day(start).getTime()) / 86400000) + 1;
+  return Math.round((dayDate(end).getTime() - dayDate(start).getTime()) / 86400000) + 1;
 }
 
 // ---------- Pictures ----------
@@ -214,14 +215,9 @@ export function placeOfEvent(e: EventRow, places: Place[]): Place | null {
 export const placeLabel = (e: EventRow) => e.dz_name ?? e.place.split(',')[0].trim();
 
 // Accents, case and filler words don't count when comparing names.
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const norm = (s: string) => fold(s)
   .replace(/\b(skydive|skydiving|paraclub|para|centro|dropzone|indoor|flugplatz|fallschirm\w*)\b/g, ' ')
   .replace(/[^a-z0-9]+/g, ' ').trim();
-export const hostOf = (u: string | null | undefined) => {
-  if (!u) return '';
-  try { return new URL(u.startsWith('http') ? u : `https://${u}`).hostname.replace(/^www\./, ''); } catch { return ''; }
-};
-export const fold = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 // ---------- Address lookup ----------
 // Address to pin (Nominatim: one lookup at a time, about 1 per second, each

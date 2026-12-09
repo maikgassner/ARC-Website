@@ -32,7 +32,6 @@ import '../../styles/admin-events.css';
   .evl :global(.a-td .a-badge) { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .evl :global(.a-tr.past) { opacity: .65; }
   .evl :global(.evl-going-word) { display: none; font-size: 12px; font-weight: 500; color: var(--fg3); }
-  .evl :global(.evl-more) { border: 0; background: none; padding: 0; cursor: pointer; font: var(--text-link); color: var(--action); }
   .evl :global(.evl-foot-row) { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2); font-size: 13px; color: var(--fg3); padding: 0 var(--s1); }
   @media (max-width: 700px) {
     /* Stacked rows: the date chip and the event side by side, the rest under it. */
@@ -48,14 +47,15 @@ import '../../styles/admin-events.css';
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { el, initAdmin, errorText, type Env } from '../../lib/admin';
   import {
-    searchField, segmented, pillSelect, filterRow, dataTable, badge, banner, mediaCard, mediaGrid, mediaCover, mediaTag, dateChip,
+    searchField, segmented, pillSelect, filterRow, dataTable, badge, banner, button, mediaCard, mediaGrid, mediaCover, mediaTag, dateChip,
     emptyState, loadingState, errorState, formatNumber, setPageSub,
   } from '../../lib/adminUi';
   import {
     EVENT_TYPES, loadEvents, loadEventPlaces, placeOfEvent, placeLabel, originOf, typeOf, isPast, today, dateRange, dateChip as chipOf,
-    eventPhotoUrl, sourceName, fold, editEventUrl, newEventUrl, importUrl, type EventRow, type Place,
+    eventPhotoUrl, sourceName, editEventUrl, newEventUrl, importUrl, type EventRow, type Place,
   } from '../../lib/events';
   import { framed } from '../../lib/eventForm';
+  import { fold } from '../../lib/text';
   import { eventsDemoClient } from '../../lib/eventsDemo';
 
   type When = 'upcoming' | 'past' | 'all';
@@ -157,7 +157,7 @@ import '../../styles/admin-events.css';
     const more = Math.min(PAGE, shown.length - page.length);
     const footer = document.createDocumentFragment();
     footer.append(`Showing ${formatNumber(page.length)} of ${formatNumber(shown.length)}`);
-    if (more > 0) footer.append(el('button', { type: 'button', class: 'evl-more', textContent: `Show ${formatNumber(more)} more`, onclick: () => { shownCount += PAGE; paintList(); } }));
+    if (more > 0) footer.append(button({ kind: 'link', label: `Show ${formatNumber(more)} more`, onClick: () => { shownCount += PAGE; paintList(); } }));
     const filtered = !!q || !!type || !!source || checkOnly;
     const empty = emptyState(filtered
       ? { title: 'No matches', text: 'No event fits this search or filter.' }

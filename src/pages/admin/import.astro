@@ -144,13 +144,12 @@ import AdminShell from '../../layouts/AdminShell.astro';
   .im :global(.im-place) { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
   .im :global(.im-two) { display: flex; flex-direction: column; min-width: 0; }
   .im :global(.im-name) { font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--fg); overflow-wrap: anywhere; }
-  .im :global(.im-sub) { font-size: 12px; line-height: 1.4; color: var(--fg3); overflow-wrap: anywhere; }
-  .im :global(.im-sub.err) { color: var(--dangerFg); font-weight: 600; }
-  .im :global(.im-sub.ok) { color: var(--fg); }
-  .im :global(.im-sub .a-link) { font-size: 12px; }
+  .im :global(.a-subtext.err) { color: var(--dangerFg); font-weight: 600; }
+  .im :global(.a-subtext.ok) { color: var(--fg); }
+  .im :global(.a-subtext .a-link) { font-size: 12px; }
   .im :global(.im-pick) { width: 18px; height: 18px; margin: 0; accent-color: var(--action); }
   .im :global(.im-state) { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
-  .im :global(.a-tr.off .im-name), .im :global(.a-tr.off .im-sub) { color: var(--fg3); }
+  .im :global(.a-tr.off .im-name), .im :global(.a-tr.off .a-subtext) { color: var(--fg3); }
   .im :global(.a-tr.off) { background: var(--surface2); }
   .im :global(.im-logos) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .im :global(.im-logo-opt) { all: unset; cursor: pointer; line-height: 0; padding: 2px; border-radius: 50%; box-shadow: inset 0 0 0 2px transparent; }
@@ -166,13 +165,15 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, toast, initAdmin, errorText, toAvatar, shrinkAvatar, photoUrl, AVATAR_PX, BUCKET, type Env } from '../../lib/admin';
+  import { el, toast, initAdmin, errorText, type Env } from '../../lib/admin';
   import {
     card, statTile, tileRow, segmented, pillSelect, fieldTile, button, badge, avatar, externalLink, dataTable, saveBar, stepper,
-    checkbox, alertLine, emptyState, formatNumber,
+    checkbox, emptyState, formatNumber,
   } from '../../lib/adminUi';
-  import { FT_PER_M, fnErrorText, readDraft, readLogos, base64Blob, slug, loadPlaces, placeIndex, placeKey, num, str, type Kind } from '../../lib/places';
+  import { FT_PER_M, fnErrorText, readDraft, loadPlaces, placeIndex, placeKey, num, textOf, type Kind } from '../../lib/places';
+  import { hostOf } from '../../lib/text';
   import { placesDemoClient } from '../../lib/placesDemo';
+  import { logoTool } from '../../lib/importLogos';
 
   // south, west, north, east. Each region is cut into ~15°×20° tiles below,
   // because one big box times out on Overpass (North America did).
@@ -241,8 +242,8 @@ import AdminShell from '../../layouts/AdminShell.astro';
   const candBox = el('div', { class: 'im-block' });
   const barBox = el('div');
   const logoBox = el('div', { class: 'im-block' });
+  const logos = logoTool({ box: logoBox, client: () => sb, env: () => env });
 
-  const hostOf = (u: string) => { try { return new URL(/^https?:/i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
   const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
   function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
     const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lng - a.lng) * r / 2) ** 2;
@@ -351,7 +352,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   async function buildDupOf(): Promise<((c: Cand) => string | undefined) | null> {
     const res = await loadPlaces(sb, 'name, lat, lng, website, former_names');
     if ('error' in res) { setSummary(errorText(res.error), true); return null; }
-    const existing: Existing[] = res.places.map((p) => ({ name: p.name, lat: num(p.lat), lng: num(p.lng), website: str(p.website) || null }));
+    const existing: Existing[] = res.places.map((p) => ({ name: p.name, lat: num(p.lat), lng: num(p.lng), website: textOf(p.website) || null }));
     const names = placeIndex(res.places);
     const hosts = new Map(existing.filter((p) => p.website).map((p) => [hostOf(p.website ?? ''), p.name]));
     return (c: Cand) => names.get(placeKey(c.name))?.name ?? (c.host ? hosts.get(c.host) : undefined)
@@ -685,8 +686,8 @@ import AdminShell from '../../layouts/AdminShell.astro';
   function resultLine(c: Cand): Node | string {
     const text = c.state ?? (c.dup && !c.forceName ? `In Arc as “${c.dup}”` : c.forceName ? `Will be added as “${c.forceName}”` : !c.website ? 'No website' : '');
     return el('div', { class: 'im-two' },
-      c.website ? el('span', { class: 'im-sub' }, externalLink(c.host || c.website, c.website)) : null,
-      text && el('span', { class: `im-sub${c.err ? ' err' : c.added ? ' ok' : ''}`, textContent: text }));
+      c.website ? el('span', { class: 'a-subtext' }, externalLink(c.host || c.website, c.website)) : null,
+      text && el('span', { class: `a-subtext${c.err ? ' err' : c.added ? ' ok' : ''}`, textContent: text }));
   }
 
   function paintCands() {
@@ -711,7 +712,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
             avatar({ id: c.host || c.id, name: c.name, size: 32 }),
             el('div', { class: 'im-two' },
               el('span', { class: 'im-name', textContent: c.forceName ?? c.name }),
-              el('span', { class: 'im-sub', textContent: [c.town, c.kind === 'tunnel' ? 'Tunnel' : 'Dropzone'].filter(Boolean).join(' · ') }))),
+              el('span', { class: 'a-subtext', textContent: [c.town, c.kind === 'tunnel' ? 'Tunnel' : 'Dropzone'].filter(Boolean).join(' · ') }))),
           resultLine(c),
           el('div', { class: 'im-state' }, badge(st.text, st.tone), asNew),
         ],
@@ -741,7 +742,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
         !running && retryable > 0 && button({ label: `Retry failed (${retryable})`, kind: 'secondary', small: true, onClick: retryFailed })),
     }, el('div', { class: 'im-row' },
       checkbox({ label: 'Select all with a website', checked: allOn, onChange: (on) => { selectable.forEach((c) => (on ? picked.add(c.id) : picked.delete(c.id))); render(); } }),
-      progress && el('span', { class: 'im-sub', role: 'status', textContent: progress }))), table);
+      progress && el('span', { class: 'a-subtext', role: 'status', textContent: progress }))), table);
   }
 
   function paintBar() {
@@ -763,145 +764,6 @@ import AdminShell from '../../layouts/AdminShell.astro';
     paintBar();
   }
 
-  // ---------- Profile photos from the places' own logos ----------
-  type LogoRow = { kind: Kind; name: string; website: string; opts: { blob: Blob; url: string }[]; pick: number; state?: string; err?: boolean };
-  let logoRows: LogoRow[] = [];
-  let logoSummary = 'Looks for the logo on the website of every place without a profile photo and shows up to three options, already squared the way they will be saved. Click the one that fits, or “None”.';
-  let logoBusy = false;
-  const logoErr = alertLine('');
-
-  function renderLogos() {
-    const n = logoRows.filter((r) => !r.state && r.pick >= 0 && r.opts[r.pick]).length;
-    const rows = logoRows.map((r) => {
-      const opts = el('div', { class: 'im-logos' });
-      if (r.state) opts.append(el('span', { class: `im-sub${r.err ? ' err' : ' ok'}`, textContent: r.state }));
-      else if (!r.opts.length) opts.append(el('span', { class: 'im-sub', textContent: 'Searching…' }));
-      else {
-        r.opts.forEach((o, i) => opts.append(el('button', { type: 'button', class: 'im-logo-opt', 'aria-pressed': String(r.pick === i), 'aria-label': `Option ${i + 1} for ${r.name}`, onclick: () => { r.pick = i; renderLogos(); } }, el('img', { src: o.url, alt: '' }))));
-        opts.append(button({ label: r.pick === -1 ? 'None picked' : 'None', kind: r.pick === -1 ? 'primary' : 'secondary', small: true, onClick: () => { r.pick = -1; renderLogos(); } }));
-      }
-      return {
-        cells: [
-          el('div', { class: 'im-two' },
-            el('span', { class: 'im-name', textContent: r.name }),
-            el('span', { class: 'im-sub' }, externalLink(hostOf(r.website) || r.website, r.website), r.kind === 'tunnel' ? ' · Tunnel' : '')),
-          opts,
-        ],
-      };
-    });
-    logoBox.replaceChildren(card({
-      title: 'Profile photos',
-      sub: 'Logos from the places’ own websites, for places without a profile photo.',
-      aside: el('div', { class: 'im-tools' },
-        button({ label: 'Find logos', kind: 'secondary', small: true, disabled: logoBusy, onClick: () => void findLogos() }),
-        button({ label: 'Shrink profile photos', kind: 'secondary', small: true, disabled: logoBusy, title: `Re-saves profile photos bigger than ${AVATAR_PX} px`, onClick: () => void shrinkAll() }),
-        button({ label: `Save selected (${n})`, kind: 'secondary', small: true, disabled: logoBusy || !n, onClick: () => void saveLogos() })),
-    },
-    el('p', { class: 'im-status', role: 'status', textContent: logoSummary }),
-    logoErr),
-    logoRows.length > 0 ? dataTable({ columns: [{ label: 'Place', width: 'minmax(0,1fr)' }, { label: 'Options', width: 'minmax(0,1.6fr)' }], rows }) : '');
-  }
-
-  async function findLogos() {
-    logoBusy = true; logoErr.textContent = ''; renderLogos();
-    // Places without a profile photo that have a website.
-    const res = await loadPlaces(sb, 'name, website, avatar_path');
-    if ('error' in res) { logoBusy = false; logoErr.textContent = errorText(res.error); renderLogos(); return; }
-    logoRows = res.places.filter((p) => !str(p.avatar_path) && str(p.website))
-      .map((p): LogoRow => ({ kind: p.kind, name: p.name, website: str(p.website), opts: [], pick: 0 }));
-    logoSummary = `Searching the websites of ${logoRows.length} places without a profile photo…`;
-    renderLogos();
-    const queue = [...logoRows];
-    const worker = async () => {
-      for (let r = queue.shift(); r; r = queue.shift()) {
-        try {
-          const { data, error } = await sb.functions.invoke('admin-fill-from-website', { body: { url: r.website, mode: 'logo' } });
-          if (error) throw error;
-          for (const l of readLogos(data)) {
-            try {
-              const blob = await toAvatar(base64Blob(l));
-              r.opts.push({ blob, url: URL.createObjectURL(blob) });
-            } catch (e) {
-              console.warn(`Logo option for ${r.name} could not be read`, e);
-            }
-          }
-          if (!r.opts.length) { r.state = 'No logo found'; r.err = true; }
-        } catch (e) {
-          r.state = `Website did not answer (${msg(e)})`; r.err = true;
-        }
-        renderLogos();
-      }
-    };
-    await Promise.all(Array.from({ length: 4 }, worker));
-    // Places with options first, so the ones to look at are together.
-    logoRows.sort((a, b) => Number(!!a.state) - Number(!!b.state) || a.name.localeCompare(b.name));
-    const found = logoRows.filter((r) => r.opts.length).length;
-    logoSummary = `Logos found for ${found} of ${logoRows.length} places. The first option is picked. Click another one or “None”, then save.`;
-    logoBusy = false;
-    renderLogos();
-  }
-
-  // One-off: profile photos saved before the 400 px limit (800 px, ~75 KB
-  // each) made the Places list and the app's lists slow. Re-save them small.
-  // Old files stay in storage, like any replaced photo.
-  async function shrinkAll() {
-    const res = await loadPlaces(sb, 'name, avatar_path');
-    if ('error' in res) { logoErr.textContent = errorText(res.error); return; }
-    const all = res.places.filter((p) => str(p.avatar_path)).map((p) => ({ kind: p.kind, name: p.name, avatar_path: str(p.avatar_path) }));
-    if (!all.length || !confirm(`Check ${all.length} profile photos and re-save the ones bigger than ${AVATAR_PX} px?`)) return;
-    logoBusy = true; renderLogos();
-    const { data: u } = await sb.auth.getUser();
-    let done = 0, shrunk = 0, failed = 0, savedKb = 0;
-    const queue = [...all];
-    const worker = async () => {
-      for (let p = queue.shift(); p; p = queue.shift()) {
-        try {
-          const res = await fetch(photoUrl(env, p.avatar_path));
-          if (!res.ok) throw new Error(String(res.status));
-          const orig = await res.blob();
-          const small = await shrinkAvatar(orig);
-          if (small) {
-            const path = `${u.user?.id}/admin/${slug(p.name)}-avatar-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
-            const up = await sb.storage.from(BUCKET).upload(path, small, { contentType: 'image/jpeg' });
-            if (up.error) throw up.error;
-            const save = await sb.rpc('admin_save_location', { p_kind: p.kind, p_original_name: p.name, p_data: { avatar_path: path } });
-            if (save.error) throw save.error;
-            shrunk++; savedKb += (orig.size - small.size) / 1024;
-          }
-        } catch (e) {
-          failed++;
-          console.warn(`Profile photo of ${p.name} not shrunk`, e);
-        }
-        logoSummary = `Shrinking profile photos… ${++done} of ${all.length}`;
-        renderLogos();
-      }
-    };
-    await Promise.all([worker(), worker(), worker()]);
-    logoSummary = `Done: ${shrunk} profile photos re-saved at ${AVATAR_PX} px (${(savedKb / 1024).toFixed(1)} MB lighter), ${all.length - shrunk - failed} were small already${failed ? `, ${failed} failed. Run it again` : ''}.`;
-    logoBusy = false;
-    renderLogos();
-    toast(`${shrunk} profile photos shrunk`);
-  }
-
-  async function saveLogos() {
-    const todo = logoRows.filter((r) => !r.state && r.pick >= 0 && r.opts[r.pick]);
-    if (!todo.length || !confirm(`Save ${todo.length} profile ${todo.length === 1 ? 'photo' : 'photos'}?`)) return;
-    logoBusy = true; renderLogos();
-    const { data: u } = await sb.auth.getUser();
-    for (const r of todo) {
-      const path = `${u.user?.id}/admin/${slug(r.name)}-avatar-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
-      const up = await sb.storage.from(BUCKET).upload(path, r.opts[r.pick].blob, { contentType: 'image/jpeg' });
-      const save = up.error ? null : await sb.rpc('admin_save_location', { p_kind: r.kind, p_original_name: r.name, p_data: { avatar_path: path } });
-      const err = up.error ?? save?.error;
-      r.state = err ? `Not saved: ${err.message}` : 'Saved';
-      r.err = !!err;
-      renderLogos();
-    }
-    logoBusy = false;
-    renderLogos();
-    toast(`${todo.filter((r) => !r.err).length} profile photos saved`);
-  }
-
   let laidOut = false;
   initAdmin(async (client, e) => {
     if (running) return;
@@ -909,7 +771,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     cands = []; picked.clear(); view = 'all'; progress = ''; searchedLabel = '';
     if (!laidOut) { root.replaceChildren(stepsBox, searchBox, tilesBox, candBox, logoBox, barBox); laidOut = true; }
     render();
-    renderLogos();
+    logos.render();
     const restored = await restoreList();
     // Dev preview with candidates: /admin/import?demo&found
     if (!restored && import.meta.env.DEV && new URLSearchParams(location.search).has('found')) {

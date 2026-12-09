@@ -5,7 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { el, openLightbox, toast, type Env } from './admin';
 import {
-  pageHeader, card, button, fieldTile, fieldGrid, saveBar, togglePill, segmented, checkList, fileButton, externalLink, alertLine,
+  pageHeader, card, button, fieldTile, fieldGrid, saveBar, togglePill, segmented, checkList, fileButton, externalLink, alertLine, dayDate,
 } from './adminUi';
 import { richTextEditor } from './richText';
 import { fnErrorText } from './places';
@@ -253,7 +253,7 @@ export function eventEditor(ctx: FormCtx, it: Draft, o: {
     });
     const picks = found.length > 1 && el('div', { class: 'ef-picks' }, ...found.map((f) => el('button', {
       type: 'button', class: 'ef-pick', onclick: () => apply(f, urlIn.value.trim()),
-    }, el('strong', { textContent: f.title }), el('span', { textContent: [fullDate(f.start), f.place].filter(Boolean).join(' · ') }))));
+    }, el('strong', { textContent: f.title }), el('span', { class: 'a-subtext', textContent: [fullDate(f.start), f.place].filter(Boolean).join(' · ') }))));
     return card({ title: 'Start from a link', sub: 'The organiser\'s event page. Arc fills what it finds in empty fields, you check the rest.' },
       fieldTile({ label: 'Link', control: urlIn }), el('div', { class: 'ef-row' }, btn), fillStatus && status, picks);
   }
@@ -287,7 +287,7 @@ export function eventEditor(ctx: FormCtx, it: Draft, o: {
     const place = it.arcPlace.trim() || it.address.trim().split(',')[0];
     const days = dayCount(it.start, it.end);
     const when = it.start
-      ? `${new Date(`${it.start}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase()}${days > 1 ? ` · ${days} DAYS` : ''}`
+      ? `${dayDate(it.start).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase()}${days > 1 ? ` · ${days} DAYS` : ''}`
       : 'NO DATE YET';
     return card({ title: 'Preview in the app' },
       el('div', { class: 'ef-preview' },

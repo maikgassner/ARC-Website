@@ -3,6 +3,7 @@
 // true, and everything is built inside analyticsDemoClient(), so none of it
 // ships (check: grep the built dist for "Demo DZ").
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { demoClient } from './demoClient';
 
 type Json = Record<string, unknown>;
 
@@ -182,43 +183,24 @@ export function analyticsDemoClient(): SupabaseClient {
     { at: `${dayIso(1)}T18:11:20Z`, name: 'flow_left', screen: '/onboarding', ms: null, props: { flow: 'onboard', step: 'about_licence', to: 'background' } },
   ];
 
-  let notes = [{ id: 'n1', at: dayIso(5), text: 'Onboarding step 3 rebuilt' }];
-
-  const rpc = async (fn: string, args: Json = {}) => {
-    const from = String(args.p_from ?? new Date(Date.now() - 30 * 86400000).toISOString());
-    const to = String(args.p_to ?? new Date().toISOString());
-    const data: Record<string, () => unknown> = {
-      admin_an_overview: () => overview(from, to),
+  const from = (args: Json) => String(args.p_from ?? new Date(Date.now() - 30 * 86400000).toISOString());
+  const to = (args: Json) => String(args.p_to ?? new Date().toISOString());
+  return demoClient({
+    rows: { admin_notes: [{ id: 'n1', at: dayIso(5), text: 'Onboarding step 3 rebuilt' }] },
+    unknownRpc: 'missing',
+    rpc: {
+      admin_an_overview: (args) => overview(from(args), to(args)),
       admin_an_onboarding: () => onboarding,
-      admin_an_flows: () => flows(String(args.p_flow ?? 'log_jump')),
+      admin_an_flows: (args) => flows(String(args.p_flow ?? 'log_jump')),
       admin_an_screens: () => screens,
       admin_an_friction: () => friction,
       admin_an_compare: () => compare,
       admin_an_sessions: () => sessions,
       admin_an_session: () => timeline,
-      admin_report: () => report(Number(args.p_months ?? 12)),
+      admin_report: (args) => report(Number(args.p_months ?? 12)),
       admin_ux_report: () => ux,
       admin_flow_report: () => flowReport,
       admin_an_usage: () => usage,
-    };
-    const make = data[fn];
-    return make ? { data: make(), error: null } : { data: null, error: { message: `Could not find the function ${fn}` } };
-  };
-
-  const from = (table: string) => {
-    let rows = table === 'admin_notes' ? notes : [];
-    const api = {
-      select: () => api,
-      order: () => api,
-      limit: () => api,
-      eq: (k: string, v: unknown) => { rows = rows.filter((r) => (r as Json)[k] === v); return api; },
-      insert: async (row: { at: string; text: string }) => { notes = [{ id: `n${notes.length + 2}`, ...row }, ...notes]; return { error: null }; },
-      delete: () => ({ eq: async (_k: string, v: unknown) => { notes = notes.filter((n) => n.id !== v); return { error: null }; } }),
-      then: (ok: (r: { data: unknown; error: null }) => unknown) => Promise.resolve({ data: rows, error: null }).then(ok),
-    };
-    return api;
-  };
-
-  const client = { rpc, from, auth: { getUser: async () => ({ data: { user: { id: 'demo' } } }) } };
-  return client as unknown as SupabaseClient;
+    },
+  });
 }

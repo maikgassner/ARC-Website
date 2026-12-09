@@ -18,7 +18,6 @@ import AdminShell from '../../layouts/AdminShell.astro';
   .sto :global(.s-two) { display: flex; flex-direction: column; min-width: 0; }
   .sto :global(.s-name) { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sto :global(.s-path) { font-family: ui-monospace, monospace; font-size: 11px; line-height: 1.5; color: var(--fg3); overflow-wrap: anywhere; }
-  .sto :global(.s-more) { border: 0; background: none; padding: 0; cursor: pointer; font: var(--text-link); color: var(--action); }
 </style>
 
 <script>
@@ -26,9 +25,10 @@ import AdminShell from '../../layouts/AdminShell.astro';
   import { el, initAdmin, errorText, toast, isMissingFunction } from '../../lib/admin';
   import {
     statTile, tileRow, card, asyncCard, meter, dataTable, button, banner, emptyState, inlineEmpty, loadingState, errorState,
-    timeAgo, formatNumber, formatBytes, setPageSub, NotAvailable, MB, GB,
+    timeAgo, formatNumber, countOf, formatBytes, setPageSub, NotAvailable, MB, GB, dayDate, zurichToday,
   } from '../../lib/adminUi';
   import { columns } from '../../lib/charts';
+  import { demoClient, hoursAgo } from '../../lib/demoClient';
 
   type Bucket = { bucket_id: string; files: number; bytes: number; db_bytes: number | null };
   type Orphan = { bucket_id: string; name: string; bytes: number; created_at: string };
@@ -61,10 +61,9 @@ import AdminShell from '../../layouts/AdminShell.astro';
   const pct = (v: number, max: number) => Math.round((v / max) * 100);
   // "6.4 GB" → value "6.4", unit "GB" for a stat tile.
   const split = (b: number) => { const [v, u] = formatBytes(b).split(' '); return { value: v, unit: u }; };
-  const plural = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
   async function deleteOrphans(btn: HTMLButtonElement) {
-    if (!orphans.length || !confirm(`Delete ${plural(orphans.length, 'unused file')} (${formatBytes(orphans.reduce((n, x) => n + Number(x.bytes), 0))})? This can't be undone.`)) return;
+    if (!orphans.length || !confirm(`Delete ${countOf(orphans.length, 'unused files')} (${formatBytes(orphans.reduce((n, x) => n + Number(x.bytes), 0))})? This can't be undone.`)) return;
     btn.disabled = true;
     btn.textContent = 'Deleting…';
     let done = 0, failed = 0;
@@ -76,7 +75,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
         if (error) failed += Math.min(100, names.length - i); else done += data?.length ?? 0;
       }
     }
-    toast(failed ? `Deleted ${formatNumber(done)}, ${formatNumber(failed)} failed` : `Deleted ${plural(done, 'unused file')}`);
+    toast(failed ? `Deleted ${formatNumber(done)}, ${formatNumber(failed)} failed` : `Deleted ${countOf(done, 'unused files')}`);
     await load();
   }
 
@@ -84,13 +83,13 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const orphanBytes = orphans.reduce((n, x) => n + Number(x.bytes), 0);
     const shown = showAll ? orphans : orphans.slice(0, PAGE);
     const del = orphans.length
-      ? button({ label: `Delete ${plural(orphans.length, 'file')} · ${formatBytes(orphanBytes)}`, onClick: (e) => deleteOrphans(e.currentTarget as HTMLButtonElement) })
+      ? button({ label: `Delete ${countOf(orphans.length, 'files')} · ${formatBytes(orphanBytes)}`, onClick: (e) => deleteOrphans(e.currentTarget as HTMLButtonElement) })
       : undefined;
     const footer = el('span', { class: 's-two' },
       el('span', {},
         `Showing ${formatNumber(shown.length)} of ${formatNumber(orphans.length)}`,
         orphans.length > shown.length && ' · ',
-        orphans.length > shown.length && el('button', { type: 'button', class: 's-more', textContent: 'Show all', onclick: () => { showAll = true; paintOrphans(); } })),
+        orphans.length > shown.length && button({ kind: 'link', label: 'Show all', onClick: () => { showAll = true; paintOrphans(); } })),
       el('span', { class: 's-hint', textContent: 'Deleting asks once more and can’t be undone. Files younger than 7 days are left out, in case an upload is still in progress.' }));
     orphanBox.replaceChildren(
       card({ title: 'Unused files', sub: 'Files older than 7 days that no logbook, profile, place, post, event or suggestion points at, mostly earlier versions of a replaced photo. Private documents are never listed here.', aside: del }),
@@ -124,12 +123,11 @@ import AdminShell from '../../layouts/AdminShell.astro';
   // exist, by upload day in Zurich. Hidden on a database without it (PROD
   // before 0211). Days without uploads show as 0.
   const GROWTH_DAYS = 30;
-  const zurichDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit' });
   function lastDays(n: number): string[] {
-    const [y, m, d] = zurichDay.format(new Date()).split('-').map(Number);
+    const [y, m, d] = zurichToday().split('-').map(Number);
     return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1, d - (n - 1 - i))).toISOString().slice(0, 10));
   }
-  const dayLabel = (iso: string, long = false) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', ...(long ? { weekday: 'short' } : {}) });
+  const dayLabel = (iso: string, long = false) => dayDate(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(long ? { weekday: 'short' } : {}) });
 
   function growthCard() {
     return asyncCard({ title: `Growth, last ${GROWTH_DAYS} days`, sub: 'Space added per day, by upload day (Zurich time). Files deleted since are not counted.' }, async () => {
@@ -160,13 +158,13 @@ import AdminShell from '../../layouts/AdminShell.astro';
           return {
             label: dayLabel(d), value: bytes / MB,
             tip: [dayLabel(d, true), ['Added', formatBytes(bytes)], ['Files', formatNumber(count)],
-              ...list.map((r): [string, string] => [bucketLabel(r.bucket_id), `${formatBytes(Number(r.bytes))} · ${plural(Number(r.files), 'file')}`])],
+              ...list.map((r): [string, string] => [bucketLabel(r.bucket_id), `${formatBytes(Number(r.bytes))} · ${countOf(Number(r.files), 'files')}`])],
           };
         }),
       });
       const legend = el('p', { class: 's-hint' }, `By bucket: ${[...perBucket.entries()].sort((a, b) => b[1].bytes - a[1].bytes)
         .map(([id, b]) => `${bucketLabel(id)} ${formatBytes(b.bytes)}`).join(' · ')}`);
-      return { sub: `${formatBytes(added)} added in ${plural(files, 'file')}. By upload day (Zurich time), files deleted since are not counted.`, body: [chart, legend] };
+      return { sub: `${formatBytes(added)} added in ${countOf(files, 'files')}. By upload day (Zurich time), files deleted since are not counted.`, body: [chart, legend] };
     });
   }
 
@@ -181,7 +179,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const filesHigh = files / FREE_FILES >= WARN;
     const dbHigh = db != null && db / FREE_DB >= WARN;
 
-    setPageSub(`${formatBytes(files)} in ${plural(count, 'file')}${db != null ? ` · database ${formatBytes(db)}` : ''}${orphans.length ? ` · ${plural(orphans.length, 'unused file')}` : ''}. Limits are those of the Supabase Free plan.`);
+    setPageSub(`${formatBytes(files)} in ${countOf(count, 'files')}${db != null ? ` · database ${formatBytes(db)}` : ''}${orphans.length ? ` · ${countOf(orphans.length, 'unused files')}` : ''}. Limits are those of the Supabase Free plan.`);
 
     const f = split(files);
     const tiles = tileRow(
@@ -195,11 +193,11 @@ import AdminShell from '../../layouts/AdminShell.astro';
       text: 'Delete the unused files below, or plan the move to a paid Supabase plan.',
     });
 
-    const perBucket = card({ title: 'Space per bucket', sub: `${formatBytes(files)} in ${plural(count, 'file')}` },
+    const perBucket = card({ title: 'Space per bucket', sub: `${formatBytes(files)} in ${countOf(count, 'files')}` },
       buckets.length
         ? el('div', { class: 's-meters' }, ...buckets.map((b) => meter({
             label: bucketLabel(b.bucket_id),
-            sub: `${plural(Number(b.files), 'file')} · ${b.bucket_id} · ${files ? pct(Number(b.bytes), files) : 0} %`,
+            sub: `${countOf(Number(b.files), 'files')} · ${b.bucket_id} · ${files ? pct(Number(b.bytes), files) : 0} %`,
             amount: formatBytes(Number(b.bytes)),
             value: Number(b.bytes), max: files || 1,
           })))
@@ -226,7 +224,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
   // Local preview with fake data: `npm run dev`, then /admin/storage?demo.
   // import.meta.env.DEV is false in the build, so this never ships.
-  function demoClient(): SupabaseClient {
+  function demo(): SupabaseClient {
     const db = 212 * MB;
     const buckets: Bucket[] = [
       { bucket_id: 'post-photos', files: 18420, bytes: 520 * MB, db_bytes: db },
@@ -236,7 +234,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
       { bucket_id: 'event-photos', files: 240, bytes: 21 * MB, db_bytes: db },
       { bucket_id: 'bug-screenshots', files: 31, bytes: 6 * MB, db_bytes: db },
     ];
-    const ago = (d: number) => new Date(Date.now() - d * 86400000).toISOString();
+    const ago = (d: number) => hoursAgo(d * 24);
     const orphanRows: Orphan[] = Array.from({ length: 64 }, (_, i) => ({
       bucket_id: ['post-photos', 'location-photos', 'avatars', 'event-photos'][i % 4],
       name: `${['3f2a9c1e-7b4d-4a8e-9f10-2c6d8e1a4b57', 'Skydive Spa', 'gear', 'events'][i % 4]}/${['post_8f21c4', 'logo-old', 'avatar_3be0', 'cover_xmas_v1'][i % 4]}_${i}.jpg`,
@@ -249,10 +247,8 @@ import AdminShell from '../../layouts/AdminShell.astro';
         ...(i % 3 === 0 ? [{ day, bucket_id: 'location-photos', files: 4, bytes: 2.5 * MB }] : []),
         ...(i % 5 === 0 ? [{ day, bucket_id: 'avatars', files: 3, bytes: 0.4 * MB }] : []),
       ]));
-    const rpc = async (fn: string) => ({ data: fn === 'admin_storage_usage' ? buckets : fn === 'admin_storage_orphans' ? orphanRows : fn === 'admin_storage_growth' ? growth : null, error: null });
-    const storage = { from: () => ({ remove: async (names: string[]) => ({ data: names.map((name) => ({ name })), error: null }) }) };
-    return { rpc, storage } as unknown as SupabaseClient;
+    return demoClient({ rpc: { admin_storage_usage: () => buckets, admin_storage_orphans: () => orphanRows, admin_storage_growth: () => growth } });
   }
 
-  initAdmin((client) => { sb = client; return load(); }, import.meta.env.DEV ? demoClient : undefined);
+  initAdmin((client) => { sb = client; return load(); }, import.meta.env.DEV ? demo : undefined);
 </script>

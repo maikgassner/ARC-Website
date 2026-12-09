@@ -35,10 +35,12 @@ import AdminShell from '../../layouts/AdminShell.astro';
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { el, svgIcon, initAdmin, inboxChanged, errorText, openLightbox, toast } from '../../lib/admin';
+  import { firstName } from '../../lib/text';
+  import { demoClient, hoursAgo } from '../../lib/demoClient';
   import {
     statTile, tileRow, inboxLayout, inboxList, inboxItem, avatar, detailPane, button, chip, checkbox, bubble,
     thumb, fieldTile, fieldGrid, emptyState, loadingState, errorState, alertLine, segmented,
-    timeAgo, formatNumber, setPageSub, onShortcut,
+    timeAgo, formatNumber, setPageSub, onShortcut, zurichWeekStart,
   } from '../../lib/adminUi';
 
   type Conversation = { user_id: string; name: string | null; last_body: string | null; last_from_arc: boolean; last_at: string; unread: number };
@@ -65,7 +67,6 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
   const narrow = window.matchMedia('(max-width: 900px)');
   const nameOf = (n: string | null) => n?.trim() || 'Deleted account';
-  const firstName = (n: string | null) => (n?.trim() ? n.trim().split(/\s+/)[0] : 'there');
   const isOpen = (s: Status) => s !== 'done';
   const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
   const keyOf = (e: Entry) => (e.kind === 'chat' ? `chat:${e.x.user_id}` : `${e.kind}:${e.x.id}`);
@@ -192,7 +193,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   function replyBox(userId: string | null, name: string | null, key: string, statusOf?: { kind: 'bug' | 'feedback'; x: Bug | Feedback }) {
     if (!userId) return el('p', { class: 'sup-hint', textContent: 'Sent from an account that no longer exists, so there is no one to reply to.' });
     if (!inbox.support_ready) return el('p', { class: 'sup-hint', textContent: 'The Arc support account isn’t set up on this database yet (app_settings.support_user_id), so replies are off.' });
-    const first = firstName(name);
+    const first = firstName(name, 'there');
     const box = el('div', { class: 'a-thread', 'aria-live': 'polite' }, el('p', { class: 'sup-empty-thread', textContent: 'Loading messages…' }));
     thread = { userId, box, sig: '' };
     void loadThread();
@@ -311,21 +312,6 @@ import AdminShell from '../../layouts/AdminShell.astro';
   ];
   const tilesBox = el('div');
 
-  // Zurich wall-clock time of an instant, as a UTC timestamp with the same fields.
-  const zurichFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Zurich', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
-  function zurichWall(t: number): number {
-    const p: Record<string, number> = {};
-    for (const x of zurichFmt.formatToParts(new Date(t))) if (x.type !== 'literal') p[x.type] = Number(x.value);
-    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
-  }
-  // Monday 00:00 in Zurich (summer and winter time) as an instant.
-  function zurichWeekStart(now = Date.now()): number {
-    const wall = new Date(zurichWall(now));
-    const monday = Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate() - ((wall.getUTCDay() + 6) % 7));
-    let t = monday - (zurichWall(monday) - monday);
-    t = monday - (zurichWall(t) - t);
-    return t;
-  }
   // done_at comes with 0211. Before it (PROD until it runs) no item has the
   // key at all, and the tile stays away instead of showing a wrong 0.
   function doneThisWeek(): number | null {
@@ -450,8 +436,8 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
   // Local preview with fake data: `npm run dev`, then /admin/support?demo.
   // import.meta.env.DEV is false in the build, so this never ships.
-  function demoClient(): SupabaseClient {
-    const ago = (min: number) => new Date(Date.now() - min * 60000).toISOString();
+  function demo(): SupabaseClient {
+    const ago = (min: number) => hoursAgo(min / 60);
     const data: Inbox = {
       support_ready: true,
       bugs: [
@@ -472,13 +458,14 @@ import AdminShell from '../../layouts/AdminShell.astro';
         { from_arc: false, type: 'text', body: 'Thanks, that was quick!', created_at: ago(90) },
       ],
     };
-    const rpc = async (fn: string, args?: { p_user?: string }) => ({
-      data: fn === 'admin_support_inbox' ? data : fn === 'admin_support_conversations' ? convs
-        : fn === 'admin_support_conversation' ? { messages: threads[args?.p_user ?? ''] ?? [] } : null,
-      error: null,
+    return demoClient({
+      rpc: {
+        admin_support_inbox: () => data,
+        admin_support_conversations: () => convs,
+        admin_support_conversation: (args) => ({ messages: threads[String(args.p_user ?? '')] ?? [] }),
+      },
+      storage: { signedUrl: '/img/landing/feed-body.jpg' },
     });
-    const storage = { from: () => ({ createSignedUrl: async () => ({ data: { signedUrl: '/img/landing/feed-body.jpg' }, error: null }) }) };
-    return { rpc, storage } as unknown as SupabaseClient;
   }
 
   initAdmin((client) => {
@@ -486,5 +473,5 @@ import AdminShell from '../../layouts/AdminShell.astro';
     if (sb && client !== sb) { loaded = false; conversations = []; thread = null; }
     sb = client;
     return load();
-  }, import.meta.env.DEV ? demoClient : undefined);
+  }, import.meta.env.DEV ? demo : undefined);
 </script>

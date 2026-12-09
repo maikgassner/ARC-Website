@@ -98,7 +98,7 @@ accepts HTML.
 | `togglePill({ label, pressed, onChange })` | Grey pill, coral when pressed (`aria-pressed`) | focus ring | Yes / no filters ("Show skipped") and picking values (event type, disciplines) |
 | `optionTiles({ label, options, value, onChange })` | Big radio tiles with title and sub line, picked one coral tint + ring | focus ring | Picking one of a few sources or modes (Import events: where from) |
 | `chip({ label, kind, onClick, onRemove })`, `chips(...)` | rest (grey), selected (coral, x), suggest (coral tint, "+") | | Picked values and suggestions (aircraft) |
-| `button({ label, kind, plus, href, onClick, disabled, small, title })` | primary (coral fill), secondary (grey fill), ghost (coral text), danger (coral text) | disabled, `small` (inside table rows) | One primary per view. Danger only for delete / decline and always with a confirm |
+| `button({ label, kind, plus, href, onClick, disabled, small, title })` | primary (coral fill), secondary (grey fill), ghost (coral text), danger (coral text), link (`.a-link-btn`: coral text, no padding) | disabled, `small` (inside table rows) | One primary per view. Danger only for delete / decline and always with a confirm. Link for "Show 50 more" / "Show all" in a table footer |
 | `externalLink(label, url)` | Link to another site | non-http(s) shows as plain text | Any URL from data |
 | `mediaCard({ href, label, dim }, media, ...body)`, `mediaGrid(...)` | Card with a picture on top, text under it. `href`: the whole card is a link | hover, `dim` (past, skipped, done) | Things with a picture (events) |
 | `mediaCover({ picture, tint, topLeft, bottomLeft, tall })` | The picture area, or a tinted placeholder with an image icon (tints coral, slate, amber, green, ink) | | Top of a media card |
@@ -134,7 +134,26 @@ Formatting: `formatNumber(1284)` gives `1'284`. `formatPercent(48)` gives
 via `nf()` in `charts.ts`). `formatBytes(n)` gives
 `212 MB` / `1.4 GB` (binary units, `MB` and `GB` constants exported).
 `timeAgo(iso)` gives "Just now", "35 min ago", "5 h ago", "Yesterday",
-"3 days ago", then a date.
+"3 days ago", then a date. `countOf(3, 'files')` gives "3 files", "1 file"
+(pass the plural).
+
+Days (`adminUi.ts`): `dayDate('2026-12-09')` is that day at local noon.
+Never `new Date('2026-12-09')`: that is UTC midnight, the day before west of
+UTC. `zurichToday()` gives today in Zurich as "2026-12-09",
+`zurichWeekStart()` Monday 00:00 in Zurich as an instant (summer and winter
+time).
+
+Text (`src/lib/text.ts`): `fold(s)` for comparing and searching (no
+accents, lower case, single spaces), `slug(s, fallback = 'place')` for file
+names and ids, `hostOf(url)` ("https://www.skydive.ch/x" → "skydive.ch"),
+`firstName(name, fallback)`.
+
+Small text: `.a-subtext` is the grey 12 px line under a name (list rows,
+picks, option tiles). `.a-sub` is the page header's sub line (13 px).
+Focus: `html.arc-admin :focus-visible` in AdminShell gives every focusable
+element the 3 px ring. A page only adds its own ring when an `all: unset`
+rule of its own outranks the global one (scoped Astro styles do), or for
+`-3px` (inset) rings.
 
 Shell props: `back={{ href, label }}` puts a back link above the title
 (Import). `header={false}` hides the static header for pages that build their
@@ -182,7 +201,28 @@ and 32.50 / 32,50. Anything else (units, letters) shows "Numbers only,
 e.g. 4000" on the tile and blocks saving.
 
 Checks: `npm run check` runs `astro check`, the build, and
-`scripts/check-dist.mjs` (fails when demo data is in `dist/`).
+`scripts/check-dist.mjs` (fails when demo data is in `dist/`, when an admin
+page has an inline script, or when its CSP meta and the vercel.json header
+differ).
+
+Previews with fake data (`?demo`, dev server only): every page passes a
+`demo()` to `initAdmin()` built on `demoClient({ rows, rpc, invoke, storage })`
+from `src/lib/demoClient.ts` (the query builder subset the pages use, writes
+change the rows; rpc answers per function name, `unknownRpc: 'missing'`
+previews a database without a migration; `hoursAgo(h)` for times). Build the
+data inside the function, never at module level, so it stays out of the
+build.
+
+Big pages are split into modules, the page only composes:
+- Place editor: `src/lib/placeEditor/` (`state.ts` lists the parts: form,
+  fields, address, hours, logos, photos, fill, save, open, layout).
+  `layout.ts` fills in `view` (repaint after an edit), the parts call
+  `view.touch()` and never import it.
+- Analytics: `src/lib/analytics/` (`core.ts` period, filters, one cached
+  request per RPC, helpers. One file per tab. `drawer.ts` the sessions
+  drill-down. `types.ts` the RPC shapes). The page sets `page.render`.
+- Import: the profile photo part (find logos, shrink) is
+  `src/lib/importLogos.ts`.
 
 Under 700 px tiles go two per row and decision buttons stretch.
 
@@ -229,6 +269,9 @@ Under 700 px tiles go two per row and decision buttons stretch.
    Preview:
    `/admin/analytics?demo` (`src/lib/analyticsDemo.ts`, dev only).
 
+Sidebar links load ahead on hover (80 ms) or keyboard focus (`<link
+rel="prefetch">`, in AdminShell's script, admin only).
+
 ## Copy
 
 - English. Sentence case. Short.
@@ -245,3 +288,36 @@ Under 700 px tiles go two per row and decision buttons stretch.
 - Links from data: `el('a', { href })` runs `safeHref` (web, mail, blob and
   in-site only). Links to other sites use `externalLink()`: http(s) only, new
   tab, `rel="noopener noreferrer"`.
+
+### Content-Security-Policy
+
+`/admin/*` has its own CSP, written once in `src/lib/adminCsp.ts`:
+
+- `script-src 'self'`: no inline scripts. What must run before the first
+  frame is a blocking file in `public/`: `admin-env.js` (PROD / TEST label,
+  in AdminShell's `<head>`), `admin-badges.js` (sidebar counts, right after
+  the nav), `admin-redirect.js` (the old `/admin/reports` and
+  `/admin/event-import`, target in `data-to`). AdminShell's own `<script>`
+  is kept a file by `assetsInlineLimit` in `astro.config.mjs` (Astro would
+  inline it, it is small). The dev toolbar is off for the same reason.
+- `style-src 'self' 'unsafe-inline'`: Astro inlines small page stylesheets
+  as `<style>`, the dev server injects styles. Styles cannot run code.
+- `img-src` and `connect-src` allow `https:`. Trade-off: previews show
+  pictures from any site (place photos, webcams, event covers, logos), so the
+  host serving a picture sees the admin's IP address and browser. The event
+  import copies a cover picture straight from the organiser's site
+  (`uploadCover` in `events.ts`), from any host. Supabase (both databases),
+  Nominatim, Photon, Overpass and Elfsight are listed by name as well.
+- `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, and in the
+  header `frame-ancestors 'none'` (a `<meta>` cannot carry it).
+
+It is used twice: as `<meta http-equiv>` in AdminShell and the two forwarding
+pages (so it also holds in `astro preview` and `npm run dev`), and as the
+header of `/admin` and `/admin/(.*)` in `vercel.json` (the same text plus
+`; frame-ancestors 'none'`). To change it: edit `adminCsp.ts`, run
+`npm run build`, copy the meta's `content` from `dist/admin/index.html` into
+both `vercel.json` entries with `; frame-ancestors 'none'` at the end.
+`npm run check` fails until they match. A new inline `<script>` on an admin
+page fails the check too: make it a file in `public/` instead. In the
+browser a blocked script shows as "Refused to execute inline script" in the
+console. The public pages keep their own short CSP header.

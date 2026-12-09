@@ -3,6 +3,7 @@
 // initAdmin() when import.meta.env.DEV is true, so it never ships.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Values } from './places';
+import { demoClient } from './demoClient';
 
 type Row = Values;
 
@@ -51,52 +52,24 @@ const demoFound = () => [
   { name: 'Skydive Zürich', website: 'https://skydivezurich.ch', town: 'Hasenstrick' },
 ];
 
-type Filter = (r: Row) => boolean;
-
 export function placesDemoClient(): SupabaseClient {
-  const ROWS = demoRows();
   const FOUND = demoFound();
-  const query = (table: string) => {
-    const filters: Filter[] = [];
-    const result = () => ({ data: (ROWS[table] ?? []).filter((r) => filters.every((f) => f(r))), error: null });
-    const api = {
-      select: () => api,
-      order: () => api,
-      range: () => api,
-      eq: (k: string, v: unknown) => { filters.push((r) => r[k] === v); return api; },
-      is: (k: string, v: null) => { filters.push((r) => (r[k] ?? null) === v); return api; },
-      not: (k: string, _op: string, v: null) => { filters.push((r) => (r[k] ?? null) !== v); return api; },
-      then: (ok: (r: ReturnType<typeof result>) => unknown) => Promise.resolve(result()).then(ok),
-    };
-    return api;
-  };
-  const rpc = async (fn: string, args: Record<string, unknown>) => {
-    const data = (args.p_data ?? {}) as Row;
-    if (fn === 'admin_save_location') return { data: args.p_original_name ?? data.name, error: null };
-    if (fn === 'admin_rename_location') return { data: args.p_new, error: null };
-    if (fn === 'admin_convert_location') return { data: 'nothing linked to it yet', error: null };
-    if (fn === 'admin_place_home_count') return { data: args.p_kind === 'dz' ? 12 : null, error: null };
-    return { data: null, error: null };
-  };
-  const invoke = async (_name: string, opts: { body: Record<string, unknown> }) => {
-    const mode = opts.body.mode;
-    if (mode === 'discover') return { data: { places: FOUND, searches: 3 }, error: null };
-    if (mode === 'logo') return { data: { logos: [] }, error: null };
-    if (mode === 'resolve') return { data: { url: 'https://www.google.com/maps/place/@47.38,9.69,15z' }, error: null };
-    return {
-      data: {
+  return demoClient({
+    rows: demoRows(),
+    rpc: {
+      admin_save_location: (a) => a.p_original_name ?? (a.p_data as Row | undefined)?.name,
+      admin_rename_location: (a) => a.p_new,
+      admin_convert_location: () => 'nothing linked to it yet',
+      admin_place_home_count: (a) => (a.p_kind === 'dz' ? 12 : null),
+    },
+    invoke: (_name, body) => {
+      if (body.mode === 'discover') return { places: FOUND, searches: 3 };
+      if (body.mode === 'logo') return { logos: [] };
+      if (body.mode === 'resolve') return { url: 'https://www.google.com/maps/place/@47.38,9.69,15z' };
+      return {
         draft: { name: 'ABALONE Parachutisme', altitude_m: 4000, aircraft: ['1× Cessna 208'], phone: '+33 2 33 50 27 89', hours_per_day: ['', '', '09:00–sunset', '09:00–sunset', '09:00–sunset', '09:00–sunset', '09:00–sunset'], category: 'dropzone' },
         pages: ['/', '/contact'],
-      },
-      error: null,
-    };
-  };
-  const client = {
-    from: query,
-    rpc,
-    functions: { invoke },
-    auth: { getUser: async () => ({ data: { user: { id: 'demo' } } }) },
-    storage: { from: () => ({ upload: async () => ({ error: null }) }) },
-  };
-  return client as unknown as SupabaseClient;
+      };
+    },
+  });
 }
