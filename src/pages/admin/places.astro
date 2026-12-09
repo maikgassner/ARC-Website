@@ -18,7 +18,6 @@ import AdminShell from '../../layouts/AdminShell.astro';
 <style>
   .places { display: flex; flex-direction: column; gap: var(--s4); }
   .places :global(.pl-place) { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
-  .places :global(.pl-logo) { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--ink100); box-shadow: inset 0 0 0 1px var(--hairline); }
   .places :global(.pl-two) { display: flex; flex-direction: column; min-width: 0; }
   .places :global(.pl-name) { font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--fg); overflow-wrap: anywhere; }
   .places :global(.pl-info) { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
@@ -34,7 +33,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { el, initAdmin, errorText, photoUrl, type Env } from '../../lib/admin';
   import {
-    statTile, tileRow, searchField, segmented, pillSelect, filterRow, dataTable, badge, avatar, progressBar, button,
+    statTile, tileRow, searchField, segmented, pillSelect, filterRow, dataTable, badge, placeAvatar, progressBar, button,
     emptyState, loadingState, errorState, formatNumber, setPageSub,
   } from '../../lib/adminUi';
   import { loadPlaces, checklist, placeCountry, whereOf, haystack, metres, num, textOf, editUrl, newUrl, withDemo, type PlaceRow, type Kind } from '../../lib/places';
@@ -107,9 +106,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     // Recently added: the date in the sub line.
     const sub = [sort === 'recent' && textOf(p.created_at) && `Added ${dateLabel(textOf(p.created_at))}`, where].filter(Boolean).join(' · ');
     return el('div', { class: 'pl-place' },
-      avatarPath
-        ? el('img', { class: 'pl-logo', src: photoUrl(env, avatarPath), alt: '', loading: 'lazy' })
-        : avatar({ id: `${p.kind}:${p.name}`, name: p.name, size: 36 }),
+      placeAvatar({ kind: p.kind, src: avatarPath ? photoUrl(env, avatarPath) : undefined, size: 36 }),
       el('div', { class: 'pl-two' },
         el('span', { class: 'pl-name', textContent: p.name }),
         sub && el('span', { class: 'a-subtext', textContent: sub })));

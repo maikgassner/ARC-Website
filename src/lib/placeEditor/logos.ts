@@ -1,6 +1,6 @@
 // The profile photo: upload one, or pick the logo found on the website. (/admin/places/edit, see state.ts)
 import { el, photoUrl, openLightbox, toast, toAvatar } from '../admin';
-import { button, avatar, fileButton } from '../adminUi';
+import { button, placeAvatar, fileButton } from '../adminUi';
 import { textOf, fnErrorText, readLogos, base64Blob } from '../places';
 import { slug } from '../text';
 import { S, view, client, cur, msg } from './state';
@@ -52,7 +52,7 @@ export function photoRow() {
       path
         ? el('button', { type: 'button', class: 'pe-photo-btn', 'aria-label': 'Open profile photo', onclick: () => openLightbox(photoUrl(S.env, path)) },
             el('img', { class: 'pe-photo-img', src: photoUrl(S.env, path), alt: '' }))
-        : avatar({ id: `${cur().kind}:${textOf(vals.name)}`, name: textOf(vals.name) || '?', size: 48 }),
+        : placeAvatar({ kind: cur().kind, size: 48 }),
       el('div', { class: 'pe-photo-text' },
         el('strong', { textContent: 'Profile photo' }),
         el('span', { textContent: 'Logo or photo, made square for you. Other pictures go under Photos.' })),

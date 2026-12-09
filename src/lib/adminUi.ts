@@ -268,6 +268,25 @@ export function avatar(o: { id: string; name: string; size?: number }) {
   return node;
 }
 
+// Dropzone / tunnel avatar, same as the app's components/LocationAvatar.tsx:
+// rounded square (radius 28 % of the size), the logo when there is one,
+// otherwise lucide Plane on coral50 (DZ) or Wind turned 90° left on slate50 (tunnel).
+const PLANE = 'M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z';
+const WIND = 'M12.8 19.6A2 2 0 1 0 14 16H2 M17.5 8a2.5 2.5 0 1 1 2 4H2 M9.8 4.4A2 2 0 1 1 11 8H2';
+export function placeAvatar(o: { kind: 'dz' | 'tunnel'; src?: string; size?: number; className?: string }) {
+  const size = o.size ?? 36;
+  const node = el('span', { class: ['a-place-avatar', o.src ? 'has-img' : o.kind === 'tunnel' ? 'tunnel' : 'dz', o.className].filter(Boolean).join(' '), 'aria-hidden': 'true' });
+  node.style.width = node.style.height = `${size}px`;
+  node.style.borderRadius = `${Math.round(size * 0.28)}px`;
+  if (o.src) node.append(el('img', { src: o.src, alt: '', loading: 'lazy' }));
+  else {
+    const icon = svgIcon(o.kind === 'tunnel' ? WIND : PLANE, Math.round(size * 0.45), 2);
+    if (o.kind === 'tunnel') icon.style.transform = 'rotate(-90deg)';
+    node.append(icon);
+  }
+  return node;
+}
+
 // ---------- Field tile ----------
 
 // Uppercase label above a value. Pass an input / textarea / select as

@@ -532,3 +532,10 @@ button.an-fstep:hover { background: var(--surface2); }
 /* asyncCard({ keep }): the last content, dimmed, until the new one is in. */
 .a-card-body.a-stale { opacity: .55; transition: opacity .2s; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .a-card-body.a-stale { transition: none; } }
+
+/* Dropzone / tunnel avatar (placeAvatar): as the app's LocationAvatar. */
+.a-place-avatar { display: inline-grid; place-items: center; flex-shrink: 0; overflow: hidden; }
+.a-place-avatar.dz { background: var(--coral50); color: var(--action); }
+.a-place-avatar.tunnel { background: var(--slate50); color: var(--slate500); }
+.a-place-avatar.has-img { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+.a-place-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }

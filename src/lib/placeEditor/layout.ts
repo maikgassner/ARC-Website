@@ -1,6 +1,6 @@
 // The editor's cards, header, checklist rail and save bar (/admin/places/edit, see state.ts).
 import { el, photoUrl } from '../admin';
-import { pageHeader, card, segmented, button, progressBar, avatar, fieldGrid, saveBar, checkList, formatNumber } from '../adminUi';
+import { pageHeader, card, segmented, button, progressBar, placeAvatar, fieldGrid, saveBar, checkList, formatNumber } from '../adminUi';
 import { parseNumberText, checklist, textOf, num, townOf, kindLabel, withDemo, type Kind, type Values } from '../places';
 import { S, view, root, cur, changedCount, dirty, byKey, discard, homeLine } from './state';
 import { isNumberField } from './form';
@@ -58,7 +58,7 @@ export function paintRail() {
   });
   previewBox.replaceChildren(card({ title: 'In the app' },
     el('div', { class: 'pe-preview' },
-      path ? el('img', { src: photoUrl(S.env, path), alt: '' }) : avatar({ id: `${e.kind}:${name}`, name, size: 36 }),
+      placeAvatar({ kind: e.kind, src: path ? photoUrl(S.env, path) : undefined, size: 36 }),
       el('div', { class: 'pe-preview-text' }, el('strong', { textContent: name }), sub && el('span', { class: 'a-subtext', textContent: sub }))),
     pageLink || el('p', { class: 'pe-status', textContent: 'The place page link works once it is saved.' })));
 }
@@ -88,7 +88,7 @@ export function paintHead() {
   const head = pageHeader({
     title, sub,
     back: { href: withDemo('/admin/places'), label: 'Places' },
-    lead: path ? el('img', { class: 'pe-lead', src: photoUrl(S.env, path), alt: '' }) : avatar({ id: `${e.kind}:${title}`, name: title, size: 56 }),
+    lead: placeAvatar({ kind: e.kind, src: path ? photoUrl(S.env, path) : undefined, size: 56 }),
     actions: [segmented<Kind>({ label: 'Type of place', value: e.kind, options: [{ value: 'dz', label: 'Dropzone' }, { value: 'tunnel', label: 'Tunnel' }], onChange: switchKind })],
   });
   head.querySelector('.a-back')?.addEventListener('click', (ev) => {
