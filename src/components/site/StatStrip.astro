@@ -1,15 +1,19 @@
 ---
-// White band under the hero: three numbers and three feature lines.
+// White band under the hero: four numbers (2 × 2) on the left, five core
+// features on the right (stacked on small screens).
 import Icon, { type IconName } from './Icon.astro';
 const STATS = [
   { value: '320+', label: 'dropzones on the map' },
   { value: '80+', label: 'wind tunnels' },
-  { value: '5-day', label: 'forecast per DZ, air profile for today and the next 3 days' },
+  { value: '5 days', label: 'weather forecast for every DZ' },
+  { value: '3 days', label: 'air profile from ground to exit altitude' },
 ];
 const POINTS: { icon: IconName; text: string }[] = [
-  { icon: 'chart-line', text: 'Your jumps as charts by month and year' },
-  { icon: 'scan-text', text: 'Scans paper logbook pages, even handwritten' },
-  { icon: 'folder-check', text: 'All your documents in one place: licence, insurance, rig' },
+  { icon: 'book-open', text: 'A logbook with every detail of every jump' },
+  { icon: 'chart-line', text: 'Your whole skydiving career in charts' },
+  { icon: 'scan-text', text: 'Import old logbooks by scan or file upload' },
+  { icon: 'skill-radar', text: 'Compare skillsets with other jumpers' },
+  { icon: 'folder-check', text: 'All your documents and info in one app' },
 ];
 ---
 <section class="strip" aria-label="Arc in numbers">
@@ -33,15 +37,19 @@ const POINTS: { icon: IconName; text: string }[] = [
     display: flex; flex-wrap: wrap; align-items: center; gap: clamp(32px, 4vw, 40px) 56px;
     padding-block: clamp(40px, 5vw, 56px);
   }
-  .stats { flex: 3 1 420px; min-width: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 24px; }
+  .stats { flex: 3 1 420px; min-width: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 32px; }
   /* Number above its label visually, label first for readers ("320+ dropzones on the map"). */
-  .stat { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+  .stat { display: flex; flex-direction: column-reverse; justify-content: flex-end; container-type: inline-size; }
   .value { margin: 0; font-size: clamp(24px, 2.6vw, 36px); font-weight: 600; letter-spacing: -0.6px; line-height: 1.3; }
-  .label { font-size: clamp(12px, 1vw, 14px); line-height: 1.4; color: var(--fg2); }
+  /* One line each: when a column is too narrow the text gets smaller, it doesn't wrap
+     (the longest label is ~17.5 em, so 5.6% of the column fits). */
+  .label { font-size: min(14px, 5.6cqw); white-space: nowrap; line-height: 1.4; color: var(--fg2); }
   .points { flex: 2 1 320px; min-width: 0; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
   .points li { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; color: var(--ink700); }
   .ic { width: 28px; height: 28px; border-radius: 8px; background: var(--coral50); display: grid; place-items: center; flex-shrink: 0; }
   @media (max-width: 640px) {
     .stats { text-align: center; gap: 16px 12px; }
+    /* Two narrow columns on a phone: readable size, two lines allowed. */
+    .label { font-size: 13px; white-space: normal; }
   }
 </style>
