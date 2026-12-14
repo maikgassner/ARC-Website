@@ -13,6 +13,8 @@ const { note } = Astro.props;
     <form class="form" data-form="waitlist">
       <label class="sr-only" for="waitlist-email">Your email</label>
       <input id="waitlist-email" class="field" required type="email" name="email" placeholder="Your email" autocomplete="email" maxlength="254" />
+      <!-- Honeypot: hidden from people and screen readers, bots fill it in (review 2026-12-14). -->
+      <input class="hp" type="text" name="company" tabindex="-1" autocomplete="off" aria-hidden="true" />
       <button type="submit" class="site-btn">Get early access</button>
     </form>
     <p class="error" data-waitlist-error role="alert" hidden>Something went wrong. Please try again.</p>
@@ -34,6 +36,9 @@ const { note } = Astro.props;
     const button = form.querySelector('button');
     const email = form.elements.namedItem('email') as HTMLInputElement | null;
     if (!button || !error || !open || !done || !email) return;
+    // A filled honeypot: looks like success, nothing is sent.
+    const hp = form.elements.namedItem('company') as HTMLInputElement | null;
+    if (hp?.value) { open.hidden = true; done.hidden = false; return; }
     button.disabled = true;
     error.hidden = true;
     try {
@@ -68,6 +73,7 @@ const { note } = Astro.props;
   }
   .field::placeholder { color: var(--fg3); opacity: 1; }
   .field:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
   .error { font-size: 14px; font-weight: 700; color: #fff; background: rgba(176, 69, 36, 0.92); padding: 8px 12px; border-radius: var(--radius-sm); margin-top: 8px; }
   .done { font-size: 16px; font-weight: 700; color: var(--fg); background: #fff; padding: 16px; border-radius: var(--radius-md); }
   .note { font-size: 13px; color: rgba(255, 255, 255, 0.85); }
