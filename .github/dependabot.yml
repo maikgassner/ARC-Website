@@ -1,0 +1,9 @@
+# Security and version alerts for npm packages (review 2026-12-14).
+# Only security updates open pull requests on their own; nothing merges itself.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
