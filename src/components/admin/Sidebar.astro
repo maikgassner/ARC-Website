@@ -6,7 +6,7 @@ import ArcLogo from '../site/ArcLogo.astro';
 // Reports, Import, the place editor and the event pages (new, edit,
 // import) have no item of their own: they light up their parent (see
 // AdminShell's `active`).
-export type NavId = 'moderation' | 'support' | 'places' | 'facts' | 'events' | 'analytics' | 'storage';
+export type NavId = 'moderation' | 'support' | 'places' | 'facts' | 'events' | 'analytics' | 'finance' | 'storage';
 
 interface Props { active?: NavId }
 const { active } = Astro.props;
@@ -18,6 +18,7 @@ const ICON: Record<NavId, string> = {
   facts: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
   events: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
   analytics: 'M3 3v18h18M7 15l4-4 3 3 5-6',
+  finance: 'M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
   storage: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
 };
 
@@ -33,7 +34,10 @@ const GROUPS: { label: string; items: { id: NavId; label: string; href: string; 
     { id: 'facts', label: 'Facts', href: '/admin/facts' },
     { id: 'events', label: 'Events', href: '/admin/events' },
   ] },
-  { label: 'Insights', items: [{ id: 'analytics', label: 'Analytics', href: '/admin/analytics' }] },
+  { label: 'Insights', items: [
+    { id: 'analytics', label: 'Analytics', href: '/admin/analytics' },
+    { id: 'finance', label: 'Finanzen', href: '/admin/finance' },
+  ] },
   { label: 'System', items: [{ id: 'storage', label: 'Storage', href: '/admin/storage' }] },
 ];
 ---

@@ -1,0 +1,363 @@
+---
+// Finanzen (Maik 2026-12-16): a finance plan with the live user numbers.
+// Data: admin_finance_stats() and the table admin_finance_plan, both from
+// ARC/supabase/migrations/0226_admin_finance.sql, admins only. The model and
+// the defaults live in lib/finance.ts. German copy on purpose (Maik's own
+// planning page), Swiss "ss", numbers as 3'550.
+import AdminShell from '../../layouts/AdminShell.astro';
+---
+<AdminShell title="Finanzen" sub="Umsatz, Kosten und ab wann Arc etwas abwirft, mit den echten Nutzerzahlen von heute." active="finance">
+  <div class="fi" data-finance></div>
+</AdminShell>
+
+<style>
+  .fi { display: flex; flex-direction: column; gap: var(--s4); }
+  .fi :global(.fi-hint) { margin: 0; font: var(--text-helper); color: var(--fg3); }
+  .fi :global(.fi-lead) { margin: 0; font-size: 14px; line-height: 1.5; font-weight: 600; color: var(--fg); }
+  .fi :global(.fi-globals) { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--s2); }
+  .fi :global(.fi-globals .a-field-label) { display: flex; align-items: center; gap: 6px; }
+
+  /* Year tables: one column per year, scroll inside the card when narrow. */
+  .fi :global(.fi-scroll) { overflow-x: auto; margin: 0 calc(-1 * var(--s5)); padding: 0 var(--s5); }
+  .fi :global(.fi-table) { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .fi :global(.fi-table th) { padding: 0 var(--s2) var(--s2); font: var(--text-tile-label); letter-spacing: .8px; text-transform: uppercase; color: var(--fg3); text-align: right; white-space: nowrap; vertical-align: bottom; }
+  .fi :global(.fi-table th:first-child), .fi :global(.fi-table td:first-child) { text-align: left; padding-left: 0; position: sticky; left: 0; background: var(--surface); z-index: 1; }
+  .fi :global(.fi-table td) { padding: 7px var(--s2); border-top: 1px solid var(--hairline); text-align: right; white-space: nowrap; color: var(--ink700); }
+  .fi :global(.fi-table td:first-child) { min-width: 190px; max-width: 280px; white-space: normal; font-weight: 600; color: var(--fg); }
+  .fi :global(.fi-table .fi-label) { display: inline-flex; align-items: center; gap: 6px; }
+  .fi :global(.fi-table tr.fi-group td) { padding-top: var(--s4); font: var(--text-tile-label); letter-spacing: .8px; text-transform: uppercase; color: var(--fg3); border-top: 0; }
+  .fi :global(.fi-table tr.fi-sum td) { font-weight: 700; color: var(--fg); border-top: 1.5px solid var(--border); }
+  .fi :global(.fi-table tr.fi-sub td:first-child) { font-weight: 500; color: var(--fg2); }
+  .fi :global(.fi-table tr td.fi-pos) { color: var(--green700); }
+  .fi :global(.fi-table tr td.fi-neg) { color: var(--dangerFg); }
+  .fi :global(.fi-yearhead) { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .fi :global(.fi-yearhead .a-link-btn) { font: 600 12px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; }
+  .fi :global(.fi-namecell .a-link-btn) { font-size: 12px; flex-shrink: 0; }
+
+  /* Inputs inside the tables: small grey tiles, numbers right aligned. The
+     :not()s only lift the rule above the shell's legacy ".admin input" one. */
+  .fi :global(input.fi-in:not([type="checkbox"]):not([type="radio"]):not([type="file"])) {
+    all: unset; box-sizing: border-box; width: 96px; padding: 7px 10px; border-radius: var(--radius-xs);
+    background: var(--surface2); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--fg);
+    font: 600 13px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; text-align: right;
+  }
+  .fi :global(input.fi-in:focus:not([type="checkbox"]):not([type="radio"]):not([type="file"])) { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--focus); }
+  .fi :global(input.fi-in.name:not([type="checkbox"]):not([type="radio"]):not([type="file"])) { width: 100%; min-width: 150px; text-align: left; font-weight: 600; }
+  .fi :global(.fi-namecell) { display: flex; align-items: center; gap: var(--s2); }
+  .fi :global(.fi-actions) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+</style>
+
+<script>
+  import type { SupabaseClient } from '@supabase/supabase-js';
+  import { el, initAdmin, errorText, toast, isMissingFunction } from '../../lib/admin';
+  import { statTile, tileRow, card, button, banner, loadingState, errorState, fieldTile, infoDot, formatNumber, inlineEmpty, saveBar } from '../../lib/adminUi';
+  import { barsLine, lineChart, hideTip } from '../../lib/charts';
+  import { demoClient } from '../../lib/demoClient';
+  import { defaultPlan, normalizePlan, calculate, addYear, type Plan, type Globals, type YearResult } from '../../lib/finance';
+
+  type Stats = {
+    registered: number; active_90d: number; paying_yearly: number; paying_monthly: number; granted: number;
+    early_bird_taken: number; early_bird_left: number; monthly: { month: string; registered: number; active: number }[];
+  };
+
+  const root = document.querySelector('[data-finance]') as HTMLElement;
+  let sb: SupabaseClient;
+  let stats: Stats | null = null;
+  let plan: Plan = defaultPlan();
+  let savedJson = '';            // the plan as last loaded or saved ('' = nothing saved yet)
+  let savedAt: string | null = null;
+  let canSave = true;            // false while 0226 is missing on this database
+  let saving = false;
+
+  // ---------- Formatting ----------
+  const MINUS = '−';
+  const chf = (v: number) => `${v < 0 ? MINUS : ''}${formatNumber(Math.abs(Math.round(v)))}`;
+  const chfLong = (v: number) => `CHF ${chf(v)}`;
+  const axisChf = (v: number) => (Math.abs(v) >= 1000 ? `${v < 0 ? MINUS : ''}${formatNumber(Math.abs(v) / 1000, 1)}K` : chf(v));
+  const signClass = (v: number) => (Math.round(v) > 0 ? 'fi-pos' : Math.round(v) < 0 ? 'fi-neg' : '');
+  const parse = (s: string) => { const n = Number(s.replace(/['\s]/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+  const dateText = (iso: string) => new Date(iso).toLocaleString('de-CH', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const monthLabel = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateString('de-CH', { month: 'short', year: '2-digit' });
+
+  const dirty = () => JSON.stringify(plan) !== savedJson;
+  const takenToday = () => stats?.early_bird_taken ?? 0;
+
+  // ---------- Nodes that repaint on every change ----------
+  const chartBox = el('div', { class: 'fi-chart' });
+  const summary = el('p', { class: 'fi-lead' });
+  const resultBox = el('div', { class: 'fi-scroll' });
+  const statusText = el('span', { class: 'a-savebar-status', role: 'status' });
+  const saveBtn = button({ label: 'Speichern' }) as HTMLButtonElement;
+  saveBtn.addEventListener('click', () => void save());
+  const planBox = el('div', {});
+
+  // A number input in a table cell or field tile. onValue gets the parsed number.
+  function numInput(o: { value: number; label: string; step?: string; tile?: boolean; onValue: (v: number) => void }) {
+    const input = el('input', {
+      type: 'number', inputMode: 'decimal', min: '0', step: o.step ?? 'any', value: String(o.value),
+      class: o.tile ? '' : 'fi-in', 'aria-label': o.label,
+    }) as HTMLInputElement;
+    input.addEventListener('input', () => { o.onValue(parse(input.value)); changed(); });
+    return input;
+  }
+
+  function changed() {
+    paintResults();
+    paintStatus();
+  }
+
+  function paintStatus() {
+    if (!canSave) statusText.textContent = 'Speichern geht erst, wenn Migration 0226 auf dieser Datenbank läuft.';
+    else if (saving) statusText.textContent = 'Speichert…';
+    else if (dirty()) statusText.textContent = savedJson ? 'Ungespeicherte Änderungen' : 'Noch nicht gespeichert';
+    else statusText.textContent = savedAt ? `Gespeichert, ${dateText(savedAt)}` : 'Gespeichert';
+    saveBtn.disabled = !canSave || saving || !dirty();
+  }
+
+  // ---------- Chart + result table ----------
+  function paintResults() {
+    hideTip();
+    const res = calculate(plan, takenToday());
+    const width = Math.max(320, chartBox.clientWidth || root.clientWidth - 40);
+    chartBox.replaceChildren(
+      barsLine({
+        width, height: 280,
+        items: res.map((r) => ({ label: String(r.year), sub: 'Plan', bars: [r.gross, r.gross - r.before], line: r.before })),
+        barNames: ['Umsatz', 'Kosten'], barColors: ['var(--chartFocus2)', 'var(--chartFocus4)'],
+        lineName: 'Bleibt vor Steuer', lineColor: 'var(--chartFocus1)', zeroLabel: 'Break-even',
+        fmt: axisChf, tipFmt: chfLong,
+      }),
+      el('div', { class: 'an-legend' },
+        el('span', {}, el('i', { class: 'sq', style: 'background:var(--chartFocus2)' }), 'Umsatz (brutto)'),
+        el('span', {}, el('i', { class: 'sq', style: 'background:var(--chartFocus4)' }), 'Kosten (Abzüge und Kostenpunkte)'),
+        el('span', {}, el('i', { style: 'background:var(--chartFocus1)' }), 'Bleibt vor Steuer'),
+        el('span', {}, el('i', { style: 'background:var(--fg2)' }), 'Break-even (0)')));
+    const first = res.find((r) => Math.round(r.before) > 0);
+    summary.textContent = first
+      ? `Break-even ${first.year}: in diesem Jahr bleiben vor Steuer erstmals ${chfLong(first.before)}.`
+      : 'Noch kein Break-even in der Planung.';
+    resultBox.replaceChildren(resultTable(res));
+  }
+
+  function label(text: string, info?: string) {
+    return info ? el('span', { class: 'fi-label' }, text, infoDot(info)) : text;
+  }
+
+  function resultTable(res: YearResult[]) {
+    type Line = { label: string; info?: string; cls?: string; value: (r: YearResult) => number; money?: boolean; sign?: boolean; count?: boolean };
+    const lines: Line[] = [
+      { label: 'Zahlende', count: true, value: (r) => r.paying, info: 'Aktive Nutzer mal Anteil zahlend. Team und Tester mit Premium zählen hier nie mit.' },
+      { label: 'davon Monats-Abos', cls: 'fi-sub', count: true, value: (r) => r.monthly },
+      { label: 'davon Early Bird', cls: 'fi-sub', count: true, value: (r) => r.early, info: 'Im ersten Planjahr bekommen die ersten Jahres-Abos die freien Plätze. Danach verlängern die Early Birds des Vorjahres zum eingestellten Anteil, nie vergebene Plätze gehen an neue Jahres-Abos. Ein Platz bleibt vergeben, auch wenn jemand kündigt.' },
+      { label: 'Umsatz', money: true, value: (r) => r.gross, info: 'Was die Zahlenden im Store bezahlen, mit Mehrwertsteuer.' },
+      { label: `${MINUS} Mehrwertsteuer`, money: true, value: (r) => r.vat, info: 'Netto = Umsatz geteilt durch (1 + Satz). Der Satz ist ein Mix über die Länder, in denen verkauft wird.' },
+      { label: `${MINUS} Apple / Google`, money: true, value: (r) => r.store, info: 'Die Store-Gebühr, gerechnet auf den Betrag ohne Mehrwertsteuer.' },
+      { label: '= Auszahlung', cls: 'fi-sum', money: true, sign: true, value: (r) => r.payout, info: 'Was Apple und Google an Arc überweisen.' },
+      ...plan.costs.map((c, i): Line => ({ label: `${MINUS} ${c.name.trim() || 'Ohne Namen'}`, money: true, value: (r) => r.costs[i] ?? 0 })),
+      { label: `${MINUS} RevenueCat`, money: true, value: (r) => r.revenueCat, info: 'RevenueCat ist gratis, bis der Umsatz die Schwelle überschreitet. Darüber kostet es den eingestellten Prozentsatz vom Umsatz.' },
+      { label: '= Bleibt vor Steuer', cls: 'fi-sum', money: true, sign: true, value: (r) => r.before },
+      { label: `${MINUS} Gewinnsteuer`, money: true, value: (r) => r.tax, info: 'Nur auf einen positiven Betrag. Ein Verlust kostet keine Steuer.' },
+      { label: '= Bleibt nach Steuer', cls: 'fi-sum', money: true, sign: true, value: (r) => r.after },
+    ];
+    return el('table', { class: 'fi-table' },
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'CHF pro Jahr' }), ...res.map((r) => el('th', { scope: 'col', textContent: String(r.year) })))),
+      el('tbody', {}, ...lines.map((l) => el('tr', { class: l.cls ?? '' },
+        el('td', {}, label(l.label, l.info)),
+        ...res.map((r) => {
+          const v = l.value(r);
+          return el('td', { class: l.sign ? signClass(v) : '', textContent: l.count ? formatNumber(v) : chf(v) });
+        })))));
+  }
+
+  // ---------- Planning table (years, cost lines) ----------
+  function paintPlan() {
+    const years = plan.years;
+    const yearHead = (i: number) => el('th', { scope: 'col' },
+      el('span', { class: 'fi-yearhead' }, String(years[i].year),
+        years.length > 1 && button({ label: 'Entfernen', kind: 'link', small: true, title: `${years[i].year} aus der Planung nehmen`, onClick: () => {
+          const y = years[i].year;
+          plan = { ...plan, years: years.filter((_, k) => k !== i), costs: plan.costs.map((c) => { const a = { ...c.amounts }; delete a[y]; return { ...c, amounts: a }; }) };
+          paintPlan(); changed();
+        } })));
+    const yearRow = (text: string, info: string, key: 'active' | 'payShare' | 'monthlyShare', step: string) =>
+      el('tr', {}, el('td', {}, label(text, info)), ...years.map((y) => el('td', {}, numInput({
+        value: y[key], step, label: `${text} ${y.year}`, onValue: (v) => { y[key] = Math.max(0, v); },
+      }))));
+    const costRow = (i: number) => {
+      const c = plan.costs[i];
+      const name = el('input', { type: 'text', class: 'fi-in name', value: c.name, 'aria-label': 'Name des Kostenpunkts', placeholder: 'Name' }) as HTMLInputElement;
+      const amountLabel = (year: number) => `${c.name.trim() || 'Kostenpunkt'} ${year} in CHF`;
+      const amounts = years.map((y) => numInput({
+        value: c.amounts[y.year] ?? 0, step: '10', label: amountLabel(y.year),
+        onValue: (v) => { c.amounts[y.year] = Math.max(0, v); },
+      }));
+      name.addEventListener('input', () => {
+        c.name = name.value;
+        amounts.forEach((a, k) => a.setAttribute('aria-label', amountLabel(years[k].year)));
+        changed();
+      });
+      return el('tr', {},
+        el('td', {}, el('span', { class: 'fi-namecell' }, name,
+          button({ label: 'Entfernen', kind: 'link', small: true, title: 'Kostenpunkt entfernen', onClick: () => {
+            plan = { ...plan, costs: plan.costs.filter((_, k) => k !== i) };
+            paintPlan(); changed();
+          } }))),
+        ...amounts.map((a) => el('td', {}, a)));
+    };
+    const table = el('table', { class: 'fi-table' },
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'Pro Jahr' }), ...years.map((_, i) => yearHead(i)))),
+      el('tbody', {},
+        el('tr', { class: 'fi-group' }, el('td', { colSpan: years.length + 1, textContent: 'Nutzer' })),
+        yearRow('Aktive Nutzer (Ziel)', 'Wie viele die App im Schnitt in den letzten 90 Tagen geöffnet haben, als Ziel für dieses Jahr. Heute siehe oben.', 'active', '50'),
+        yearRow('Anteil zahlend %', 'Wie viele der aktiven Nutzer ein Abo im Store haben.', 'payShare', '0.5'),
+        yearRow('Anteil Monats-Abos %', 'Wie viele der Zahlenden monatlich zahlen statt jährlich.', 'monthlyShare', '5'),
+        el('tr', { class: 'fi-group' }, el('td', { colSpan: years.length + 1, textContent: 'Kosten in CHF' })),
+        ...plan.costs.map((_, i) => costRow(i))));
+    planBox.replaceChildren(
+      el('div', { class: 'fi-scroll' }, table),
+      el('div', { class: 'fi-actions' },
+        button({ label: 'Jahr hinzufügen', kind: 'secondary', small: true, plus: true, onClick: () => { plan = addYear(plan); paintPlan(); changed(); } }),
+        button({ label: 'Kostenpunkt hinzufügen', kind: 'secondary', small: true, plus: true, onClick: () => {
+          plan = { ...plan, costs: [...plan.costs, { name: '', amounts: Object.fromEntries(years.map((y) => [y.year, 0])) }] };
+          paintPlan(); changed();
+          planBox.querySelectorAll<HTMLInputElement>('input.fi-in.name')[plan.costs.length - 1]?.focus();
+        } })),
+      el('p', { class: 'fi-hint', textContent: 'Jeder Kostenpunkt lässt sich ändern: Name, Betrag pro Jahr, oder mit Entfernen ganz weg. Ein neues Jahr übernimmt die Werte des letzten.' }));
+  }
+
+  // ---------- Assumptions ----------
+  function globalsCard() {
+    const g = plan.globals;
+    const field = (key: keyof Globals, text: string, step: string, info?: string) => {
+      const tile = fieldTile({ label: text, control: numInput({ value: g[key], step, label: text, tile: true, onValue: (v) => { g[key] = Math.max(0, v); } }) });
+      if (info) tile.querySelector('.a-field-label')?.append(infoDot(info));
+      return tile;
+    };
+    return card({ title: 'Annahmen', sub: 'Gelten für alle Jahre. Preise in CHF mit Mehrwertsteuer, wie im Store.' },
+      el('div', { class: 'fi-globals' },
+        field('priceYearly', 'Preis jährlich', '1'),
+        field('priceEarly', 'Early-Bird-Preis jährlich', '1', 'Die ersten Jahres-Abos zahlen diesen Preis, solange sie verlängern.'),
+        field('earlySpots', 'Early-Bird-Plätze', '1', `So viele Plätze gibt es insgesamt. Heute vergeben: ${formatNumber(takenToday())}.`),
+        field('priceMonthly', 'Preis monatlich', '0.1'),
+        field('earlyRenew', 'Early Birds, die verlängern %', '5', 'Anteil der Early Birds, die im nächsten Jahr wieder zahlen.'),
+        field('vat', 'Mehrwertsteuer im Mix %', '0.1', 'Ein Durchschnitt über die Länder, in denen verkauft wird.'),
+        field('storeFee', 'Apple / Google %', '1', '15 % im Small Business Program und bei Abos ab dem zweiten Jahr.'),
+        field('rcThreshold', 'RevenueCat ab Umsatz pro Jahr', '1000', 'RevenueCat ist gratis bis USD 2\'500 Umsatz im Monat, rund CHF 26\'000 im Jahr.'),
+        field('rcPct', 'RevenueCat %', '0.1'),
+        field('profitTax', 'Gewinnsteuer %', '0.5', 'Nur auf einen positiven Betrag vor Steuer.')));
+  }
+
+  // ---------- Today ----------
+  function todayCard() {
+    if (!stats) return card({ title: 'Heute' }, inlineEmpty('Auf dieser Datenbank noch nicht da.', 'Die Zahlen kommen mit Migration 0226. Gerechnet wird mit 0 vergebenen Early-Bird-Plätzen.'));
+    const s = stats;
+    return card({ title: 'Heute', sub: 'Live aus der Datenbank, ohne Bot-Konten.' },
+      tileRow(
+        statTile({ label: 'Registriert', value: s.registered, note: 'Konten mit Profil' }),
+        statTile({ label: 'Aktiv (90 Tage)', value: s.active_90d, note: 'App in den letzten 90 Tagen geöffnet', info: 'Wie in Analytics: wer die App an mindestens einem Tag der letzten 90 Tage geöffnet hat.' }),
+        statTile({ label: 'Zahlend', value: s.paying_yearly + s.paying_monthly, note: `${formatNumber(s.paying_yearly)} Jahr, ${formatNumber(s.paying_monthly)} Monat`, info: 'Nur Abos über den Store, die noch laufen. Team und Tester haben Premium geschenkt und zählen hier nicht.' }),
+        statTile({ label: 'Team und Tester', value: s.granted, note: 'Premium geschenkt, zahlen nicht', info: 'Premium von Hand vergeben (granted oder lifetime). Diese Konten zahlen nichts und fehlen darum bei Zahlend.' }),
+        statTile({ label: 'Early Bird', value: s.early_bird_taken, unit: 'vergeben', note: `${formatNumber(s.early_bird_left)} frei`, info: 'Zählt wie die Paywall: ein Platz ist vergeben, sobald jemand den Early-Bird-Preis bekommen hat, auch nach einer Kündigung.' })));
+  }
+
+  function historyCard() {
+    const m = stats?.monthly ?? [];
+    if (!stats) return null;
+    if (!m.length) return card({ title: 'Nutzer bisher (Ist)' }, inlineEmpty('Noch keine Monate.'));
+    return card({ title: 'Nutzer bisher (Ist)', sub: 'Registriert am Monatsende und aktiv im Monat, letzte 12 Monate. Umsatz gibt es erst mit den Store-Abos, darum ist das Ist hier in Nutzern.' },
+      lineChart({
+        width: Math.max(320, root.clientWidth - 40), height: 200,
+        labels: m.map((x) => monthLabel(x.month)),
+        series: [
+          { name: 'Registriert', color: 'var(--chartFocus2)', values: m.map((x) => Number(x.registered)) },
+          { name: 'Aktiv', color: 'var(--chartFocus1)', values: m.map((x) => Number(x.active)), area: true },
+        ],
+      }),
+      el('div', { class: 'an-legend' },
+        el('span', {}, el('i', { style: 'background:var(--chartFocus2)' }), 'Registriert'),
+        el('span', {}, el('i', { style: 'background:var(--chartFocus1)' }), 'Aktiv im Monat')));
+  }
+
+  // ---------- Save ----------
+  async function save() {
+    if (saving || !canSave) return;
+    saving = true; paintStatus();
+    const data = JSON.parse(JSON.stringify(plan)) as Plan;
+    // update first, insert when there is no row yet (no upsert: works the
+    // same on the demo client, and RLS answers both for admins only).
+    const upd = await sb.from('admin_finance_plan').update({ data }).eq('id', 1).select('updated_at');
+    let error = upd.error;
+    let at = (upd.data as { updated_at?: string }[] | null)?.[0]?.updated_at ?? null;
+    if (!error && !upd.data?.length) {
+      const ins = await sb.from('admin_finance_plan').insert({ id: 1, data }).select('updated_at');
+      error = ins.error;
+      at = (ins.data as { updated_at?: string }[] | null)?.[0]?.updated_at ?? null;
+    }
+    saving = false;
+    if (error) { paintStatus(); toast(`Nicht gespeichert: ${errorText(error.message)}`); return; }
+    savedJson = JSON.stringify(data);
+    savedAt = at ?? new Date().toISOString();
+    paintStatus();
+    toast('Gespeichert');
+  }
+
+  const missingTable = (e: { code?: string; message?: string }) =>
+    e.code === 'PGRST205' || e.code === '42P01' || /Could not find the table|does not exist/.test(e.message ?? '');
+
+  // ---------- Load ----------
+  async function load() {
+    root.replaceChildren(loadingState(6));
+    const [st, pl] = await Promise.all([
+      sb.rpc('admin_finance_stats'),
+      sb.from('admin_finance_plan').select('data, updated_at').eq('id', 1).maybeSingle(),
+    ]);
+    const stMissing = !!st.error && isMissingFunction(st.error, 'admin_finance_stats');
+    const plMissing = !!pl.error && missingTable(pl.error);
+    if ((st.error && !stMissing) || (pl.error && !plMissing)) {
+      root.replaceChildren(errorState({ message: errorText((st.error ?? pl.error)?.message ?? ''), onRetry: () => void load() }));
+      return;
+    }
+    stats = stMissing ? null : (st.data as Stats);
+    canSave = !plMissing;
+    const row = pl.data as { data: unknown; updated_at: string } | null;
+    const saved = row ? normalizePlan(row.data) : null;
+    plan = saved ?? defaultPlan();
+    savedJson = saved ? JSON.stringify(saved) : '';
+    savedAt = saved ? row?.updated_at ?? null : null;
+    if (row && !saved) toast('Der gespeicherte Plan war nicht lesbar. Startwerte geladen.');
+
+    const warn = (stMissing || plMissing) && banner({ title: 'Migration 0226 fehlt auf dieser Datenbank', text: 'Rechnen geht, Zahlen von heute und Speichern erst danach.' });
+    const history = historyCard();
+    paintPlan();
+    root.replaceChildren(
+      ...(warn ? [warn] : []),
+      card({ title: 'Umsatz, Kosten und was bleibt', sub: 'Pro Planjahr, in CHF. Fahre über ein Jahr für die Zahlen.' }, chartBox, summary),
+      todayCard(),
+      ...(history ? [history] : []),
+      card({ title: 'Planung', sub: 'Alle Felder lassen sich ändern. Rechnung und Grafik passen sich sofort an.' }, planBox),
+      globalsCard(),
+      card({ title: 'Ergebnis pro Jahr', sub: 'Grün bleibt etwas, rot ist ein Verlust.' }, resultBox),
+      saveBar({ status: statusText, actions: [saveBtn] }));
+    paintResults();
+    paintStatus();
+  }
+
+  window.addEventListener('beforeunload', (e) => { if (canSave && dirty()) e.preventDefault(); });
+
+  // Local preview with fake numbers: `npm run dev`, then /admin/finance?demo.
+  // import.meta.env.DEV is false in the build, so this never ships. Saving
+  // goes into the fake client and lasts until the page reloads.
+  function demo(): SupabaseClient {
+    const months = Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(); d.setDate(15); d.setMonth(d.getMonth() - 11 + i);
+      return { month: d.toISOString().slice(0, 7), registered: 40 + i * i * 3, active: 20 + i * 9 };
+    });
+    const s: Stats = { registered: 412, active_90d: 168, paying_yearly: 9, paying_monthly: 4, granted: 12, early_bird_taken: 7, early_bird_left: 93, monthly: months };
+    return demoClient({ rpc: { admin_finance_stats: () => s }, rows: { admin_finance_plan: [] } });
+  }
+
+  // Env switch, Refresh and Sign out ask first while there are unsaved changes.
+  initAdmin((client) => { sb = client; return load(); }, import.meta.env.DEV ? demo : undefined, {
+    canLeave: () => !(canSave && dirty()) || confirm('Ungespeicherte Änderungen verwerfen?'),
+  });
+</script>
