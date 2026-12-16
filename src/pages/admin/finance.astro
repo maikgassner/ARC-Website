@@ -1,7 +1,8 @@
 ---
-// Finanzen (Maik 2026-12-16): a finance plan with the live user numbers.
-// Data: admin_finance_stats() and the table admin_finance_plan, both from
-// ARC/supabase/migrations/0226_admin_finance.sql, admins only. The model and
+// Finanzen (Maik 2026-12-16): a finance plan with the live user numbers,
+// month by month. Data: admin_finance_stats() (ARC migrations 0226, all
+// months since the first registration with 0227) and the table
+// admin_finance_plan (0226), admins only. The model and
 // the defaults live in lib/finance.ts. German copy on purpose (Maik's own
 // planning page), Swiss "ss", numbers as 3'550.
 import AdminShell from '../../layouts/AdminShell.astro';
@@ -45,15 +46,18 @@ import AdminShell from '../../layouts/AdminShell.astro';
   .fi :global(input.fi-in.name:not([type="checkbox"]):not([type="radio"]):not([type="file"])) { width: 100%; min-width: 150px; text-align: left; font-weight: 600; }
   .fi :global(.fi-namecell) { display: flex; align-items: center; gap: var(--s2); }
   .fi :global(.fi-actions) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+  .fi :global(.fi-range) { overflow-x: auto; display: flex; }
+  .fi :global(.fi-range .a-seg) { flex-shrink: 0; }
+  .fi :global(.fi-ist) { color: var(--fg3); font-weight: 600; }
 </style>
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { el, initAdmin, errorText, toast, isMissingFunction } from '../../lib/admin';
-  import { statTile, tileRow, card, button, banner, loadingState, errorState, fieldTile, infoDot, formatNumber, inlineEmpty, saveBar } from '../../lib/adminUi';
+  import { statTile, tileRow, card, button, banner, loadingState, errorState, fieldTile, infoDot, formatNumber, inlineEmpty, saveBar, segmented, badge } from '../../lib/adminUi';
   import { lineChart, hideTip } from '../../lib/charts';
   import { demoClient } from '../../lib/demoClient';
-  import { defaultPlan, normalizePlan, calculate, addYear, type Plan, type Globals, type YearResult } from '../../lib/finance';
+  import { defaultPlan, normalizePlan, calculate, addYear, addEarlierYear, breakEvenIndex, monthIndex, type Plan, type Globals, type YearResult, type MonthResult, type Actuals } from '../../lib/finance';
 
   type Stats = {
     registered: number; active_90d: number; paying_yearly: number; paying_monthly: number; granted: number;
@@ -77,10 +81,71 @@ import AdminShell from '../../layouts/AdminShell.astro';
   const signClass = (v: number) => (Math.round(v) > 0 ? 'fi-pos' : Math.round(v) < 0 ? 'fi-neg' : '');
   const parse = (s: string) => { const n = Number(s.replace(/['\s]/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
   const dateText = (iso: string) => new Date(iso).toLocaleString('de-CH', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const monthLabel = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateString('de-CH', { month: 'short', year: '2-digit' });
+  const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const MONTHS_SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+  const monthNo = (ym: string) => Number(ym.slice(5, 7)) - 1;
+  const monthLabel = (ym: string) => `${MONTHS_SHORT[monthNo(ym)]} ${ym.slice(2, 4)}`;   // "Jan 27"
+  const monthLong = (ym: string) => `${MONTHS[monthNo(ym)]} ${ym.slice(0, 4)}`;           // "Januar 2027"
+
+  // The current month in the browser's time, 'YYYY-MM'.
+  const today = new Date();
+  const NOW = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  const NOW_IDX = monthIndex(NOW);
+  const NOW_YEAR = today.getFullYear();
+  // A year whose user numbers are all real: before this year, or this year
+  // once December is here (nothing left to plan).
+  const isIstYear = (year: number) => year < NOW_YEAR || (year === NOW_YEAR && today.getMonth() === 11);
 
   const dirty = () => JSON.stringify(plan) !== savedJson;
   const takenToday = () => stats?.early_bird_taken ?? 0;
+  const actuals = (): Actuals => ({
+    now: NOW,
+    history: (stats?.monthly ?? []).map((m) => ({ month: m.month, registered: Number(m.registered), active: Number(m.active) })),
+    payingYearly: stats?.paying_yearly ?? 0, payingMonthly: stats?.paying_monthly ?? 0,
+    earlyTakenToday: takenToday(),
+  });
+  // The first year that can be added in front: the year of the first
+  // registration (or this year while there are no numbers).
+  const firstDataYear = () => {
+    const m = stats?.monthly ?? [];
+    return m.length ? Math.min(NOW_YEAR, Number(m[0].month.slice(0, 4))) : NOW_YEAR;
+  };
+
+  // ---------- Range chips over the chart ----------
+  type Range = 'm3' | 'm6' | 'm12' | 'ytd' | 'year' | 'y5' | 'all';
+  const RANGES: { value: Range; label: string }[] = [
+    { value: 'm3', label: '3 Monate' }, { value: 'm6', label: '6 Monate' }, { value: 'm12', label: '12 Monate' },
+    { value: 'ytd', label: 'YTD' }, { value: 'year', label: 'Dieses Jahr' }, { value: 'y5', label: '5 Jahre' }, { value: 'all', label: 'Alles' },
+  ];
+  const RANGE_KEY = 'arc-admin-finance-range';
+  let range: Range = 'year';
+  try {
+    const stored = localStorage.getItem(RANGE_KEY);
+    if (RANGES.some((r) => r.value === stored)) range = stored as Range;
+  } catch { /* no storage (private window): the default "Dieses Jahr" stays */ }
+  const rangeBox = el('div', { class: 'fi-range' }, segmented({
+    label: 'Zeitraum', value: range, options: RANGES,
+    onChange: (v) => {
+      range = v;
+      try { localStorage.setItem(RANGE_KEY, v); } catch { /* not remembered, the chart still changes */ }
+      paintResults();
+    },
+  }));
+
+  // [first, last] month index of the chosen range, before clipping to the
+  // months the plan covers.
+  function rangeWindow(lastPlanYear: number): [number, number] {
+    const jan = NOW_YEAR * 12;
+    switch (range) {
+      case 'm3': return [NOW_IDX - 2, NOW_IDX];
+      case 'm6': return [NOW_IDX - 5, NOW_IDX];
+      case 'm12': return [NOW_IDX - 11, NOW_IDX];
+      case 'ytd': return [jan, NOW_IDX];
+      case 'year': return [jan, jan + 11];
+      case 'y5': return [jan, Math.min(jan + 4 * 12 + 11, lastPlanYear * 12 + 11)];
+      case 'all': return [-Infinity, Infinity];
+    }
+  }
 
   // ---------- Nodes that repaint on every change ----------
   const chartBox = el('div', { class: 'fi-chart' });
@@ -117,30 +182,63 @@ import AdminShell from '../../layouts/AdminShell.astro';
   // ---------- Chart + result table ----------
   function paintResults() {
     hideTip();
-    const res = calculate(plan, takenToday());
+    const { months: all, years: res } = calculate(plan, actuals());
+    const lastYear = plan.years[plan.years.length - 1]?.year ?? NOW_YEAR;
+    const [wFrom, wTo] = rangeWindow(lastYear);
+    const offset = all.length ? monthIndex(all[0].month) : 0;
+    const months = all.filter((m) => { const i = monthIndex(m.month); return i >= wFrom && i <= wTo; });
+    const first = months.length ? monthIndex(months[0].month) - offset : 0;
+    const be = breakEvenIndex(all);
     const width = Math.max(320, chartBox.clientWidth || root.clientWidth - 40);
-    chartBox.replaceChildren(
-      // Two lines: revenue and everything that goes off it. Where revenue
-      // first passes the costs is the break-even (Maik 2026-12-16).
-      lineChart({
-        width, height: 280,
-        labels: res.map((r) => String(r.year)),
-        series: [
-          { name: 'Umsatz', color: 'var(--chartFocus1)', values: res.map((r) => r.gross), area: true },
-          { name: 'Kosten', color: 'var(--chartFocus2)', values: res.map((r) => r.gross - r.before) },
-        ],
-        fmt: axisChf,
-        tipLabel: (i) => `${res[i].year} · bleibt ${chfLong(res[i].before)}`,
-        crossing: 'Break-even',
-      }),
-      el('div', { class: 'an-legend' },
-        el('span', {}, el('i', { style: 'background:var(--chartFocus1)' }), 'Umsatz (brutto)'),
-        el('span', {}, el('i', { style: 'background:var(--chartFocus2)' }), 'Kosten (Abzüge und Kostenpunkte)'),
-        el('span', {}, el('i', { style: 'background:var(--fg2)' }), 'Break-even, wo der Umsatz die Kosten überholt')));
-    const first = res.find((r) => Math.round(r.before) > 0);
-    summary.textContent = first
-      ? `Break-even ${first.year}: in diesem Jahr bleiben vor Steuer erstmals ${chfLong(first.before)}.`
-      : 'Noch kein Break-even in der Planung.';
+    // Labels: every month in a short window, else every 2nd, 3rd, 6th or
+    // 12th, always on the same months of the year (Jan, Apr, Jul, Okt …).
+    const every = months.length <= 7 ? 1 : months.length <= 13 ? 2 : months.length <= 40 ? 3 : months.length <= 80 ? 6 : 12;
+    const costsOf = (m: MonthResult) => m.gross - m.before;
+    if (!months.length) {
+      chartBox.replaceChildren(inlineEmpty('In diesem Zeitraum gibt es noch keine Monate.', 'Wähle einen anderen Zeitraum oder füge unter Planung ein Jahr hinzu.'));
+    } else {
+      chartBox.replaceChildren(
+        // Two lines: revenue and everything that goes off it, per month.
+        // Where revenue first passes the costs is the break-even (Maik
+        // 2026-12-16). Solid up to this month (actual), dashed after (plan).
+        lineChart({
+          width, height: 280,
+          labels: months.map((m) => monthLabel(m.month)),
+          series: [
+            { name: 'Umsatz', color: 'var(--chartFocus1)', values: months.map((m) => m.gross), area: true },
+            { name: 'Kosten', color: 'var(--chartFocus2)', values: months.map(costsOf) },
+          ],
+          fmt: axisChf,
+          now: { index: NOW_IDX - monthIndex(months[0].month), label: 'Heute' },
+          showLabel: (i) => monthNo(months[i].month) % every === 0,
+          tipLabel: (i) => `${monthLong(months[i].month)} · ${months[i].ist ? 'Ist' : 'Plan'}`,
+          tipRows: (i) => {
+            const m = months[i];
+            return [
+              ['Aktive Nutzer', formatNumber(m.active)],
+              ['Zahlend', formatNumber(m.paying)],
+              ['Umsatz', chfLong(m.gross)],
+              ['Kosten', chfLong(costsOf(m))],
+              ['Bleibt', chfLong(m.before)],
+            ];
+          },
+          crossing: 'Break-even',
+          crossingAt: be < 0 ? -1 : be - first,
+        }),
+        el('div', { class: 'an-legend' },
+          el('span', {}, el('i', { style: 'background:var(--chartFocus1)' }), 'Umsatz (brutto)'),
+          el('span', {}, el('i', { style: 'background:var(--chartFocus2)' }), 'Kosten (Abzüge und Kostenpunkte)'),
+          el('span', {}, el('i', { style: 'background:var(--fg2)' }), 'Break-even, wo der Umsatz die Kosten überholt'),
+          el('span', {}, el('i', { style: 'background:var(--fg3)' }), 'Heute, danach gestrichelt der Plan')));
+    }
+    const bm = be >= 0 ? all[be] : null;
+    const notes: string[] = [];
+    if (range === 'y5' && lastYear < NOW_YEAR + 4) notes.push(`Geplant bis ${lastYear}.`);
+    const unplanned = [...new Set(all.filter((m) => !m.inPlan).map((m) => m.year))];
+    if (unplanned.length) notes.push(`${unplanned.join(', ')} ${unplanned.length > 1 ? 'sind' : 'ist'} nicht in der Planung: dort fehlen die Kosten und der Break-even zählt nicht. Mit Früheres Jahr hinzufügen unter Planung nachtragen.`);
+    summary.replaceChildren(
+      bm ? `Break-even im ${monthLong(bm.month)}: in diesem Monat bleiben vor Steuer erstmals ${chfLong(bm.before)}.` : 'Noch kein Break-even in der Planung.',
+      ...(notes.length ? [el('span', { class: 'fi-hint', style: 'display:block;font-weight:400;margin-top:4px' }, notes.join(' '))] : []));
     resultBox.replaceChildren(resultTable(res));
   }
 
@@ -151,21 +249,21 @@ import AdminShell from '../../layouts/AdminShell.astro';
   function resultTable(res: YearResult[]) {
     type Line = { label: string; info?: string; cls?: string; value: (r: YearResult) => number; money?: boolean; sign?: boolean; count?: boolean };
     const lines: Line[] = [
-      { label: 'Zahlende', count: true, value: (r) => r.paying, info: 'Aktive Nutzer mal Anteil zahlend. Team und Tester mit Premium zählen hier nie mit.' },
+      { label: 'Zahlende im Schnitt', count: true, value: (r) => r.paying, info: 'Durchschnitt über die Monate des Jahres. Pro Monat: aktive Nutzer mal Anteil zahlend, im laufenden Monat die echten Store-Abos, davor 0, weil es keine Zahlen zu früheren Abos gibt. Team und Tester mit Premium zählen nie mit.' },
       { label: 'davon Monats-Abos', cls: 'fi-sub', count: true, value: (r) => r.monthly },
       { label: 'davon Early Bird', cls: 'fi-sub', count: true, value: (r) => r.early, info: 'Im ersten Planjahr bekommen die ersten Jahres-Abos die freien Plätze. Danach verlängern die Early Birds des Vorjahres zum eingestellten Anteil, nie vergebene Plätze gehen an neue Jahres-Abos. Ein Platz bleibt vergeben, auch wenn jemand kündigt.' },
-      { label: 'Umsatz', money: true, value: (r) => r.gross, info: 'Was die Zahlenden im Store bezahlen, mit Mehrwertsteuer.' },
+      { label: 'Umsatz', money: true, value: (r) => r.gross, info: 'Was die Zahlenden im Store bezahlen, mit Mehrwertsteuer. Summe der Monate: Monats-Abos zahlen jeden Monat, ein Jahres-Abo zählt mit einem Zwölftel seines Preises pro Monat.' },
       { label: `${MINUS} Mehrwertsteuer`, money: true, value: (r) => r.vat, info: 'Netto = Umsatz geteilt durch (1 + Satz). Der Satz ist ein Mix über die Länder, in denen verkauft wird.' },
       { label: `${MINUS} Apple / Google`, money: true, value: (r) => r.store, info: 'Die Store-Gebühr, gerechnet auf den Betrag ohne Mehrwertsteuer.' },
       { label: '= Auszahlung', cls: 'fi-sum', money: true, sign: true, value: (r) => r.payout, info: 'Was Apple und Google an Arc überweisen.' },
       ...plan.costs.map((c, i): Line => ({ label: `${MINUS} ${c.name.trim() || 'Ohne Namen'}`, money: true, value: (r) => r.costs[i] ?? 0 })),
-      { label: `${MINUS} RevenueCat`, money: true, value: (r) => r.revenueCat, info: 'RevenueCat ist gratis, bis der Umsatz die Schwelle überschreitet. Darüber kostet es den eingestellten Prozentsatz vom Umsatz.' },
+      { label: `${MINUS} RevenueCat`, money: true, value: (r) => r.revenueCat, info: 'RevenueCat ist gratis, solange der Umsatz eines Monats unter einem Zwölftel der Jahresschwelle bleibt. Darüber kostet es in diesem Monat den eingestellten Prozentsatz vom Umsatz.' },
       { label: '= Bleibt vor Steuer', cls: 'fi-sum', money: true, sign: true, value: (r) => r.before },
-      { label: `${MINUS} Gewinnsteuer`, money: true, value: (r) => r.tax, info: 'Nur auf einen positiven Betrag. Ein Verlust kostet keine Steuer.' },
+      { label: `${MINUS} Gewinnsteuer`, money: true, value: (r) => r.tax, info: 'Pro Jahr, nur auf einen positiven Betrag. Ein Verlust kostet keine Steuer. Darum nicht in der Grafik pro Monat.' },
       { label: '= Bleibt nach Steuer', cls: 'fi-sum', money: true, sign: true, value: (r) => r.after },
     ];
     return el('table', { class: 'fi-table' },
-      el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'CHF pro Jahr' }), ...res.map((r) => el('th', { scope: 'col', textContent: String(r.year) })))),
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'CHF pro Jahr' }), ...res.map((r) => el('th', { scope: 'col' }, yearTitle(r.year))))),
       el('tbody', {}, ...lines.map((l) => el('tr', { class: l.cls ?? '' },
         el('td', {}, label(l.label, l.info)),
         ...res.map((r) => {
@@ -175,17 +273,40 @@ import AdminShell from '../../layouts/AdminShell.astro';
   }
 
   // ---------- Planning table (years, cost lines) ----------
+  // "2026" with a small "Ist" under it for a year whose user numbers are
+  // real, "Ist bis Mär" for this year while months are still ahead.
+  function yearTitle(year: number) {
+    const tag = isIstYear(year) ? 'Ist' : year === NOW_YEAR ? `Ist bis ${MONTHS_SHORT[today.getMonth()]}` : '';
+    return tag ? el('span', { class: 'fi-yearhead' }, String(year), badge(tag)) : String(year);
+  }
+
+  // The real user numbers of a past year, read only: active in its last
+  // real month, the shares only where today's subscriptions are in it.
+  function istCell(year: number, key: 'active' | 'payShare' | 'monthlyShare') {
+    const m = (stats?.monthly ?? []).filter((x) => x.month.startsWith(`${year}-`));
+    const last = m[m.length - 1];
+    const active = last ? Number(last.active) : 0;
+    const paying = (stats?.paying_yearly ?? 0) + (stats?.paying_monthly ?? 0);
+    const hasNow = !!last && last.month === NOW;
+    let text = '–';
+    if (key === 'active') text = formatNumber(active);
+    else if (hasNow && key === 'payShare' && active > 0) text = `${formatNumber((paying / active) * 100, 1)} %`;
+    else if (hasNow && key === 'monthlyShare' && paying > 0) text = `${formatNumber(((stats?.paying_monthly ?? 0) / paying) * 100, 1)} %`;
+    return el('td', { class: 'fi-ist', textContent: text });
+  }
+
   function paintPlan() {
     const years = plan.years;
+    // Only the first or the last year can go, so the months stay without gaps.
     const yearHead = (i: number) => el('th', { scope: 'col' },
-      el('span', { class: 'fi-yearhead' }, String(years[i].year),
-        years.length > 1 && button({ label: 'Entfernen', kind: 'link', small: true, title: `${years[i].year} aus der Planung nehmen`, onClick: () => {
+      el('span', { class: 'fi-yearhead' }, yearTitle(years[i].year),
+        years.length > 1 && (i === 0 || i === years.length - 1) && button({ label: 'Entfernen', kind: 'link', small: true, title: `${years[i].year} aus der Planung nehmen`, onClick: () => {
           const y = years[i].year;
           plan = { ...plan, years: years.filter((_, k) => k !== i), costs: plan.costs.map((c) => { const a = { ...c.amounts }; delete a[y]; return { ...c, amounts: a }; }) };
           paintPlan(); changed();
         } })));
     const yearRow = (text: string, info: string, key: 'active' | 'payShare' | 'monthlyShare', step: string) =>
-      el('tr', {}, el('td', {}, label(text, info)), ...years.map((y) => el('td', {}, numInput({
+      el('tr', {}, el('td', {}, label(text, info)), ...years.map((y) => isIstYear(y.year) ? istCell(y.year, key) : el('td', {}, numInput({
         value: y[key], step, label: `${text} ${y.year}`, onValue: (v) => { y[key] = Math.max(0, v); },
       }))));
     const costRow = (i: number) => {
@@ -209,25 +330,29 @@ import AdminShell from '../../layouts/AdminShell.astro';
           } }))),
         ...amounts.map((a) => el('td', {}, a)));
     };
+    const canEarlier = (years[0]?.year ?? NOW_YEAR) > firstDataYear();
     const table = el('table', { class: 'fi-table' },
       el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'Pro Jahr' }), ...years.map((_, i) => yearHead(i)))),
       el('tbody', {},
         el('tr', { class: 'fi-group' }, el('td', { colSpan: years.length + 1, textContent: 'Nutzer' })),
-        yearRow('Aktive Nutzer (Ziel)', 'Wie viele die App im Schnitt in den letzten 90 Tagen geöffnet haben, als Ziel für dieses Jahr. Heute siehe oben.', 'active', '50'),
-        yearRow('Anteil zahlend %', 'Wie viele der aktiven Nutzer ein Abo im Store haben.', 'payShare', '0.5'),
+        yearRow('Aktive Nutzer Ende Jahr (Ziel)', 'Wie viele die App im Dezember dieses Jahres mindestens einmal öffnen. Bis dahin steigt die Zahl Monat für Monat gleichmässig vom letzten echten Monat an. Bei Jahren mit Ist die echte Zahl des letzten Monats.', 'active', '50'),
+        yearRow('Anteil zahlend %', 'Wie viele der aktiven Nutzer ein Abo im Store haben. Bei Jahren mit Ist nur, soweit es echte Zahlen gibt (die Abos von heute).', 'payShare', '0.5'),
         yearRow('Anteil Monats-Abos %', 'Wie viele der Zahlenden monatlich zahlen statt jährlich.', 'monthlyShare', '5'),
-        el('tr', { class: 'fi-group' }, el('td', { colSpan: years.length + 1, textContent: 'Kosten in CHF' })),
+        el('tr', { class: 'fi-group' }, el('td', { colSpan: years.length + 1, textContent: 'Kosten in CHF pro Jahr' })),
         ...plan.costs.map((_, i) => costRow(i))));
     planBox.replaceChildren(
       el('div', { class: 'fi-scroll' }, table),
       el('div', { class: 'fi-actions' },
+        button({ label: 'Früheres Jahr hinzufügen', kind: 'secondary', small: true, plus: true, disabled: !canEarlier,
+          title: canEarlier ? undefined : `Vor ${firstDataYear()} gibt es noch keine Nutzer.`,
+          onClick: () => { plan = addEarlierYear(plan); paintPlan(); changed(); } }),
         button({ label: 'Jahr hinzufügen', kind: 'secondary', small: true, plus: true, onClick: () => { plan = addYear(plan); paintPlan(); changed(); } }),
         button({ label: 'Kostenpunkt hinzufügen', kind: 'secondary', small: true, plus: true, onClick: () => {
           plan = { ...plan, costs: [...plan.costs, { name: '', amounts: Object.fromEntries(years.map((y) => [y.year, 0])) }] };
           paintPlan(); changed();
           planBox.querySelectorAll<HTMLInputElement>('input.fi-in.name')[plan.costs.length - 1]?.focus();
         } })),
-      el('p', { class: 'fi-hint', textContent: 'Jeder Kostenpunkt lässt sich ändern: Name, Betrag pro Jahr, oder mit Entfernen ganz weg. Ein neues Jahr übernimmt die Werte des letzten.' }));
+      el('p', { class: 'fi-hint', textContent: 'Kosten lassen sich für jedes Jahr ändern, auch rückwirkend. Pro Monat zählt ein Zwölftel des Jahresbetrags. Bei Jahren mit Ist kommen die Nutzerzahlen aus der Datenbank. Ein neues Jahr übernimmt die Werte des Nachbarjahrs. Entfernen geht beim ersten und letzten Jahr.' }));
   }
 
   // ---------- Assumptions ----------
@@ -269,7 +394,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const m = stats?.monthly ?? [];
     if (!stats) return null;
     if (!m.length) return card({ title: 'Nutzer bisher (Ist)' }, inlineEmpty('Noch keine Monate.'));
-    return card({ title: 'Nutzer bisher (Ist)', sub: 'Registriert am Monatsende und aktiv im Monat, letzte 12 Monate. Umsatz gibt es erst mit den Store-Abos, darum ist das Ist hier in Nutzern.' },
+    return card({ title: 'Nutzer bisher (Ist)', sub: 'Registriert am Monatsende und aktiv im Monat, seit der ersten Registrierung. Umsatz gibt es erst mit den Store-Abos, darum ist das Ist hier in Nutzern.' },
       lineChart({
         width: Math.max(320, root.clientWidth - 40), height: 200,
         labels: m.map((x) => monthLabel(x.month)),
@@ -336,7 +461,9 @@ import AdminShell from '../../layouts/AdminShell.astro';
     paintPlan();
     root.replaceChildren(
       ...(warn ? [warn] : []),
-      card({ title: 'Umsatz, Kosten und was bleibt', sub: 'Pro Planjahr, in CHF. Der Abstand zwischen den Linien ist, was bleibt. Fahre über ein Jahr für die Zahlen.' }, chartBox, summary),
+      card({ title: 'Umsatz, Kosten und was bleibt', sub: 'Pro Monat, in CHF. Bis heute echte Nutzer, danach gestrichelt der Plan. Der Abstand zwischen den Linien ist, was bleibt. Fahre über einen Monat für die Zahlen.' },
+        rangeBox, chartBox, summary,
+        el('p', { class: 'fi-hint' }, el('span', { class: 'fi-label' }, 'Jahres-Abos zählen mit einem Zwölftel pro Monat.', infoDot('Ein Jahres-Abo wird im Store auf einmal bezahlt. Damit die Monate vergleichbar sind, verteilt die Planung den Preis auf 12 Monate. Die Gewinnsteuer gibt es nur pro Jahr, in der Tabelle unten.')))),
       todayCard(),
       ...(history ? [history] : []),
       card({ title: 'Planung', sub: 'Alle Felder lassen sich ändern. Rechnung und Grafik passen sich sofort an.' }, planBox),
@@ -352,11 +479,11 @@ import AdminShell from '../../layouts/AdminShell.astro';
   // Local preview with fake numbers: `npm run dev`, then /admin/finance?demo.
   // import.meta.env.DEV is false in the build, so this never ships. Saving
   // goes into the fake client and lasts until the page reloads.
+  // History: January of this year up to this month, growing.
   function demo(): SupabaseClient {
-    const months = Array.from({ length: 12 }, (_, i) => {
-      const d = new Date(); d.setDate(15); d.setMonth(d.getMonth() - 11 + i);
-      return { month: d.toISOString().slice(0, 7), registered: 40 + i * i * 3, active: 20 + i * 9 };
-    });
+    const months = Array.from({ length: today.getMonth() + 1 }, (_, i) => ({
+      month: `${NOW_YEAR}-${String(i + 1).padStart(2, '0')}`, registered: 40 + i * i * 3, active: 20 + i * 13,
+    }));
     const s: Stats = { registered: 412, active_90d: 168, paying_yearly: 9, paying_monthly: 4, granted: 12, early_bird_taken: 7, early_bird_left: 93, monthly: months };
     return demoClient({ rpc: { admin_finance_stats: () => s }, rows: { admin_finance_plan: [] } });
   }

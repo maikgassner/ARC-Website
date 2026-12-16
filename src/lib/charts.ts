@@ -71,7 +71,13 @@ type Series = { name: string; color: string; values: number[]; area?: boolean };
 type Marker = { at: string; label: string; kind?: string };
 // crossing: where series 0 first rises above series 1 (revenue over costs),
 // marked with a dashed line, a dot and this label (the finance break-even).
-export function lineChart(opts: { labels: string[]; iso?: string[]; series: Series[]; markers?: Marker[]; height?: number; width?: number; fmt?: (v: number) => string; tipLabel?: (i: number) => string; crossing?: string }): SVGSVGElement {
+// crossingAt: the index where it happens, when the caller decides (-1 = not
+// in this chart). Without it the first index where series 0 is above.
+// now: the current point. A hairline with this label there, and the lines
+// after it dashed (actual before, plan after).
+// tipRows: the tooltip rows of a point (default: one row per series).
+// showLabel: which x labels to draw (default: evenly spaced by width).
+export function lineChart(opts: { labels: string[]; iso?: string[]; series: Series[]; markers?: Marker[]; height?: number; width?: number; fmt?: (v: number) => string; tipLabel?: (i: number) => string; crossing?: string; crossingAt?: number; now?: { index: number; label: string }; tipRows?: (i: number) => (string | [string, string])[]; showLabel?: (i: number) => boolean }): SVGSVGElement {
   const W = opts.width ?? 760, H = opts.height ?? 220, L = 36, R = 16, T = 14, B = 26;
   const n = opts.labels.length;
   const all = opts.series.flatMap((x) => x.values);
@@ -88,7 +94,8 @@ export function lineChart(opts: { labels: string[]; iso?: string[]; series: Seri
     svg.append(s('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: k === 0 ? 'an-base' : 'an-grid' }), s('text', { x: L - 6, y: y(v) + 4, class: 'an-axis', 'text-anchor': 'end' }, fmt(v)));
   }
   const step = Math.max(1, Math.ceil(n / Math.max(3, Math.min(8, Math.floor(W / 100)))));
-  opts.labels.forEach((l, i) => { if ((i % step === 0 && n - 1 - i >= step * 0.6) || i === n - 1) svg.append(s('text', { x: x(i), y: H - 6, class: 'an-axis', 'text-anchor': i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle' }, l)); });
+  const showLabel = opts.showLabel ?? ((i: number) => (i % step === 0 && n - 1 - i >= step * 0.6) || i === n - 1);
+  opts.labels.forEach((l, i) => { if (showLabel(i)) svg.append(s('text', { x: x(i), y: H - 6, class: 'an-axis', 'text-anchor': i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle' }, l)); });
   // Release markers and notes: a hairline and a small flag.
   for (const m of opts.markers ?? []) {
     const idx = opts.iso?.indexOf(m.at.slice(0, 10)) ?? -1;
@@ -97,21 +104,39 @@ export function lineChart(opts: { labels: string[]; iso?: string[]; series: Seri
     hover(g, () => [m.kind === 'note' ? 'Note' : m.kind === 'update' ? 'Update' : 'Release', m.label]);
     svg.append(g);
   }
+  const nowAt = opts.now && opts.now.index >= 0 && opts.now.index < n ? opts.now.index : -1;
+  if (opts.now && nowAt >= 0) {
+    svg.append(
+      s('line', { x1: x(nowAt), x2: x(nowAt), y1: T, y2: H - B, class: 'an-now' }),
+      // At the top, one line under the crossing label, clear of the data.
+      s('text', { x: x(nowAt) + (x(nowAt) > W - 80 ? -6 : 6), y: T + 24, class: 'an-axis', 'text-anchor': x(nowAt) > W - 80 ? 'end' : 'start' }, opts.now.label));
+  }
+  // With a "now" point, the plan part after it is dashed. A "now" before the
+  // chart (index < 0 with now given) makes the whole line plan.
+  const solidTo = !opts.now ? n - 1 : opts.now.index >= n ? n - 1 : opts.now.index;
+  const line = (se: Series, from: number, to: number, dashed: boolean) => s('polyline', {
+    points: se.values.slice(from, to + 1).map((v, k) => `${x(k + from)},${y(v)}`).join(' '),
+    fill: 'none', stroke: se.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'stroke-dasharray': dashed ? '5 5' : undefined,
+  });
   for (const se of opts.series) {
     const pts = se.values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
     if (se.area) svg.append(s('polygon', { points: `${x(0)},${y(0)} ${pts} ${x(n - 1)},${y(0)}`, fill: se.color, 'fill-opacity': 0.1 }));
-    svg.append(s('polyline', { points: pts, fill: 'none', stroke: se.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    if (solidTo >= 1 || (solidTo === 0 && n === 1)) svg.append(line(se, 0, solidTo, false));
+    if (solidTo < n - 1) svg.append(line(se, Math.max(0, solidTo), n - 1, true));
     const last = se.values.length - 1;
     if (last >= 0) svg.append(s('circle', { cx: x(last), cy: y(se.values[last]), r: 4, fill: se.color, stroke: 'var(--surface)', 'stroke-width': 2 }));
   }
   if (opts.crossing && opts.series.length >= 2) {
     const [a, b] = [opts.series[0].values, opts.series[1].values];
-    for (let i = 0; i < n; i++) {
+    const only = opts.crossingAt;
+    for (let i = only ?? 0; i >= 0 && i < n; i++) {
       const d = (a[i] ?? 0) - (b[i] ?? 0);
-      if (d <= 0) continue;
-      // Already above at the first point: mark it there. Else between i-1 and i.
+      if (only === undefined && d <= 0) continue;
+      // Already above at the first point (or the point before was above
+      // too, crossingAt after a month that did not count): mark it at i.
+      // Else where the lines cross between i-1 and i.
       const prev = i === 0 ? d : (a[i - 1] ?? 0) - (b[i - 1] ?? 0);
-      const t = i === 0 || prev > 0 ? 0 : -prev / (d - prev);
+      const t = i === 0 || prev > 0 || d <= prev ? 1 : -prev / (d - prev);
       const px = i === 0 ? x(0) : x(i - 1) + t * (x(i) - x(i - 1));
       const pv = i === 0 ? a[0] : (a[i - 1] ?? 0) + t * ((a[i] ?? 0) - (a[i - 1] ?? 0));
       svg.append(
@@ -131,7 +156,7 @@ export function lineChart(opts: { labels: string[]; iso?: string[]; series: Seri
     const i = Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1))));
     cross.setAttribute('x1', String(x(i))); cross.setAttribute('x2', String(x(i))); cross.setAttribute('visibility', 'visible');
     dots.forEach((d, k) => { d.setAttribute('cx', String(x(i))); d.setAttribute('cy', String(y(opts.series[k].values[i] ?? 0))); d.setAttribute('visibility', 'visible'); });
-    showTip(e, [opts.tipLabel ? opts.tipLabel(i) : opts.labels[i], ...opts.series.map((se): [string, string] => [se.name, fmt(se.values[i] ?? 0)])]);
+    showTip(e, [opts.tipLabel ? opts.tipLabel(i) : opts.labels[i], ...(opts.tipRows ? opts.tipRows(i) : opts.series.map((se): [string, string] => [se.name, fmt(se.values[i] ?? 0)]))]);
   });
   hit.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); dots.forEach((d) => d.setAttribute('visibility', 'hidden')); hideTip(); });
   svg.append(cross, ...dots, hit);

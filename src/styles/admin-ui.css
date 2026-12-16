@@ -444,6 +444,7 @@ a.a-tr:hover, .a-tr[role="button"]:hover { background: var(--bg); }
 .an-axis { fill: var(--fg3); font: 500 11px var(--font-sans); }
 .an-val { fill: var(--fg); font: 600 11px var(--font-sans); }
 .an-cross { stroke: var(--ink300); stroke-width: 1; }
+.an-now { stroke: var(--fg3); stroke-width: 1; }
 .an-marker line { stroke: var(--fg3); stroke-width: 1; stroke-dasharray: 3 3; }
 .an-marker circle { fill: var(--fg2); stroke: var(--surface); stroke-width: 2; cursor: help; }
 .an-marker.note circle { fill: var(--chartSeries2); }
