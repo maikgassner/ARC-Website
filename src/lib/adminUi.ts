@@ -81,8 +81,52 @@ export function statTile(o: { label: string; value: number | string; unit?: stri
 
 // A small (i) that says how a number is counted. Native tooltip on hover,
 // read out by screen readers, and shown as a toast-free title on tap.
+// The text shows in a small bubble at once on hover, focus and tap (Maik
+// 2026-12-16: the browser's own title tooltip came late and never on a
+// click). One bubble for the page, wired once by event delegation, so dots
+// added later (async tiles, drawers) work too. Esc or a click elsewhere closes it.
 export function infoDot(text: string) {
-  return el('span', { class: 'a-info', role: 'img', tabIndex: 0, title: text, 'aria-label': `How this is counted: ${text}`, textContent: 'i' });
+  wireInfoTips();
+  return el('span', { class: 'a-info', role: 'button', tabIndex: 0, 'data-tip': text, 'aria-label': `How this is counted: ${text}`, textContent: 'i' });
+}
+
+let tipWired = false;
+function wireInfoTips() {
+  if (tipWired || typeof document === 'undefined') return;
+  tipWired = true;
+  let bubble: HTMLDivElement | null = null;
+  let owner: HTMLElement | null = null;
+  let pinned = false;
+  const hide = () => { bubble?.remove(); bubble = null; owner = null; pinned = false; };
+  const show = (dot: HTMLElement) => {
+    if (owner === dot && bubble) return;
+    hide();
+    owner = dot;
+    bubble = document.createElement('div');
+    bubble.className = 'a-tip';
+    bubble.setAttribute('role', 'tooltip');
+    bubble.textContent = dot.dataset.tip ?? '';
+    document.body.appendChild(bubble);
+    const r = dot.getBoundingClientRect();
+    const w = bubble.offsetWidth, h = bubble.offsetHeight;
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+    const below = r.bottom + 8 + h <= window.innerHeight;
+    bubble.style.left = `${left}px`;
+    bubble.style.top = `${below ? r.bottom + 8 : r.top - 8 - h}px`;
+  };
+  const dotOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>('.a-info[data-tip]') : null);
+  document.addEventListener('mouseover', (e) => { const d = dotOf(e.target); if (d) show(d); });
+  document.addEventListener('mouseout', (e) => { if (!pinned && dotOf(e.target) && !dotOf(e.relatedTarget)) hide(); });
+  document.addEventListener('focusin', (e) => { const d = dotOf(e.target); if (d) show(d); });
+  document.addEventListener('focusout', (e) => { if (dotOf(e.target)) hide(); });
+  document.addEventListener('click', (e) => {
+    const d = dotOf(e.target);
+    if (d) { e.preventDefault(); e.stopPropagation(); show(d); pinned = true; return; }
+    hide();
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+  window.addEventListener('scroll', hide, true);
+  window.addEventListener('resize', hide);
 }
 
 // "n = 8 people" next to a card title. Below `min` it turns amber and says
