@@ -1,6 +1,7 @@
 ---
 import ArcLogo from '../site/ArcLogo.astro';
-// Admin sidebar: logo, PROD/TEST switch, section nav, signed-in admin.
+// Admin sidebar: logo, Live / Test switch (PROD / TEST database), section
+// nav, signed-in admin. Labels in German (Maik 2026-12-16), URLs unchanged.
 // Static markup only. lib/admin.ts (initAdmin) wires the [data-env]
 // buttons, [data-user] and [data-signout]; html[data-env] switches the note.
 // Reports, Import, the place editor and the event pages (new, edit,
@@ -8,8 +9,10 @@ import ArcLogo from '../site/ArcLogo.astro';
 // AdminShell's `active`).
 export type NavId = 'moderation' | 'support' | 'places' | 'facts' | 'events' | 'analytics' | 'finance' | 'storage';
 
-interface Props { active?: NavId }
-const { active } = Astro.props;
+// liveNote: the line under the switch on Live, when a page says more than
+// the default (Finanzen: who sees the planning).
+interface Props { active?: NavId; liveNote?: string }
+const { active, liveNote = 'Echte Daten. Änderungen erreichen alle Nutzer.' } = Astro.props;
 
 const ICON: Record<NavId, string> = {
   moderation: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
@@ -25,20 +28,20 @@ const ICON: Record<NavId, string> = {
 // Inbox items carry a count badge. Hidden until a cheap count source exists
 // (admin_inbox_counts, later migration); today only full queues can be loaded.
 const GROUPS: { label: string; items: { id: NavId; label: string; href: string; badge?: boolean }[] }[] = [
-  { label: 'Inbox', items: [
+  { label: 'Posteingang', items: [
     { id: 'moderation', label: 'Moderation', href: '/admin', badge: true },
     { id: 'support', label: 'Support', href: '/admin/support', badge: true },
   ] },
-  { label: 'Content', items: [
-    { id: 'places', label: 'Places', href: '/admin/places' },
-    { id: 'facts', label: 'Facts', href: '/admin/facts' },
+  { label: 'Inhalte', items: [
+    { id: 'places', label: 'Orte', href: '/admin/places' },
+    { id: 'facts', label: 'Fakten', href: '/admin/facts' },
     { id: 'events', label: 'Events', href: '/admin/events' },
   ] },
-  { label: 'Insights', items: [
-    { id: 'analytics', label: 'Analytics', href: '/admin/analytics' },
+  { label: 'Einblicke', items: [
+    { id: 'analytics', label: 'Auswertung', href: '/admin/analytics' },
     { id: 'finance', label: 'Finanzen', href: '/admin/finance' },
   ] },
-  { label: 'System', items: [{ id: 'storage', label: 'Storage', href: '/admin/storage' }] },
+  { label: 'System', items: [{ id: 'storage', label: 'Speicher', href: '/admin/storage' }] },
 ];
 ---
 <nav class="sb" id="admin-nav" aria-label="Admin" data-sidebar>
@@ -49,12 +52,12 @@ const GROUPS: { label: string; items: { id: NavId; label: string; href: string; 
   </div>
 
   <div class="sb-env">
-    <div class="sb-seg" role="radiogroup" aria-label="Database">
-      <button type="button" role="radio" data-env="prod"><span class="dot"></span>PROD</button>
-      <button type="button" role="radio" data-env="test"><span class="dot"></span>TEST</button>
+    <div class="sb-seg" role="radiogroup" aria-label="Datenbank">
+      <button type="button" role="radio" data-env="prod"><span class="dot"></span>Live</button>
+      <button type="button" role="radio" data-env="test"><span class="dot"></span>Test</button>
     </div>
-    <p class="sb-note sb-note-prod">Live data. Changes reach every user.</p>
-    <p class="sb-note sb-note-test">Test data. Safe to try things.</p>
+    <p class="sb-note sb-note-prod">{liveNote}</p>
+    <p class="sb-note sb-note-test">Testdaten. Hier kannst du gefahrlos ausprobieren.</p>
   </div>
 
   {GROUPS.map((g) => (
@@ -78,7 +81,7 @@ const GROUPS: { label: string; items: { id: NavId; label: string; href: string; 
       <span class="sb-name" data-user-name></span>
       <span class="sb-role">Admin</span>
     </span>
-    <button type="button" class="sb-signout" data-signout>Sign out</button>
+    <button type="button" class="sb-signout" data-signout>Abmelden</button>
   </div>
 </nav>
 {/* The last inbox counts of this database (kept by lib/admin.ts navBadges), painted before the first frame like the PROD / TEST label. initAdmin refreshes them. A blocking file right after the nav: the CSP allows no inline scripts. */}
@@ -100,7 +103,7 @@ const GROUPS: { label: string; items: { id: NavId; label: string; href: string; 
   .sb-seg button {
     flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
     padding: 7px 0; border: 0; border-radius: 9px; cursor: pointer; background: transparent;
-    font: 700 12px/1.4 var(--font-sans); letter-spacing: .6px; color: var(--fg3);
+    font: 700 13px/1.4 var(--font-sans); color: var(--fg3);
   }
   .sb-seg .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fg2); }
   .sb-seg [data-env="prod"] .dot { background: var(--action); }

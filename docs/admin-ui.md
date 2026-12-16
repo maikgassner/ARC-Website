@@ -45,15 +45,24 @@ hours),
 `--chartNone` for none / too few, `--chartGrid` for grid lines. Text in a
 chart is always in text colours. Pass the drawing `width` close to the card's
 real width so axis text stays about 11 px.
+`lineChart()` has opt-in options that only Finanzen uses (the other charts
+stay as they were): `evenTicks` (axis 0, 250, 500, 750, 1'000), `between`
+(grey "Verlust" / coral "Gewinn" fill between series 0 and 1), `endLabels`
+(each line named at its right end instead of a legend, `labelColor` per
+series) and `callout` (a pinned box at the break-even crossing).
 
 ## Shell
 
 `<AdminShell title sub active>` gives every page:
 
-- **Sidebar** (240 px): Arc logo, PROD / TEST switch with a note under it
-  ("Live data. Changes reach every user." / "Test data. Safe to try things."),
-  sections Inbox (Moderation, Support), Content (Places, Facts, Events),
-  Insights (Analytics), System (Storage), the signed-in admin and Sign out.
+- **Sidebar** (240 px), labels in German (Maik 2026-12-16, URLs unchanged):
+  Arc logo, the Live / Test switch (the PROD / TEST database) with a note
+  under it ("Echte Daten. Änderungen erreichen alle Nutzer." / "Testdaten.
+  Hier kannst du gefahrlos ausprobieren."). A page can change the Live note
+  with `<AdminShell liveNote>`: Finanzen says "Echte Daten. Die Planung sieht
+  nur das Admin-Team.". Sections Posteingang (Moderation, Support), Inhalte
+  (Orte, Fakten, Events), Einblicke (Auswertung, Finanzen), System
+  (Speicher), the signed-in admin and Abmelden.
   Active item: coral50 fill, coral text. Inbox items have a count badge
   (`data-nav-badge`): Moderation = `moderation.total`, Support =
   `support.total` from `admin_inbox_counts()` (0211, counts only). `initAdmin()`
@@ -70,7 +79,7 @@ real width so axis text stays about 11 px.
   `/admin/reports` only forwards to `/admin/analytics#content` (stage 8).
 - **Page header** with title, sub line and the Refresh button.
 - Login card, status line, lightbox, toast. `initAdmin()` wires all of it.
-- Under 900 px: a top bar (menu button, "Arc ADMIN", PROD / TEST tag) and the
+- Under 900 px: a top bar (menu button, "Arc ADMIN", Live / Test tag) and the
   sidebar opens as a drawer (scrim, Escape and links close it). No horizontal
   scroll at 390 px.
 

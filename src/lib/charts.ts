@@ -67,7 +67,8 @@ const niceMax = (v: number) => {
 };
 
 // ── line chart (time series) ─────────────────────────────────────────
-type Series = { name: string; color: string; values: number[]; area?: boolean };
+// labelColor: the name's colour in endLabels (a text token, never the line's).
+type Series = { name: string; color: string; values: number[]; area?: boolean; labelColor?: string };
 type Marker = { at: string; label: string; kind?: string };
 // crossing: where series 0 first rises above series 1 (revenue over costs),
 // marked with a dashed line, a dot and this label (the finance break-even).
@@ -77,21 +78,77 @@ type Marker = { at: string; label: string; kind?: string };
 // after it dashed (actual before, plan after).
 // tipRows: the tooltip rows of a point (default: one row per series).
 // showLabel: which x labels to draw (default: evenly spaced by width).
-export function lineChart(opts: { labels: string[]; iso?: string[]; series: Series[]; markers?: Marker[]; height?: number; width?: number; fmt?: (v: number) => string; tipLabel?: (i: number) => string; crossing?: string; crossingAt?: number; now?: { index: number; label: string }; tipRows?: (i: number) => (string | [string, string])[]; showLabel?: (i: number) => boolean }): SVGSVGElement {
-  const W = opts.width ?? 760, H = opts.height ?? 220, L = 36, R = 16, T = 14, B = 26;
+// Finance options (other charts leave them out and stay as they were):
+// evenTicks: grid steps of 1, 2, 2.5 or 5 x 10^k, so the axis reads
+// 0, 250, 500, 750, 1'000 (never 625). between: fills the space between
+// series 0 and 1, `below` where series 0 is under series 1 (loss), `above`
+// where it is over (profit), each with a label at its widest point.
+// endLabels: each line named at its right end with its last value, instead
+// of a legend. callout: a pinned box at the crossing (title + rows), in
+// place of the crossing label.
+type Fill = { color: string; opacity: number; label?: string; labelColor?: string };
+export function lineChart(opts: { labels: string[]; iso?: string[]; series: Series[]; markers?: Marker[]; height?: number; width?: number; fmt?: (v: number) => string; tipLabel?: (i: number) => string; crossing?: string; crossingAt?: number; now?: { index: number; label: string }; tipRows?: (i: number) => (string | [string, string])[]; showLabel?: (i: number) => boolean; evenTicks?: boolean; between?: { below: Fill; above: Fill }; endLabels?: boolean; callout?: { title: string; rows: { label: string; value: string; accent?: boolean }[] } }): SVGSVGElement {
+  const W = opts.width ?? 760, H = opts.height ?? 220, L = opts.evenTicks ? 44 : 36, R = opts.endLabels ? 78 : 16, T = 14, B = 26;
   const n = opts.labels.length;
   const all = opts.series.flatMap((x) => x.values);
   let max = niceMax(Math.max(1, ...all));
   // Counts (people, sessions) with a small maximum: four grid steps of 0.25
   // would read "0, 0, 1, 1, 1". Keep the steps whole numbers.
   if (all.every(Number.isInteger) && max < 20 && max % 4) max = Math.ceil(max / 4) * 4;
+  let ticks = 4;
+  if (opts.evenTicks) {
+    const top = Math.max(1, ...all);
+    const p = 10 ** Math.floor(Math.log10(top / 4));
+    const stepV = [1, 2, 2.5, 5, 10].map((m) => m * p).find((m) => m * 4 >= top) ?? top / 4;
+    ticks = Math.max(1, Math.ceil(top / stepV));
+    max = ticks * stepV;
+  }
   const x = (i: number) => L + (n <= 1 ? 0 : (i / (n - 1)) * (W - L - R));
   const y = (v: number) => T + (1 - v / max) * (H - T - B);
   const fmt = opts.fmt ?? ((v: number) => compact(v));
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'an-chart', role: 'img' });
-  for (let k = 0; k <= 4; k++) {
-    const v = (max / 4) * k;
+  for (let k = 0; k <= ticks; k++) {
+    const v = (max / ticks) * k;
     svg.append(s('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: k === 0 ? 'an-base' : 'an-grid' }), s('text', { x: L - 6, y: y(v) + 4, class: 'an-axis', 'text-anchor': 'end' }, fmt(v)));
+  }
+  if (opts.between && opts.series.length >= 2 && n > 1) {
+    const [a, b] = [opts.series[0].values, opts.series[1].values];
+    const paths = { below: '', above: '' };
+    const poly = (side: 'below' | 'above', pts: [number, number][]) => { paths[side] += `M${pts.map(([px, py]) => `${px},${py}`).join('L')}Z`; };
+    for (let i = 0; i < n - 1; i++) {
+      const d0 = (a[i] ?? 0) - (b[i] ?? 0), d1 = (a[i + 1] ?? 0) - (b[i + 1] ?? 0);
+      if (d0 === 0 && d1 === 0) continue;
+      if (d0 * d1 >= 0) {
+        poly(d0 + d1 < 0 ? 'below' : 'above', [[x(i), y(a[i])], [x(i + 1), y(a[i + 1])], [x(i + 1), y(b[i + 1])], [x(i), y(b[i])]]);
+      } else {
+        const t = d0 / (d0 - d1);
+        const cx = x(i) + t * (x(i + 1) - x(i)), cy = y(a[i] + t * (a[i + 1] - a[i]));
+        poly(d0 < 0 ? 'below' : 'above', [[x(i), y(a[i])], [cx, cy], [x(i), y(b[i])]]);
+        poly(d1 < 0 ? 'below' : 'above', [[cx, cy], [x(i + 1), y(a[i + 1])], [x(i + 1), y(b[i + 1])]]);
+      }
+    }
+    for (const side of ['below', 'above'] as const) {
+      const f = opts.between[side];
+      if (!paths[side]) continue;
+      svg.append(s('path', { d: paths[side], fill: f.color, 'fill-opacity': f.opacity, stroke: 'none' }));
+      if (!f.label) continue;
+      // The label where the gap is widest, when there is room for it.
+      // Of the points at least 70 % as wide as the widest, the middle one,
+      // so the label sits inside the area and not on its edge.
+      const gaps = Array.from({ length: n }, (_, i) => {
+        const d = (a[i] ?? 0) - (b[i] ?? 0);
+        return (side === 'below' ? d < 0 : d > 0) ? Math.abs(y(a[i]) - y(b[i])) : 0;
+      });
+      const widest = Math.max(...gaps);
+      if (widest < 16) continue;
+      const wide = gaps.map((g, i) => (g >= widest * 0.7 ? i : -1)).filter((i) => i >= 0);
+      const best = wide[Math.floor(wide.length / 2)];
+      const nearEnd = x(best) > W - R - 40, nearStart = x(best) < L + 40;
+      svg.append(s('text', {
+        x: x(best) + (nearEnd ? -6 : nearStart ? 6 : 0), y: (y(a[best]) + y(b[best])) / 2 + 4, class: 'an-axis', 'font-weight': 600,
+        'text-anchor': nearEnd ? 'end' : nearStart ? 'start' : 'middle', fill: f.labelColor,
+      }, f.label));
+    }
   }
   const step = Math.max(1, Math.ceil(n / Math.max(3, Math.min(8, Math.floor(W / 100)))));
   const showLabel = opts.showLabel ?? ((i: number) => (i % step === 0 && n - 1 - i >= step * 0.6) || i === n - 1);
@@ -126,6 +183,17 @@ export function lineChart(opts: { labels: string[]; iso?: string[]; series: Seri
     const last = se.values.length - 1;
     if (last >= 0) svg.append(s('circle', { cx: x(last), cy: y(se.values[last]), r: 4, fill: se.color, stroke: 'var(--surface)', 'stroke-width': 2 }));
   }
+  if (opts.endLabels && n > 0) {
+    // Name and last value right of each line's end, pushed apart when close.
+    const ends = opts.series.map((se) => ({ se, py: y(se.values[n - 1] ?? 0) })).sort((p, q) => p.py - q.py);
+    for (let k = 1; k < ends.length; k++) if (ends[k].py - ends[k - 1].py < 30) ends[k].py = ends[k - 1].py + 30;
+    for (const { se, py } of ends) {
+      const top = Math.min(Math.max(py, T + 4), H - B - 18);
+      svg.append(s('text', { x: x(n - 1) + 8, y: top, class: 'an-axis' },
+        s('tspan', { 'font-weight': 700, fill: se.labelColor ?? 'var(--fg)' }, se.name),
+        s('tspan', { x: x(n - 1) + 8, dy: 14 }, fmt(se.values[n - 1] ?? 0))));
+    }
+  }
   if (opts.crossing && opts.series.length >= 2) {
     const [a, b] = [opts.series[0].values, opts.series[1].values];
     const only = opts.crossingAt;
@@ -141,8 +209,23 @@ export function lineChart(opts: { labels: string[]; iso?: string[]; series: Seri
       const pv = i === 0 ? a[0] : (a[i - 1] ?? 0) + t * ((a[i] ?? 0) - (a[i - 1] ?? 0));
       svg.append(
         s('line', { x1: px, x2: px, y1: T, y2: H - B, stroke: 'var(--fg2)', 'stroke-width': 1, 'stroke-dasharray': '4 4' }),
-        s('circle', { cx: px, cy: y(pv), r: 5, fill: 'var(--surface)', stroke: 'var(--fg)', 'stroke-width': 2 }),
-        s('text', { x: px + (px > W - 120 ? -8 : 8), y: T + 10, class: 'an-axis', 'text-anchor': px > W - 120 ? 'end' : 'start', 'font-weight': 700 }, opts.crossing));
+        s('circle', { cx: px, cy: y(pv), r: 5, fill: 'var(--surface)', stroke: 'var(--fg)', 'stroke-width': 2 }));
+      if (!opts.callout) {
+        svg.append(s('text', { x: px + (px > W - 120 ? -8 : 8), y: T + 10, class: 'an-axis', 'text-anchor': px > W - 120 ? 'end' : 'start', 'font-weight': 700 }, opts.crossing));
+      } else {
+        // A pinned box like the tooltip, left of the point (right when there
+        // is no room), above it, kept inside the plot.
+        const c = opts.callout, bw = 168, bh = 30 + c.rows.length * 15;
+        const bx = px - bw - 14 >= L ? px - bw - 14 : Math.min(px + 14, W - bw - 2);
+        const by = Math.max(T, Math.min(y(pv) - bh - 10, H - B - bh));
+        svg.append(s('g', { class: 'an-callout' },
+          s('rect', { x: bx, y: by, width: bw, height: bh, rx: 8 }),
+          s('text', { x: bx + 10, y: by + 18, class: 'an-callout-head' }, c.title),
+          ...c.rows.flatMap((r, k) => [
+            s('text', { x: bx + 10, y: by + 36 + k * 15, class: 'an-axis' }, r.label),
+            s('text', { x: bx + bw - 10, y: by + 36 + k * 15, class: `an-callout-val${r.accent ? ' accent' : ''}`, 'text-anchor': 'end' }, r.value),
+          ])));
+      }
       break;
     }
   }

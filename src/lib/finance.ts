@@ -46,9 +46,9 @@ export const DEFAULT_GLOBALS: Globals = {
 const DEFAULT_COSTS: [string, number, number][] = [
   ['Supabase Pro', 270, 400],
   ['Wetterdaten Open-Meteo', 360, 600],
-  ['KI (Scans, Edit logbook)', 250, 600],
+  ['KI (Scans, Logbuch bearbeiten)', 250, 600],
   ['Expo Builds', 200, 200],
-  ['Apple / Google Entwicklerkonto', 110, 90],
+  ['Apple- und Google-Entwicklerkonto', 110, 90],
   ['Website und Domain', 100, 100],
   ['Treuhand und Buchhaltung', 1500, 2000],
   ['Anwalt', 0, 0],
@@ -247,4 +247,51 @@ export function addEarlierYear(plan: Plan): Plan {
     years: [{ ...(first ?? { active: 0, payShare: 0, monthlyShare: 0 }), year: prev }, ...plan.years],
     costs: plan.costs.map((c) => ({ ...c, amounts: { ...c.amounts, [prev]: first ? c.amounts[first.year] ?? 0 : 0 } })),
   };
+}
+
+// What is lost before the break-even: the sum of (costs - revenue) over the
+// plan months before it that end in the minus. Without a break-even, every
+// plan month in the minus. Months outside the plan have no cost lines and
+// are left out (the page warns when the first real year is missing).
+export function lossBeforeBreakEven(months: MonthResult[]): number {
+  const be = breakEvenIndex(months);
+  const upTo = be < 0 ? months.length : be;
+  let loss = 0;
+  for (let i = 0; i < upTo; i++) if (months[i].inPlan && months[i].before < 0) loss -= months[i].before;
+  return loss;
+}
+
+// The cost lines of one plan year added up (without store fees and taxes).
+export const costLinesOfYear = (plan: Plan, year: number) => plan.costs.reduce((s, c) => s + (c.amounts[year] ?? 0), 0);
+
+// How many values differ between two plans, for "2 Änderungen". A year or a
+// cost line added or removed is one change, every other differing value one.
+// Cost lines have no id: matched by name first, the rest by position.
+export function countChanges(from: Plan, to: Plan): number {
+  let n = 0;
+  const fy = new Map(from.years.map((y) => [y.year, y]));
+  const ty = new Map(to.years.map((y) => [y.year, y]));
+  const common: number[] = [];
+  for (const [year, a] of fy) {
+    const b = ty.get(year);
+    if (!b) { n++; continue; }
+    common.push(year);
+    for (const k of ['active', 'payShare', 'monthlyShare'] as const) if (a[k] !== b[k]) n++;
+  }
+  for (const year of ty.keys()) if (!fy.has(year)) n++;
+  for (const k of Object.keys(from.globals) as (keyof Globals)[]) if (from.globals[k] !== to.globals[k]) n++;
+  const left = from.costs.map((c, i) => ({ c, i }));
+  const right = to.costs.map((c, i) => ({ c, i }));
+  const pairs: [CostLine, CostLine][] = [];
+  for (const r of [...right]) {
+    const k = left.findIndex((l) => l.c.name === r.c.name);
+    if (k >= 0) { pairs.push([left[k].c, r.c]); left.splice(k, 1); right.splice(right.indexOf(r), 1); }
+  }
+  while (left.length && right.length) pairs.push([left.shift()!.c, right.shift()!.c]);
+  n += left.length + right.length;
+  for (const [a, b] of pairs) {
+    if (a.name !== b.name) n++;
+    for (const year of common) if ((a.amounts[year] ?? 0) !== (b.amounts[year] ?? 0)) n++;
+  }
+  return n;
 }

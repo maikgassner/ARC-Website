@@ -448,6 +448,11 @@ a.a-tr:hover, .a-tr[role="button"]:hover { background: var(--bg); }
 .an-marker line { stroke: var(--fg3); stroke-width: 1; stroke-dasharray: 3 3; }
 .an-marker circle { fill: var(--fg2); stroke: var(--surface); stroke-width: 2; cursor: help; }
 .an-marker.note circle { fill: var(--chartSeries2); }
+/* Pinned box at the finance break-even (lineChart callout). */
+.an-callout rect { fill: var(--surface); stroke: var(--border); stroke-width: 1; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .08)); }
+.an-callout-head { fill: var(--fg); font: 700 11px var(--font-sans); }
+.an-callout-val { fill: var(--fg); font: 600 11px var(--font-sans); font-variant-numeric: tabular-nums; }
+.an-callout-val.accent { fill: var(--accentText); font-weight: 700; }
 .an-click { cursor: pointer; }
 .an-legend { display: flex; flex-wrap: wrap; gap: var(--s4); font-size: 12px; color: var(--fg2); }
 .an-legend span { display: inline-flex; align-items: center; gap: 6px; }

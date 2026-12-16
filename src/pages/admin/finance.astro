@@ -2,62 +2,124 @@
 // Finanzen (Maik 2026-12-16): a finance plan with the live user numbers,
 // month by month. Data: admin_finance_stats() (ARC migrations 0226, all
 // months since the first registration with 0227) and the table
-// admin_finance_plan (0226), admins only. The model and
-// the defaults live in lib/finance.ts. German copy on purpose (Maik's own
-// planning page), Swiss "ss", numbers as 3'550.
+// admin_finance_plan (0226), admins only. The model and the defaults live
+// in lib/finance.ts. German copy on purpose (Maik's own planning page),
+// Swiss "ss", numbers as 3'550.
+// Layout after Maik's redesign mockup (2026-12-16): the answer first (Auf
+// einen Blick), a warning when the first real year is not planned, one
+// chart with Ist / Plan / Alles, today's numbers, then the planning. Prices
+// and deductions and the yearly result sit collapsed under the planning.
 import AdminShell from '../../layouts/AdminShell.astro';
 ---
-<AdminShell title="Finanzen" sub="Umsatz, Kosten und ab wann Arc etwas abwirft, mit den echten Nutzerzahlen von heute." active="finance">
+<AdminShell title="Finanzen" sub="Was Arc kostet, was es einbringt und ab wann es sich trägt." active="finance" liveNote="Echte Daten. Die Planung sieht nur das Admin-Team.">
+  <span slot="actions" class="fi-stand" data-fi-stand hidden></span>
   <div class="fi" data-finance></div>
 </AdminShell>
 
 <style>
   .fi { display: flex; flex-direction: column; gap: var(--s4); }
+  :global(.fi-stand) { font-size: 12px; color: var(--fg3); white-space: nowrap; }
   .fi :global(.fi-hint) { margin: 0; font: var(--text-helper); color: var(--fg3); }
-  .fi :global(.fi-lead) { margin: 0; font-size: 14px; line-height: 1.5; font-weight: 600; color: var(--fg); }
+  .fi :global(.a-tiles) { gap: var(--s2); grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .fi :global(.a-tile) { box-shadow: none; background: var(--surface2); }
+  .fi :global(.a-tile.coral) { background: var(--coral50); }
+  .fi :global(.fi-chart-head) { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s3); }
+
+  /* Section label inside the planning card (NUTZER, KOSTEN PRO JAHR). */
+  .fi :global(.fi-section) { margin: var(--s2) 0 0; font: var(--text-tile-label); letter-spacing: .8px; text-transform: uppercase; color: var(--fg3); }
+
+  /* Planning tables: label column, then narrow year columns close to it
+     (not stretched to the far right), a last narrow column for the trash
+     icon. Scroll inside the card when narrow. */
+  .fi :global(.fi-scroll) { overflow-x: auto; margin: 0 calc(-1 * var(--s5)); padding: 0 var(--s5); }
+  .fi :global(.fi-table) { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .fi :global(.fi-table.wide) { width: 100%; }
+  .fi :global(.fi-table th) { padding: 0 var(--s3) var(--s2); font: var(--text-tile-label); letter-spacing: .8px; text-transform: uppercase; color: var(--fg3); text-align: right; white-space: nowrap; vertical-align: bottom; border-bottom: 1px solid var(--border); }
+  .fi :global(.fi-table th:first-child), .fi :global(.fi-table td:first-child) { text-align: left; padding-left: var(--s2); position: sticky; left: 0; background: var(--surface); z-index: 1; }
+  .fi :global(.fi-table td) { padding: var(--s2) var(--s3); border-top: 1px solid var(--hairline); text-align: right; white-space: nowrap; color: var(--ink700); }
+  .fi :global(.fi-table tbody tr:first-child td) { border-top: 0; }
+  .fi :global(.fi-plan td:first-child) { width: 300px; min-width: 200px; white-space: normal; font-weight: 600; color: var(--fg); }
+  .fi :global(.fi-plan th:not(:first-child):not(.fi-del-col)) { min-width: 128px; }
+  .fi :global(.fi-plan tbody tr:hover td) { background: var(--surface2); }
+  .fi :global(.fi-plan tr.fi-computed td) { color: var(--fg2); font-weight: 500; }
+  .fi :global(.fi-plan tr.fi-computed td:not(:first-child)) { padding-right: calc(var(--s3) + 14px); font-weight: 600; color: var(--fg); }
+  .fi :global(.fi-plan tr.fi-total td) { border-top: 1.5px solid var(--border); font-weight: 700; color: var(--fg); }
+  .fi :global(.fi-plan tr.fi-total td:not(:first-child)) { padding-right: calc(var(--s3) + 10px); }
+  .fi :global(.fi-unit-text) { margin-left: 4px; font-size: 11px; font-weight: 500; color: var(--fg3); }
+  .fi :global(.fi-ist) { color: var(--fg3); font-weight: 600; padding-right: calc(var(--s3) + 14px) !important; }
+  .fi :global(.fi-yearhead) { display: inline-flex; align-items: center; gap: var(--s1); justify-content: flex-end; }
+  .fi :global(.fi-del-col) { width: 40px; padding: 0 !important; }
+
+  /* Number field: grey tile, unit inside on the right, no spin buttons
+     (type text). The :not()s only lift the rule above the shell's legacy
+     ".admin input" one. */
+  .fi :global(.fi-field) { display: inline-flex; align-items: center; gap: 4px; width: 112px; box-sizing: border-box; padding: 0 10px; border-radius: var(--radius-xs); background: var(--surface2); box-shadow: inset 0 0 0 1px var(--hairline); }
+  .fi :global(.fi-field:focus-within) { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--focus); }
+  .fi :global(.fi-field .fi-unit) { flex: none; font-size: 11px; font-weight: 500; color: var(--fg3); }
+  :global(html.arc-admin) .fi :global(.fi-field input:focus-visible), :global(html.arc-admin) .fi :global(input.fi-name:focus-visible) { outline: none; }
+  .fi :global(input.fi-in:not([type="checkbox"]):not([type="radio"]):not([type="file"])) {
+    all: unset; box-sizing: border-box; flex: 1; min-width: 0; width: 100%; padding: 7px 0;
+    color: var(--fg); font: 600 14px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; text-align: right;
+  }
+  /* The cost name reads as plain text until it has focus. */
+  .fi :global(input.fi-in.fi-name:not([type="checkbox"]):not([type="radio"]):not([type="file"])) {
+    text-align: left; padding: 6px var(--s2); margin-left: calc(-1 * var(--s2)); width: calc(100% + var(--s2)); border-radius: var(--radius-xs); cursor: text;
+  }
+  .fi :global(input.fi-in.fi-name:hover:not([type="checkbox"]):not([type="radio"]):not([type="file"])) { box-shadow: inset 0 0 0 1px var(--hairline); }
+  .fi :global(input.fi-in.fi-name:focus:not([type="checkbox"]):not([type="radio"]):not([type="file"])) { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--focus); }
+  .fi :global(input.fi-in.fi-name::placeholder) { color: var(--ink400); }
+
+  /* Trash: only on row hover or focus, always on touch screens. */
+  .fi :global(.fi-del) { display: grid; place-items: center; width: 32px; height: 32px; margin: 0 auto; border: 0; border-radius: var(--radius-xs); background: none; color: var(--dangerFg); cursor: pointer; opacity: 0; }
+  .fi :global(tr:hover .fi-del), .fi :global(tr:focus-within .fi-del) { opacity: 1; }
+  .fi :global(.fi-del:hover) { background: var(--coral50); }
+  @media (hover: none) { .fi :global(.fi-del) { opacity: 1; } }
+
+  /* ··· next to a year: a small menu with the allowed year actions. */
+  .fi :global(.fi-dots) { border: 0; background: none; cursor: pointer; padding: 2px 6px; border-radius: 6px; color: var(--fg3); font: 700 13px/1 var(--font-sans); letter-spacing: 1px; }
+  .fi :global(.fi-dots:hover), .fi :global(.fi-dots[aria-expanded="true"]) { background: var(--ink100); color: var(--fg); }
+  :global(.fi-menu) { position: fixed; z-index: 80; min-width: 200px; padding: var(--s1); display: flex; flex-direction: column; background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); }
+  :global(.fi-menu button) { border: 0; background: none; text-align: left; cursor: pointer; padding: var(--s2) var(--s3); border-radius: var(--radius-xs); font: 600 14px/1.4 var(--font-sans); color: var(--fg); }
+  :global(.fi-menu button:hover), :global(.fi-menu button:focus-visible) { background: var(--surface2); }
+  :global(.fi-menu button.danger) { color: var(--dangerFg); }
+
+  .fi :global(.fi-actions) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+  .fi :global(.fi-actions .a-btn.secondary) { border-radius: var(--radius-pill); }
+
+  /* Collapsed sections under the planning (Preise und Abzüge, Ergebnis). */
+  .fi :global(details.fi-more) { border-top: 1px solid var(--hairline); padding-top: var(--s3); }
+  .fi :global(details.fi-more > summary) { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--s2); font: var(--text-list-title); color: var(--fg); }
+  .fi :global(details.fi-more > summary::-webkit-details-marker) { display: none; }
+  .fi :global(details.fi-more > summary::before) { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--fg3); border-bottom: 2px solid var(--fg3); transform: rotate(-45deg); transition: transform .15s; margin-right: 2px; }
+  .fi :global(details.fi-more[open] > summary::before) { transform: rotate(45deg); }
+  .fi :global(details.fi-more > summary small) { font: var(--text-helper); color: var(--fg3); }
+  .fi :global(.fi-more-body) { display: flex; flex-direction: column; gap: var(--s3); padding-top: var(--s3); }
   .fi :global(.fi-globals) { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--s2); }
   .fi :global(.fi-globals .a-field-label) { display: flex; align-items: center; gap: 6px; }
 
-  /* Year tables: one column per year, scroll inside the card when narrow. */
-  .fi :global(.fi-scroll) { overflow-x: auto; margin: 0 calc(-1 * var(--s5)); padding: 0 var(--s5); }
-  .fi :global(.fi-table) { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .fi :global(.fi-table th) { padding: 0 var(--s2) var(--s2); font: var(--text-tile-label); letter-spacing: .8px; text-transform: uppercase; color: var(--fg3); text-align: right; white-space: nowrap; vertical-align: bottom; }
-  .fi :global(.fi-table th:first-child), .fi :global(.fi-table td:first-child) { text-align: left; padding-left: 0; position: sticky; left: 0; background: var(--surface); z-index: 1; }
-  .fi :global(.fi-table td) { padding: 7px var(--s2); border-top: 1px solid var(--hairline); text-align: right; white-space: nowrap; color: var(--ink700); }
-  .fi :global(.fi-table td:first-child) { min-width: 190px; max-width: 280px; white-space: normal; font-weight: 600; color: var(--fg); }
-  .fi :global(.fi-table .fi-label) { display: inline-flex; align-items: center; gap: 6px; }
-  .fi :global(.fi-table tr.fi-group td) { padding-top: var(--s4); font: var(--text-tile-label); letter-spacing: .8px; text-transform: uppercase; color: var(--fg3); border-top: 0; }
-  .fi :global(.fi-table tr.fi-sum td) { font-weight: 700; color: var(--fg); border-top: 1.5px solid var(--border); }
-  .fi :global(.fi-table tr.fi-sub td:first-child) { font-weight: 500; color: var(--fg2); }
-  .fi :global(.fi-table tr td.fi-pos) { color: var(--green700); }
-  .fi :global(.fi-table tr td.fi-neg) { color: var(--dangerFg); }
-  .fi :global(.fi-yearhead) { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-  .fi :global(.fi-yearhead .a-link-btn) { font: 600 12px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; }
-  .fi :global(.fi-namecell .a-link-btn) { font-size: 12px; flex-shrink: 0; }
+  /* Yearly result table (collapsed). */
+  .fi :global(.fi-result td:first-child) { min-width: 190px; max-width: 280px; white-space: normal; font-weight: 600; color: var(--fg); padding-left: 0; }
+  .fi :global(.fi-result th:first-child) { padding-left: 0; }
+  .fi :global(.fi-result td) { padding: 7px var(--s3); font-size: 13px; }
+  .fi :global(.fi-result tbody tr:first-child td) { border-top: 0; }
+  .fi :global(.fi-result tr.fi-sum td) { font-weight: 700; color: var(--fg); border-top: 1.5px solid var(--border); }
+  .fi :global(.fi-result tr.fi-sub td:first-child) { font-weight: 500; color: var(--fg2); }
+  .fi :global(.fi-result td.fi-pos) { color: var(--green700); }
+  .fi :global(.fi-result td.fi-neg) { color: var(--dangerFg); }
+  .fi :global(.fi-label) { display: inline-flex; align-items: center; gap: 6px; }
 
-  /* Inputs inside the tables: small grey tiles, numbers right aligned. The
-     :not()s only lift the rule above the shell's legacy ".admin input" one. */
-  .fi :global(input.fi-in:not([type="checkbox"]):not([type="radio"]):not([type="file"])) {
-    all: unset; box-sizing: border-box; width: 96px; padding: 7px 10px; border-radius: var(--radius-xs);
-    background: var(--surface2); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--fg);
-    font: 600 13px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; text-align: right;
-  }
-  .fi :global(input.fi-in:focus:not([type="checkbox"]):not([type="radio"]):not([type="file"])) { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--focus); }
-  .fi :global(input.fi-in.name:not([type="checkbox"]):not([type="radio"]):not([type="file"])) { width: 100%; min-width: 150px; text-align: left; font-weight: 600; }
-  .fi :global(.fi-namecell) { display: flex; align-items: center; gap: var(--s2); }
-  .fi :global(.fi-actions) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
-  .fi :global(.fi-range) { overflow-x: auto; display: flex; }
-  .fi :global(.fi-range .a-seg) { flex-shrink: 0; }
-  .fi :global(.fi-ist) { color: var(--fg3); font-weight: 600; }
+  /* Save bar: a floating card at the bottom of the content column. */
+  .fi :global(.a-savebar.fi-savebar) { margin: var(--s2) 0 0; bottom: var(--s4); padding: var(--s3) var(--s4) var(--s3) var(--s5); border-top: 0; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-md); }
+  .fi :global(.fi-savebar .a-savebar-status) { color: var(--fg2); }
 </style>
 
 <script>
   import type { SupabaseClient } from '@supabase/supabase-js';
-  import { el, initAdmin, errorText, toast, isMissingFunction } from '../../lib/admin';
+  import { el, initAdmin, errorText, toast, isMissingFunction, svgIcon } from '../../lib/admin';
   import { statTile, tileRow, card, button, banner, loadingState, errorState, fieldTile, infoDot, formatNumber, inlineEmpty, saveBar, segmented, badge } from '../../lib/adminUi';
   import { lineChart, hideTip } from '../../lib/charts';
   import { demoClient } from '../../lib/demoClient';
-  import { defaultPlan, normalizePlan, calculate, addYear, addEarlierYear, breakEvenIndex, monthIndex, type Plan, type Globals, type YearResult, type MonthResult, type Actuals } from '../../lib/finance';
+  import { defaultPlan, normalizePlan, calculate, addYear, addEarlierYear, breakEvenIndex, monthIndex, lossBeforeBreakEven, costLinesOfYear, countChanges, type Plan, type Globals, type YearResult, type MonthResult, type Actuals } from '../../lib/finance';
 
   type Stats = {
     registered: number; active_90d: number; paying_yearly: number; paying_monthly: number; granted: number;
@@ -65,38 +127,46 @@ import AdminShell from '../../layouts/AdminShell.astro';
   };
 
   const root = document.querySelector('[data-finance]') as HTMLElement;
+  const standEl = document.querySelector('[data-fi-stand]') as HTMLElement | null;
   let sb: SupabaseClient;
   let stats: Stats | null = null;
   let plan: Plan = defaultPlan();
-  let savedJson = '';            // the plan as last loaded or saved ('' = nothing saved yet)
+  let baseline: Plan = defaultPlan();  // the plan as last loaded or saved (the defaults when nothing is saved)
+  let savedJson = '';                  // '' = nothing saved yet
   let savedAt: string | null = null;
-  let canSave = true;            // false while 0226 is missing on this database
+  let canSave = true;                  // false while 0226 is missing on this database
   let saving = false;
+  let confirmDiscard = false;
 
   // ---------- Formatting ----------
   const MINUS = '−';
   const chf = (v: number) => `${v < 0 ? MINUS : ''}${formatNumber(Math.abs(Math.round(v)))}`;
-  const chfLong = (v: number) => `CHF ${chf(v)}`;
-  const axisChf = (v: number) => (Math.abs(v) >= 1000 ? `${v < 0 ? MINUS : ''}${formatNumber(Math.abs(v) / 1000, 1)}K` : chf(v));
+  const chfLong = (v: number) => `${chf(v)} CHF`;
+  const signed = (v: number) => `${Math.round(v) > 0 ? '+' : ''}${chf(v)} CHF`;
   const signClass = (v: number) => (Math.round(v) > 0 ? 'fi-pos' : Math.round(v) < 0 ? 'fi-neg' : '');
-  const parse = (s: string) => { const n = Number(s.replace(/['\s]/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
-  const dateText = (iso: string) => new Date(iso).toLocaleString('de-CH', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  // "2'500", "2’500", "2 500", "8,5" all read as numbers.
+  const parse = (s: string) => { const n = Number(s.replace(/['’\s]/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
   const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
   const MONTHS_SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
   const monthNo = (ym: string) => Number(ym.slice(5, 7)) - 1;
   const monthLabel = (ym: string) => `${MONTHS_SHORT[monthNo(ym)]} ${ym.slice(2, 4)}`;   // "Jan 27"
   const monthLong = (ym: string) => `${MONTHS[monthNo(ym)]} ${ym.slice(0, 4)}`;           // "Januar 2027"
+  const monthMid = (ym: string) => `${MONTHS_SHORT[monthNo(ym)]} ${ym.slice(0, 4)}`;      // "Mär 2028"
+  const two = (n: number) => String(n).padStart(2, '0');
+  const dateText = (iso: string) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`; };
 
   // The current month in the browser's time, 'YYYY-MM'.
   const today = new Date();
-  const NOW = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  const NOW = `${today.getFullYear()}-${two(today.getMonth() + 1)}`;
   const NOW_IDX = monthIndex(NOW);
   const NOW_YEAR = today.getFullYear();
   // A year whose user numbers are all real: before this year, or this year
   // once December is here (nothing left to plan).
   const isIstYear = (year: number) => year < NOW_YEAR || (year === NOW_YEAR && today.getMonth() === 11);
 
-  const dirty = () => JSON.stringify(plan) !== savedJson;
+  // Changed values since the last load or save. A JSON difference the count
+  // misses (e.g. two cost lines swapped) still counts as one.
+  const changes = () => { const n = countChanges(baseline, plan); return n || (JSON.stringify(plan) === JSON.stringify(baseline) ? 0 : 1); };
   const takenToday = () => stats?.early_bird_taken ?? 0;
   const actuals = (): Actuals => ({
     now: NOW,
@@ -110,107 +180,150 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const m = stats?.monthly ?? [];
     return m.length ? Math.min(NOW_YEAR, Number(m[0].month.slice(0, 4))) : NOW_YEAR;
   };
+  // The year missing in front of the plan while real data goes back further.
+  const missingYear = () => { const first = plan.years[0]?.year; return first !== undefined && first > firstDataYear() ? first - 1 : null; };
 
-  // ---------- Range chips over the chart ----------
-  type Range = 'm3' | 'm6' | 'm12' | 'ytd' | 'year' | 'y5' | 'all';
-  const RANGES: { value: Range; label: string }[] = [
-    { value: 'm3', label: '3 Monate' }, { value: 'm6', label: '6 Monate' }, { value: 'm12', label: '12 Monate' },
-    { value: 'ytd', label: 'YTD' }, { value: 'year', label: 'Dieses Jahr' }, { value: 'y5', label: '5 Jahre' }, { value: 'all', label: 'Alles' },
-  ];
+  // ---------- Range over the chart: Ist / Plan / Alles ----------
+  // Three options instead of seven chips (Maik 2026-12-16, Hick's law).
+  type Range = 'ist' | 'plan' | 'all';
+  const RANGES: { value: Range; label: string }[] = [{ value: 'ist', label: 'Ist' }, { value: 'plan', label: 'Plan' }, { value: 'all', label: 'Alles' }];
   const RANGE_KEY = 'arc-admin-finance-range';
-  let range: Range = 'year';
+  let range: Range = 'all';
   try {
     const stored = localStorage.getItem(RANGE_KEY);
-    if (RANGES.some((r) => r.value === stored)) range = stored as Range;
-  } catch { /* no storage (private window): the default "Dieses Jahr" stays */ }
-  const rangeBox = el('div', { class: 'fi-range' }, segmented({
+    // Older saved values (3 Monate, YTD, …) start on Alles.
+    if (stored === 'ist' || stored === 'plan') range = stored;
+  } catch { /* no storage (private window): Alles stays */ }
+  const rangeBox = segmented({
     label: 'Zeitraum', value: range, options: RANGES,
     onChange: (v) => {
       range = v;
       try { localStorage.setItem(RANGE_KEY, v); } catch { /* not remembered, the chart still changes */ }
       paintResults();
     },
-  }));
-
-  // [first, last] month index of the chosen range, before clipping to the
-  // months the plan covers.
-  function rangeWindow(lastPlanYear: number): [number, number] {
-    const jan = NOW_YEAR * 12;
-    switch (range) {
-      case 'm3': return [NOW_IDX - 2, NOW_IDX];
-      case 'm6': return [NOW_IDX - 5, NOW_IDX];
-      case 'm12': return [NOW_IDX - 11, NOW_IDX];
-      case 'ytd': return [jan, NOW_IDX];
-      case 'year': return [jan, jan + 11];
-      case 'y5': return [jan, Math.min(jan + 4 * 12 + 11, lastPlanYear * 12 + 11)];
-      case 'all': return [-Infinity, Infinity];
-    }
-  }
+  });
+  // Ist: first real month to today. Plan: today to the end. Alles: both.
+  const rangeWindow = (): [number, number] => (range === 'ist' ? [-Infinity, NOW_IDX] : range === 'plan' ? [NOW_IDX, Infinity] : [-Infinity, Infinity]);
 
   // ---------- Nodes that repaint on every change ----------
+  const glanceBox = el('div', {});
+  const warnBox = el('div', {});
   const chartBox = el('div', { class: 'fi-chart' });
-  const summary = el('p', { class: 'fi-lead' });
   const resultBox = el('div', { class: 'fi-scroll' });
-  const statusText = el('span', { class: 'a-savebar-status', role: 'status' });
-  const saveBtn = button({ label: 'Speichern' }) as HTMLButtonElement;
-  saveBtn.addEventListener('click', () => void save());
-  const planBox = el('div', {});
+  const planBox = el('div', { class: 'fi-planbox', style: 'display:flex;flex-direction:column;gap:var(--s3)' });
+  let livePaint: (() => void)[] = [];   // computed cells in the planning tables (totals, paying users)
 
-  // A number input in a table cell or field tile. onValue gets the parsed number.
-  function numInput(o: { value: number; label: string; step?: string; tile?: boolean; onValue: (v: number) => void }) {
-    const input = el('input', {
-      type: 'number', inputMode: 'decimal', min: '0', step: o.step ?? 'any', value: String(o.value),
-      class: o.tile ? '' : 'fi-in', 'aria-label': o.label,
-    }) as HTMLInputElement;
-    input.addEventListener('input', () => { o.onValue(parse(input.value)); changed(); });
-    return input;
+  // ---------- Save bar ----------
+  const statusText = el('span', { class: 'a-savebar-status', role: 'status' });
+  const saveBtn = button({ label: 'Speichern', onClick: () => void save() }) as HTMLButtonElement;
+  const discardBtn = button({ label: 'Verwerfen', kind: 'ghost', onClick: () => { confirmDiscard = true; paintStatus(); keepBtn.focus(); } }) as HTMLButtonElement;
+  const keepBtn = button({ label: 'Behalten', kind: 'ghost', onClick: () => { confirmDiscard = false; paintStatus(); discardBtn.focus(); } }) as HTMLButtonElement;
+  const reallyBtn = button({ label: 'Ja, verwerfen', kind: 'danger', onClick: () => {
+    confirmDiscard = false;
+    plan = structuredClone(baseline);
+    paintPlan(); changed();
+    toast('Änderungen verworfen');
+  } }) as HTMLButtonElement;
+  const bar = saveBar({ status: statusText, actions: [discardBtn, keepBtn, reallyBtn, saveBtn] });
+  bar.classList.add('fi-savebar');
+
+  function paintStatus() {
+    const n = changes();
+    if (n === 0) confirmDiscard = false;
+    discardBtn.hidden = confirmDiscard || n === 0;
+    keepBtn.hidden = reallyBtn.hidden = !confirmDiscard;
+    saveBtn.hidden = confirmDiscard;
+    const count = `${formatNumber(n)} ${n === 1 ? 'Änderung' : 'Änderungen'}`;
+    if (!canSave) statusText.textContent = 'Speichern geht erst, wenn Migration 0226 auf dieser Datenbank läuft.';
+    else if (saving) statusText.textContent = 'Speichert…';
+    else if (confirmDiscard) statusText.textContent = `${count} verwerfen? ${savedJson ? 'Zurück zum letzten Stand.' : 'Zurück zu den Startwerten.'}`;
+    else if (n > 0) statusText.textContent = `${count}, noch nicht gespeichert`;
+    else statusText.textContent = savedJson ? (savedAt ? `Gespeichert, ${dateText(savedAt)}` : 'Gespeichert') : 'Startwerte, noch nie gespeichert';
+    saveBtn.disabled = !canSave || saving || (n === 0 && !!savedJson);
   }
 
   function changed() {
+    livePaint.forEach((f) => f());
     paintResults();
+    paintWarn();
     paintStatus();
   }
 
-  function paintStatus() {
-    if (!canSave) statusText.textContent = 'Speichern geht erst, wenn Migration 0226 auf dieser Datenbank läuft.';
-    else if (saving) statusText.textContent = 'Speichert…';
-    else if (dirty()) statusText.textContent = savedJson ? 'Ungespeicherte Änderungen' : 'Noch nicht gespeichert';
-    else statusText.textContent = savedAt ? `Gespeichert, ${dateText(savedAt)}` : 'Gespeichert';
-    saveBtn.disabled = !canSave || saving || !dirty();
+  // ---------- Auf einen Blick ----------
+  function paintGlance(all: MonthResult[]) {
+    const be = breakEvenIndex(all);
+    const bm = be >= 0 ? all[be] : null;
+    const lastYear = plan.years[plan.years.length - 1]?.year ?? NOW_YEAR;
+    const inMonths = bm ? monthIndex(bm.month) - NOW_IDX : 0;
+    const beNote = !bm ? `Nicht bis Ende ${lastYear}, laut Plan` : inMonths > 1 ? `in ${inMonths} Monaten, laut Plan` : inMonths === 1 ? 'nächsten Monat, laut Plan' : inMonths === 0 ? 'diesen Monat, laut Plan' : 'erreicht';
+    const firstYear = plan.years[0]?.year ?? NOW_YEAR;
+    const costs = costLinesOfYear(plan, firstYear);
+    // Echte Nutzer: registered accounts without the team and testers (premium
+    // granted by hand or lifetime). Bot accounts are already left out.
+    const real = stats ? Math.max(0, stats.registered - stats.granted) : null;
+    glanceBox.replaceChildren(tileRow(
+      statTile({ label: 'Break-even', value: bm ? monthMid(bm.month) : 'Noch keiner', note: beNote, tone: 'coral' }),
+      statTile({ label: bm ? 'Verlust bis dahin' : 'Verlust bis Planende', value: formatNumber(Math.round(lossBeforeBreakEven(all))), unit: 'CHF', note: 'Summe aller Monate im Minus' }),
+      statTile({ label: `Kosten ${firstYear}`, value: formatNumber(Math.round(costs)), unit: 'CHF', note: `ca. ${formatNumber(Math.round(costs / 12))} CHF pro Monat` }),
+      statTile({ label: 'Echte Nutzer heute', value: real === null ? '–' : real, note: real === null ? 'Zahlen kommen mit Migration 0226' : 'ohne Team und Tester' })));
+  }
+
+  // ---------- Warning: first real year not planned ----------
+  function paintWarn() {
+    const y = missingYear();
+    const first = plan.years[0]?.year;
+    warnBox.replaceChildren(...(y === null || first === undefined ? [] : [banner({
+      title: `${y} fehlt in der Planung`,
+      text: `Ohne die Kosten von ${y} startet der Verlust erst im Januar ${first}. Der Break-even wirkt darum früher, als er ist.`,
+      action: { label: `${y} hinzufügen`, onClick: () => { plan = addEarlierYear(plan); paintPlan(); changed(); } },
+    })]));
+    warnBox.hidden = y === null;
   }
 
   // ---------- Chart + result table ----------
   function paintResults() {
     hideTip();
     const { months: all, years: res } = calculate(plan, actuals());
-    const lastYear = plan.years[plan.years.length - 1]?.year ?? NOW_YEAR;
-    const [wFrom, wTo] = rangeWindow(lastYear);
+    paintGlance(all);
+    const [wFrom, wTo] = rangeWindow();
     const offset = all.length ? monthIndex(all[0].month) : 0;
     const months = all.filter((m) => { const i = monthIndex(m.month); return i >= wFrom && i <= wTo; });
     const first = months.length ? monthIndex(months[0].month) - offset : 0;
     const be = breakEvenIndex(all);
-    const width = Math.max(320, chartBox.clientWidth || root.clientWidth - 40);
+    const width = Math.max(300, chartBox.clientWidth || root.clientWidth - 40);
     // Labels: every month in a short window, else every 2nd, 3rd, 6th or
     // 12th, always on the same months of the year (Jan, Apr, Jul, Okt …).
-    const every = months.length <= 7 ? 1 : months.length <= 13 ? 2 : months.length <= 40 ? 3 : months.length <= 80 ? 6 : 12;
+    // Fewer on a narrow chart: about one label per 56 px.
+    const room = Math.max(2, Math.floor((width - 130) / 56));
+    const every = [1, 2, 3, 6, 12].find((k) => Math.ceil(months.length / k) <= room) ?? 12;
     const costsOf = (m: MonthResult) => m.gross - m.before;
     if (!months.length) {
       chartBox.replaceChildren(inlineEmpty('In diesem Zeitraum gibt es noch keine Monate.', 'Wähle einen anderen Zeitraum oder füge unter Planung ein Jahr hinzu.'));
     } else {
+      const bm = be >= 0 ? all[be] : null;
+      const beAt = be < 0 ? -1 : be - first;
       chartBox.replaceChildren(
         // Two lines: revenue and everything that goes off it, per month.
-        // Where revenue first passes the costs is the break-even (Maik
-        // 2026-12-16). Solid up to this month (actual), dashed after (plan).
+        // Grey between them where it is a loss, coral where it is a profit.
+        // Where revenue first passes the costs is the break-even, with its
+        // numbers pinned. Solid up to this month (Ist), dashed after (Plan).
         lineChart({
-          width, height: 280,
+          width, height: 300,
           labels: months.map((m) => monthLabel(m.month)),
           series: [
-            { name: 'Umsatz', color: 'var(--chartFocus1)', values: months.map((m) => m.gross), area: true },
+            { name: 'Umsatz', color: 'var(--chartFocus1)', labelColor: 'var(--accentText)', values: months.map((m) => m.gross) },
             { name: 'Kosten', color: 'var(--chartFocus2)', values: months.map(costsOf) },
           ],
-          fmt: axisChf,
+          fmt: (v) => formatNumber(Math.round(v)),
+          evenTicks: true,
+          endLabels: true,
+          between: {
+            below: { color: 'var(--ink400)', opacity: 0.22, label: 'Verlust', labelColor: 'var(--fg2)' },
+            above: { color: 'var(--brand)', opacity: 0.4, label: 'Gewinn', labelColor: 'var(--accentText)' },
+          },
           now: { index: NOW_IDX - monthIndex(months[0].month), label: 'Heute' },
-          showLabel: (i) => monthNo(months[i].month) % every === 0,
+          // The last month always, a regular one only with room before it.
+          showLabel: (i) => i === months.length - 1 || (monthNo(months[i].month) % every === 0 && months.length - 1 - i >= every * 0.8),
           tipLabel: (i) => `${monthLong(months[i].month)} · ${months[i].ist ? 'Ist' : 'Plan'}`,
           tipRows: (i) => {
             const m = months[i];
@@ -219,26 +332,19 @@ import AdminShell from '../../layouts/AdminShell.astro';
               ['Zahlend', formatNumber(m.paying)],
               ['Umsatz', chfLong(m.gross)],
               ['Kosten', chfLong(costsOf(m))],
-              ['Bleibt', chfLong(m.before)],
+              ['Bleibt', signed(m.before)],
             ];
           },
           crossing: 'Break-even',
-          crossingAt: be < 0 ? -1 : be - first,
-        }),
-        el('div', { class: 'an-legend' },
-          el('span', {}, el('i', { style: 'background:var(--chartFocus1)' }), 'Umsatz (brutto)'),
-          el('span', {}, el('i', { style: 'background:var(--chartFocus2)' }), 'Kosten (Abzüge und Kostenpunkte)'),
-          el('span', {}, el('i', { style: 'background:var(--fg2)' }), 'Break-even, wo der Umsatz die Kosten überholt'),
-          el('span', {}, el('i', { style: 'background:var(--fg3)' }), 'Heute, danach gestrichelt der Plan')));
+          crossingAt: beAt >= 0 && beAt < months.length ? beAt : -1,
+          // The pinned box needs room: on a phone the dot keeps its label.
+          callout: bm && width >= 520 ? { title: `${monthLong(bm.month)} · Break-even`, rows: [
+            { label: 'Umsatz', value: chfLong(bm.gross) },
+            { label: 'Kosten', value: chfLong(costsOf(bm)) },
+            { label: 'Bleibt', value: signed(bm.before), accent: true },
+          ] } : undefined,
+        }));
     }
-    const bm = be >= 0 ? all[be] : null;
-    const notes: string[] = [];
-    if (range === 'y5' && lastYear < NOW_YEAR + 4) notes.push(`Geplant bis ${lastYear}.`);
-    const unplanned = [...new Set(all.filter((m) => !m.inPlan).map((m) => m.year))];
-    if (unplanned.length) notes.push(`${unplanned.join(', ')} ${unplanned.length > 1 ? 'sind' : 'ist'} nicht in der Planung: dort fehlen die Kosten und der Break-even zählt nicht. Mit Früheres Jahr hinzufügen unter Planung nachtragen.`);
-    summary.replaceChildren(
-      bm ? `Break-even im ${monthLong(bm.month)}: in diesem Monat bleiben vor Steuer erstmals ${chfLong(bm.before)}.` : 'Noch kein Break-even in der Planung.',
-      ...(notes.length ? [el('span', { class: 'fi-hint', style: 'display:block;font-weight:400;margin-top:4px' }, notes.join(' '))] : []));
     resultBox.replaceChildren(resultTable(res));
   }
 
@@ -247,22 +353,22 @@ import AdminShell from '../../layouts/AdminShell.astro';
   }
 
   function resultTable(res: YearResult[]) {
-    type Line = { label: string; info?: string; cls?: string; value: (r: YearResult) => number; money?: boolean; sign?: boolean; count?: boolean };
+    type Line = { label: string; info?: string; cls?: string; value: (r: YearResult) => number; sign?: boolean; count?: boolean };
     const lines: Line[] = [
       { label: 'Zahlende im Schnitt', count: true, value: (r) => r.paying, info: 'Durchschnitt über die Monate des Jahres. Pro Monat: aktive Nutzer mal Anteil zahlend, im laufenden Monat die echten Store-Abos, davor 0, weil es keine Zahlen zu früheren Abos gibt. Team und Tester mit Premium zählen nie mit.' },
-      { label: 'davon Monats-Abos', cls: 'fi-sub', count: true, value: (r) => r.monthly },
-      { label: 'davon Early Bird', cls: 'fi-sub', count: true, value: (r) => r.early, info: 'Im ersten Planjahr bekommen die ersten Jahres-Abos die freien Plätze. Danach verlängern die Early Birds des Vorjahres zum eingestellten Anteil, nie vergebene Plätze gehen an neue Jahres-Abos. Ein Platz bleibt vergeben, auch wenn jemand kündigt.' },
-      { label: 'Umsatz', money: true, value: (r) => r.gross, info: 'Was die Zahlenden im Store bezahlen, mit Mehrwertsteuer. Summe der Monate: Monats-Abos zahlen jeden Monat, ein Jahres-Abo zählt mit einem Zwölftel seines Preises pro Monat.' },
-      { label: `${MINUS} Mehrwertsteuer`, money: true, value: (r) => r.vat, info: 'Netto = Umsatz geteilt durch (1 + Satz). Der Satz ist ein Mix über die Länder, in denen verkauft wird.' },
-      { label: `${MINUS} Apple / Google`, money: true, value: (r) => r.store, info: 'Die Store-Gebühr, gerechnet auf den Betrag ohne Mehrwertsteuer.' },
-      { label: '= Auszahlung', cls: 'fi-sum', money: true, sign: true, value: (r) => r.payout, info: 'Was Apple und Google an Arc überweisen.' },
-      ...plan.costs.map((c, i): Line => ({ label: `${MINUS} ${c.name.trim() || 'Ohne Namen'}`, money: true, value: (r) => r.costs[i] ?? 0 })),
-      { label: `${MINUS} RevenueCat`, money: true, value: (r) => r.revenueCat, info: 'RevenueCat ist gratis, solange der Umsatz eines Monats unter einem Zwölftel der Jahresschwelle bleibt. Darüber kostet es in diesem Monat den eingestellten Prozentsatz vom Umsatz.' },
-      { label: '= Bleibt vor Steuer', cls: 'fi-sum', money: true, sign: true, value: (r) => r.before },
-      { label: `${MINUS} Gewinnsteuer`, money: true, value: (r) => r.tax, info: 'Pro Jahr, nur auf einen positiven Betrag. Ein Verlust kostet keine Steuer. Darum nicht in der Grafik pro Monat.' },
-      { label: '= Bleibt nach Steuer', cls: 'fi-sum', money: true, sign: true, value: (r) => r.after },
+      { label: 'davon Monatsabos', cls: 'fi-sub', count: true, value: (r) => r.monthly },
+      { label: 'davon Early Bird', cls: 'fi-sub', count: true, value: (r) => r.early, info: 'Im ersten Planjahr bekommen die ersten Jahresabos die freien Plätze. Danach verlängern die Early Birds des Vorjahres zum eingestellten Anteil, nie vergebene Plätze gehen an neue Jahresabos. Ein Platz bleibt vergeben, auch wenn jemand kündigt.' },
+      { label: 'Umsatz', value: (r) => r.gross, info: 'Was die Zahlenden im Store bezahlen, mit Mehrwertsteuer. Summe der Monate: Monatsabos zahlen jeden Monat, ein Jahresabo zählt mit einem Zwölftel seines Preises pro Monat.' },
+      { label: `${MINUS} Mehrwertsteuer`, value: (r) => r.vat, info: 'Netto = Umsatz geteilt durch (1 + Satz). Der Satz ist ein Mix über die Länder, in denen verkauft wird.' },
+      { label: `${MINUS} Apple und Google`, value: (r) => r.store, info: 'Die Store-Gebühr, gerechnet auf den Betrag ohne Mehrwertsteuer.' },
+      { label: '= Auszahlung', cls: 'fi-sum', sign: true, value: (r) => r.payout, info: 'Was Apple und Google an Arc überweisen.' },
+      ...plan.costs.map((c, i): Line => ({ label: `${MINUS} ${c.name.trim() || 'Ohne Namen'}`, value: (r) => r.costs[i] ?? 0 })),
+      { label: `${MINUS} RevenueCat`, value: (r) => r.revenueCat, info: 'RevenueCat ist gratis, solange der Umsatz eines Monats unter einem Zwölftel der Jahresschwelle bleibt. Darüber kostet es in diesem Monat den eingestellten Prozentsatz vom Umsatz.' },
+      { label: '= Bleibt vor Steuer', cls: 'fi-sum', sign: true, value: (r) => r.before },
+      { label: `${MINUS} Gewinnsteuer`, value: (r) => r.tax, info: 'Pro Jahr, nur auf einen positiven Betrag. Ein Verlust kostet keine Steuer. Darum nicht im Chart pro Monat.' },
+      { label: '= Bleibt nach Steuer', cls: 'fi-sum', sign: true, value: (r) => r.after },
     ];
-    return el('table', { class: 'fi-table' },
+    return el('table', { class: 'fi-table fi-result wide' },
       el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'CHF pro Jahr' }), ...res.map((r) => el('th', { scope: 'col' }, yearTitle(r.year))))),
       el('tbody', {}, ...lines.map((l) => el('tr', { class: l.cls ?? '' },
         el('td', {}, label(l.label, l.info)),
@@ -272,140 +378,239 @@ import AdminShell from '../../layouts/AdminShell.astro';
         })))));
   }
 
-  // ---------- Planning table (years, cost lines) ----------
-  // "2026" with a small "Ist" under it for a year whose user numbers are
-  // real, "Ist bis Mär" for this year while months are still ahead.
+  // ---------- Planning ----------
+  // "2026" with a small "Ist" for a year whose user numbers are real, "Ist
+  // bis Dez" for this year while months are still ahead.
   function yearTitle(year: number) {
     const tag = isIstYear(year) ? 'Ist' : year === NOW_YEAR ? `Ist bis ${MONTHS_SHORT[today.getMonth()]}` : '';
     return tag ? el('span', { class: 'fi-yearhead' }, String(year), badge(tag)) : String(year);
   }
 
+  // A number field with its unit inside. Formatted with ' on blur, read on
+  // every keystroke (no spin buttons: type text with a decimal keyboard).
+  function numField(o: { value: number; label: string; unit: string; digits?: number; onValue: (v: number) => void }) {
+    const show = (v: number) => formatNumber(v, o.digits ?? 0);
+    const input = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', class: 'fi-in', value: show(o.value), 'aria-label': o.label }) as HTMLInputElement;
+    input.addEventListener('input', () => { o.onValue(Math.max(0, parse(input.value))); changed(); });
+    input.addEventListener('blur', () => { input.value = show(Math.max(0, parse(input.value))); });
+    return el('span', { class: 'fi-field' }, input, el('span', { class: 'fi-unit', 'aria-hidden': 'true', textContent: o.unit }));
+  }
+
+  // ··· menu next to a year (only the actions that are allowed there).
+  let menu: HTMLElement | null = null;
+  let menuBtn: HTMLButtonElement | null = null;
+  function closeMenu(refocus = false) {
+    menu?.remove(); menu = null;
+    menuBtn?.setAttribute('aria-expanded', 'false');
+    if (refocus) menuBtn?.focus();
+    menuBtn = null;
+  }
+  function yearMenu(year: number, actions: { label: string; danger?: boolean; run: () => void }[]) {
+    const btn = el('button', { type: 'button', class: 'fi-dots', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': `Aktionen für ${year}`, textContent: '···' }) as HTMLButtonElement;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (menuBtn === btn) { closeMenu(); return; }
+      closeMenu();
+      menuBtn = btn;
+      btn.setAttribute('aria-expanded', 'true');
+      menu = el('div', { class: 'fi-menu', role: 'menu', 'aria-label': `Aktionen für ${year}` },
+        ...actions.map((a) => el('button', { type: 'button', role: 'menuitem', class: a.danger ? 'danger' : '', textContent: a.label, onclick: () => { closeMenu(); a.run(); } })));
+      document.body.append(menu);
+      const r = btn.getBoundingClientRect();
+      menu.style.top = `${r.bottom + 4}px`;
+      menu.style.left = `${Math.max(8, Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8))}px`;
+      (menu.querySelector('button') as HTMLButtonElement | null)?.focus();
+    });
+    return btn;
+  }
+  document.addEventListener('click', (e) => { if (menu && !menu.contains(e.target as Node)) closeMenu(); });
+  document.addEventListener('keydown', (e) => {
+    if (!menu) return;
+    if (e.key === 'Escape') { closeMenu(true); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('button'));
+      const at = items.indexOf(document.activeElement as HTMLButtonElement);
+      items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+    }
+  });
+  window.addEventListener('resize', () => closeMenu());
+  window.addEventListener('scroll', () => closeMenu(), true);
+
+  const removeYear = (i: number) => {
+    const y = plan.years[i].year;
+    plan = { ...plan, years: plan.years.filter((_, k) => k !== i), costs: plan.costs.map((c) => { const a = { ...c.amounts }; delete a[y]; return { ...c, amounts: a }; }) };
+    paintPlan(); changed();
+  };
+
   // The real user numbers of a past year, read only: active in its last
   // real month, the shares only where today's subscriptions are in it.
-  function istCell(year: number, key: 'active' | 'payShare' | 'monthlyShare') {
+  function istText(year: number, key: 'active' | 'payShare' | 'monthlyShare' | 'paying') {
     const m = (stats?.monthly ?? []).filter((x) => x.month.startsWith(`${year}-`));
     const last = m[m.length - 1];
     const active = last ? Number(last.active) : 0;
     const paying = (stats?.paying_yearly ?? 0) + (stats?.paying_monthly ?? 0);
     const hasNow = !!last && last.month === NOW;
-    let text = '–';
-    if (key === 'active') text = formatNumber(active);
-    else if (hasNow && key === 'payShare' && active > 0) text = `${formatNumber((paying / active) * 100, 1)} %`;
-    else if (hasNow && key === 'monthlyShare' && paying > 0) text = `${formatNumber(((stats?.paying_monthly ?? 0) / paying) * 100, 1)} %`;
-    return el('td', { class: 'fi-ist', textContent: text });
+    if (key === 'active') return formatNumber(active);
+    if (key === 'paying') return hasNow ? formatNumber(paying) : '–';
+    if (hasNow && key === 'payShare' && active > 0) return `${formatNumber((paying / active) * 100, 1)} %`;
+    if (hasNow && key === 'monthlyShare' && paying > 0) return `${formatNumber(((stats?.paying_monthly ?? 0) / paying) * 100, 1)} %`;
+    return '–';
   }
+
+  const TRASH = 'M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6';
 
   function paintPlan() {
+    closeMenu();
+    livePaint = [];
     const years = plan.years;
-    // Only the first or the last year can go, so the months stay without gaps.
-    const yearHead = (i: number) => el('th', { scope: 'col' },
-      el('span', { class: 'fi-yearhead' }, yearTitle(years[i].year),
-        years.length > 1 && (i === 0 || i === years.length - 1) && button({ label: 'Entfernen', kind: 'link', small: true, title: `${years[i].year} aus der Planung nehmen`, onClick: () => {
-          const y = years[i].year;
-          plan = { ...plan, years: years.filter((_, k) => k !== i), costs: plan.costs.map((c) => { const a = { ...c.amounts }; delete a[y]; return { ...c, amounts: a }; }) };
-          paintPlan(); changed();
-        } })));
-    const yearRow = (text: string, info: string, key: 'active' | 'payShare' | 'monthlyShare', step: string) =>
-      el('tr', {}, el('td', {}, label(text, info)), ...years.map((y) => isIstYear(y.year) ? istCell(y.year, key) : el('td', {}, numInput({
-        value: y[key], step, label: `${text} ${y.year}`, onValue: (v) => { y[key] = Math.max(0, v); },
-      }))));
+    const canEarlier = (years[0]?.year ?? NOW_YEAR) > firstDataYear();
+
+    // Nutzer
+    const userRow = (text: string, key: 'active' | 'payShare' | 'monthlyShare', unit: string, digits: number) =>
+      el('tr', {}, el('td', {}, text), ...years.map((y) => isIstYear(y.year)
+        ? el('td', { class: 'fi-ist', textContent: istText(y.year, key) })
+        : el('td', {}, numField({ value: y[key], unit, digits, label: `${text} ${y.year}`, onValue: (v) => { y[key] = v; } }))), el('td', { class: 'fi-del-col' }));
+    const payingCells = years.map((y) => {
+      const td = el('td', {});
+      livePaint.push(() => { td.textContent = isIstYear(y.year) ? istText(y.year, 'paying') : formatNumber(Math.round(y.active * (y.payShare / 100))); });
+      return td;
+    });
+    const users = el('table', { class: 'fi-table fi-plan' },
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'Annahme' }), ...years.map((y) => el('th', { scope: 'col' }, yearTitle(y.year))), el('th', { class: 'fi-del-col', 'aria-hidden': 'true' }))),
+      el('tbody', {},
+        userRow('Aktive Nutzer Ende Jahr', 'active', '', 0),
+        userRow('Anteil zahlend', 'payShare', '%', 1),
+        userRow('Anteil Monatsabos', 'monthlyShare', '%', 0),
+        el('tr', { class: 'fi-computed' }, el('td', { textContent: 'Ergibt zahlende Nutzer' }), ...payingCells, el('td', { class: 'fi-del-col' }))));
+
+    // Kosten pro Jahr
+    const yearHead = (i: number) => {
+      const y = years[i].year;
+      const acts: { label: string; danger?: boolean; run: () => void }[] = [];
+      if (i === 0 && canEarlier) acts.push({ label: 'Früheres Jahr hinzufügen', run: () => { plan = addEarlierYear(plan); paintPlan(); changed(); } });
+      // Only the first or the last year can go, so the months stay without gaps.
+      if (years.length > 1 && (i === 0 || i === years.length - 1)) acts.push({ label: 'Entfernen', danger: true, run: () => removeYear(i) });
+      return el('th', { scope: 'col' }, el('span', { class: 'fi-yearhead' }, yearTitle(y), acts.length ? yearMenu(y, acts) : null));
+    };
     const costRow = (i: number) => {
       const c = plan.costs[i];
-      const name = el('input', { type: 'text', class: 'fi-in name', value: c.name, 'aria-label': 'Name des Kostenpunkts', placeholder: 'Name' }) as HTMLInputElement;
+      const name = el('input', { type: 'text', class: 'fi-in fi-name', value: c.name, 'aria-label': 'Name des Kostenpunkts', placeholder: 'Neuer Kostenpunkt' }) as HTMLInputElement;
       const amountLabel = (year: number) => `${c.name.trim() || 'Kostenpunkt'} ${year} in CHF`;
-      const amounts = years.map((y) => numInput({
-        value: c.amounts[y.year] ?? 0, step: '10', label: amountLabel(y.year),
-        onValue: (v) => { c.amounts[y.year] = Math.max(0, v); },
-      }));
+      const fields = years.map((y) => numField({ value: c.amounts[y.year] ?? 0, unit: 'CHF', label: amountLabel(y.year), onValue: (v) => { c.amounts[y.year] = v; } }));
       name.addEventListener('input', () => {
         c.name = name.value;
-        amounts.forEach((a, k) => a.setAttribute('aria-label', amountLabel(years[k].year)));
+        fields.forEach((f, k) => f.querySelector('input')?.setAttribute('aria-label', amountLabel(years[k].year)));
+        del.setAttribute('aria-label', `${c.name.trim() || 'Kostenpunkt'} entfernen`);
         changed();
       });
-      return el('tr', {},
-        el('td', {}, el('span', { class: 'fi-namecell' }, name,
-          button({ label: 'Entfernen', kind: 'link', small: true, title: 'Kostenpunkt entfernen', onClick: () => {
-            plan = { ...plan, costs: plan.costs.filter((_, k) => k !== i) };
-            paintPlan(); changed();
-          } }))),
-        ...amounts.map((a) => el('td', {}, a)));
+      const del = el('button', { type: 'button', class: 'fi-del', 'aria-label': `${c.name.trim() || 'Kostenpunkt'} entfernen`, title: 'Entfernen', onclick: () => {
+        plan = { ...plan, costs: plan.costs.filter((_, k) => k !== i) };
+        paintPlan(); changed();
+        (planBox.querySelector('.fi-add-cost') as HTMLElement | null)?.focus();
+      } }, svgIcon(TRASH, 18, 1.8));
+      return el('tr', {}, el('td', {}, name), ...fields.map((f) => el('td', {}, f)), el('td', { class: 'fi-del-col' }, del));
     };
-    const canEarlier = (years[0]?.year ?? NOW_YEAR) > firstDataYear();
-    const table = el('table', { class: 'fi-table' },
-      el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'Pro Jahr' }), ...years.map((_, i) => yearHead(i)))),
+    const totalCells = years.map((y) => {
+      const td = el('td', {});
+      livePaint.push(() => td.replaceChildren(formatNumber(Math.round(costLinesOfYear(plan, y.year))), el('span', { class: 'fi-unit-text', textContent: 'CHF' })));
+      return td;
+    });
+    const costs = el('table', { class: 'fi-table fi-plan' },
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'Kostenpunkt' }), ...years.map((_, i) => yearHead(i)), el('th', { class: 'fi-del-col', 'aria-label': 'Entfernen' }))),
       el('tbody', {},
-        el('tr', { class: 'fi-group' }, el('td', { colSpan: years.length + 1, textContent: 'Nutzer' })),
-        yearRow('Aktive Nutzer Ende Jahr (Ziel)', 'Wie viele die App im Dezember dieses Jahres mindestens einmal öffnen. Bis dahin steigt die Zahl Monat für Monat gleichmässig vom letzten echten Monat an. Bei Jahren mit Ist die echte Zahl des letzten Monats.', 'active', '50'),
-        yearRow('Anteil zahlend %', 'Wie viele der aktiven Nutzer ein Abo im Store haben. Bei Jahren mit Ist nur, soweit es echte Zahlen gibt (die Abos von heute).', 'payShare', '0.5'),
-        yearRow('Anteil Monats-Abos %', 'Wie viele der Zahlenden monatlich zahlen statt jährlich.', 'monthlyShare', '5'),
-        el('tr', { class: 'fi-group' }, el('td', { colSpan: years.length + 1, textContent: 'Kosten in CHF pro Jahr' })),
-        ...plan.costs.map((_, i) => costRow(i))));
+        ...plan.costs.map((_, i) => costRow(i)),
+        el('tr', { class: 'fi-total' }, el('td', { textContent: 'Total' }), ...totalCells, el('td', { class: 'fi-del-col' }))));
+
+    const addCost = button({ label: 'Kostenpunkt', kind: 'secondary', small: true, plus: true, onClick: () => {
+      plan = { ...plan, costs: [...plan.costs, { name: '', amounts: Object.fromEntries(years.map((y) => [y.year, 0])) }] };
+      paintPlan(); changed();
+      planBox.querySelectorAll<HTMLInputElement>('input.fi-name')[plan.costs.length - 1]?.focus();
+    } });
+    addCost.classList.add('fi-add-cost');
     planBox.replaceChildren(
-      el('div', { class: 'fi-scroll' }, table),
+      el('p', { class: 'fi-section', textContent: 'Nutzer' }),
+      el('div', { class: 'fi-scroll' }, users),
+      el('p', { class: 'fi-section', textContent: 'Kosten pro Jahr' }),
+      el('div', { class: 'fi-scroll' }, costs),
       el('div', { class: 'fi-actions' },
-        button({ label: 'Früheres Jahr hinzufügen', kind: 'secondary', small: true, plus: true, disabled: !canEarlier,
-          title: canEarlier ? undefined : `Vor ${firstDataYear()} gibt es noch keine Nutzer.`,
-          onClick: () => { plan = addEarlierYear(plan); paintPlan(); changed(); } }),
-        button({ label: 'Jahr hinzufügen', kind: 'secondary', small: true, plus: true, onClick: () => { plan = addYear(plan); paintPlan(); changed(); } }),
-        button({ label: 'Kostenpunkt hinzufügen', kind: 'secondary', small: true, plus: true, onClick: () => {
-          plan = { ...plan, costs: [...plan.costs, { name: '', amounts: Object.fromEntries(years.map((y) => [y.year, 0])) }] };
-          paintPlan(); changed();
-          planBox.querySelectorAll<HTMLInputElement>('input.fi-in.name')[plan.costs.length - 1]?.focus();
-        } })),
-      el('p', { class: 'fi-hint', textContent: 'Kosten lassen sich für jedes Jahr ändern, auch rückwirkend. Pro Monat zählt ein Zwölftel des Jahresbetrags. Bei Jahren mit Ist kommen die Nutzerzahlen aus der Datenbank. Ein neues Jahr übernimmt die Werte des Nachbarjahrs. Entfernen geht beim ersten und letzten Jahr.' }));
+        addCost,
+        button({ label: 'Jahr', kind: 'ghost', small: true, plus: true, title: `${(years[years.length - 1]?.year ?? NOW_YEAR) + 1} hinzufügen`, onClick: () => { plan = addYear(plan); paintPlan(); changed(); } })),
+      globalsSection(),
+      el('details', { class: 'fi-more' },
+        el('summary', {}, 'Ergebnis pro Jahr', el('small', { textContent: 'Grün bleibt etwas, rot ist ein Verlust.' })),
+        el('div', { class: 'fi-more-body' }, resultBox)));
+    livePaint.forEach((f) => f());
   }
 
-  // ---------- Assumptions ----------
-  function globalsCard() {
+  // ---------- Prices and deductions (collapsed) ----------
+  let globalsOpen = false;
+  function globalsSection() {
     const g = plan.globals;
-    const field = (key: keyof Globals, text: string, step: string, info?: string) => {
-      const tile = fieldTile({ label: text, control: numInput({ value: g[key], step, label: text, tile: true, onValue: (v) => { g[key] = Math.max(0, v); } }) });
+    const field = (key: keyof Globals, text: string, digits: number, info?: string) => {
+      const show = (v: number) => formatNumber(v, digits);
+      const input = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: show(g[key]) }) as HTMLInputElement;
+      input.addEventListener('input', () => { g[key] = Math.max(0, parse(input.value)); changed(); });
+      input.addEventListener('blur', () => { input.value = show(Math.max(0, parse(input.value))); });
+      const tile = fieldTile({ label: text, control: input });
       if (info) tile.querySelector('.a-field-label')?.append(infoDot(info));
       return tile;
     };
-    return card({ title: 'Annahmen', sub: 'Gelten für alle Jahre. Preise in CHF mit Mehrwertsteuer, wie im Store.' },
-      el('div', { class: 'fi-globals' },
-        field('priceYearly', 'Preis jährlich', '1'),
-        field('priceEarly', 'Early-Bird-Preis jährlich', '1', 'Die ersten Jahres-Abos zahlen diesen Preis, solange sie verlängern.'),
-        field('earlySpots', 'Early-Bird-Plätze', '1', `So viele Plätze gibt es insgesamt. Heute vergeben: ${formatNumber(takenToday())}.`),
-        field('priceMonthly', 'Preis monatlich', '0.1'),
-        field('earlyRenew', 'Early Birds, die verlängern %', '5', 'Anteil der Early Birds, die im nächsten Jahr wieder zahlen.'),
-        field('vat', 'Mehrwertsteuer im Mix %', '0.1', 'Ein Durchschnitt über die Länder, in denen verkauft wird.'),
-        field('storeFee', 'Apple / Google %', '1', '15 % im Small Business Program und bei Abos ab dem zweiten Jahr.'),
-        field('rcThreshold', 'RevenueCat ab Umsatz pro Jahr', '1000', 'RevenueCat ist gratis bis USD 2\'500 Umsatz im Monat, rund CHF 26\'000 im Jahr.'),
-        field('rcPct', 'RevenueCat %', '0.1'),
-        field('profitTax', 'Gewinnsteuer %', '0.5', 'Nur auf einen positiven Betrag vor Steuer.')));
+    const details = el('details', { class: 'fi-more', open: globalsOpen },
+      el('summary', {}, 'Preise und Abzüge', el('small', { textContent: 'Gelten für alle Jahre' })),
+      el('div', { class: 'fi-more-body' },
+        el('p', { class: 'fi-hint', textContent: 'Preise in CHF mit Mehrwertsteuer, wie im Store. Jahresabos zählen mit einem Zwölftel pro Monat, die Gewinnsteuer gibt es nur pro Jahr.' }),
+        el('div', { class: 'fi-globals' },
+          field('priceYearly', 'Preis jährlich (CHF)', 2),
+          field('priceEarly', 'Early-Bird-Preis jährlich (CHF)', 2, 'Die ersten Jahresabos zahlen diesen Preis, solange sie verlängern.'),
+          field('earlySpots', 'Early-Bird-Plätze', 0, `So viele Plätze gibt es insgesamt. Heute vergeben: ${formatNumber(takenToday())}.`),
+          field('priceMonthly', 'Preis monatlich (CHF)', 2),
+          field('earlyRenew', 'Early Birds, die verlängern (%)', 1, 'Anteil der Early Birds, die im nächsten Jahr wieder zahlen.'),
+          field('vat', 'Mehrwertsteuer im Mix (%)', 2, 'Ein Durchschnitt über die Länder, in denen verkauft wird.'),
+          field('storeFee', 'Apple und Google (%)', 1, '15 % im Small Business Program und bei Abos ab dem zweiten Jahr.'),
+          field('rcThreshold', 'RevenueCat ab Umsatz pro Jahr (CHF)', 0, 'RevenueCat ist gratis bis USD 2\'500 Umsatz im Monat, rund CHF 26\'000 im Jahr.'),
+          field('rcPct', 'RevenueCat (%)', 2),
+          field('profitTax', 'Gewinnsteuer (%)', 2, 'Nur auf einen positiven Betrag vor Steuer.'))));
+    details.addEventListener('toggle', () => { globalsOpen = (details as HTMLDetailsElement).open; });
+    return details;
   }
 
   // ---------- Today ----------
   function todayCard() {
     if (!stats) return card({ title: 'Heute' }, inlineEmpty('Auf dieser Datenbank noch nicht da.', 'Die Zahlen kommen mit Migration 0226. Gerechnet wird mit 0 vergebenen Early-Bird-Plätzen.'));
     const s = stats;
+    const spots = s.early_bird_taken + s.early_bird_left;
     return card({ title: 'Heute', sub: 'Live aus der Datenbank, ohne Bot-Konten.' },
       tileRow(
-        statTile({ label: 'Registriert', value: s.registered, note: 'Konten mit Profil' }),
-        statTile({ label: 'Aktiv (90 Tage)', value: s.active_90d, note: 'App in den letzten 90 Tagen geöffnet', info: 'Wie in Analytics: wer die App an mindestens einem Tag der letzten 90 Tage geöffnet hat.' }),
-        statTile({ label: 'Zahlend', value: s.paying_yearly + s.paying_monthly, note: `${formatNumber(s.paying_yearly)} Jahr, ${formatNumber(s.paying_monthly)} Monat`, info: 'Nur Abos über den Store, die noch laufen. Team und Tester haben Premium geschenkt und zählen hier nicht.' }),
-        statTile({ label: 'Team und Tester', value: s.granted, note: 'Premium geschenkt, zahlen nicht', info: 'Premium von Hand vergeben (granted oder lifetime). Diese Konten zahlen nichts und fehlen darum bei Zahlend.' }),
-        statTile({ label: 'Early Bird', value: s.early_bird_taken, unit: 'vergeben', note: `${formatNumber(s.early_bird_left)} frei`, info: 'Zählt wie die Paywall: ein Platz ist vergeben, sobald jemand den Early-Bird-Preis bekommen hat, auch nach einer Kündigung.' })));
+        statTile({ label: 'Registriert', value: s.registered, note: `davon ${formatNumber(s.granted)} Team und Tester` }),
+        statTile({ label: 'Aktiv (90 Tage)', value: s.active_90d, note: 'App in den letzten 90 Tagen offen' }),
+        statTile({ label: 'Zahlend', value: s.paying_yearly + s.paying_monthly, note: `${formatNumber(s.paying_yearly)} ${s.paying_yearly === 1 ? 'Jahresabo' : 'Jahresabos'} · ${formatNumber(s.paying_monthly)} ${s.paying_monthly === 1 ? 'Monatsabo' : 'Monatsabos'}` }),
+        statTile({ label: 'Early Bird', value: s.early_bird_taken, unit: `von ${formatNumber(spots)}`, meter: { value: s.early_bird_taken, max: spots } })),
+      historySection());
   }
 
-  function historyCard() {
+  // Users per month so far, collapsed. Drawn when opened (a closed details
+  // has no width to draw into).
+  function historySection() {
     const m = stats?.monthly ?? [];
-    if (!stats) return null;
-    if (!m.length) return card({ title: 'Nutzer bisher (Ist)' }, inlineEmpty('Noch keine Monate.'));
-    return card({ title: 'Nutzer bisher (Ist)', sub: 'Registriert am Monatsende und aktiv im Monat, seit der ersten Registrierung. Umsatz gibt es erst mit den Store-Abos, darum ist das Ist hier in Nutzern.' },
-      lineChart({
-        width: Math.max(320, root.clientWidth - 40), height: 200,
-        labels: m.map((x) => monthLabel(x.month)),
-        series: [
-          { name: 'Registriert', color: 'var(--chartFocus2)', values: m.map((x) => Number(x.registered)) },
-          { name: 'Aktiv', color: 'var(--chartFocus1)', values: m.map((x) => Number(x.active)), area: true },
-        ],
-      }),
-      el('div', { class: 'an-legend' },
-        el('span', {}, el('i', { style: 'background:var(--chartFocus2)' }), 'Registriert'),
-        el('span', {}, el('i', { style: 'background:var(--chartFocus1)' }), 'Aktiv im Monat')));
+    if (!m.length) return null;
+    const body = el('div', { class: 'fi-more-body' });
+    const details = el('details', { class: 'fi-more' },
+      el('summary', {}, 'Nutzer bisher', el('small', { textContent: 'Registriert und aktiv pro Monat' })), body) as HTMLDetailsElement;
+    details.addEventListener('toggle', () => {
+      if (!details.open || body.childElementCount) return;
+      body.append(
+        lineChart({
+          width: Math.max(300, body.clientWidth), height: 200,
+          labels: m.map((x) => monthLabel(x.month)),
+          series: [
+            { name: 'Registriert', color: 'var(--chartFocus2)', values: m.map((x) => Number(x.registered)) },
+            { name: 'Aktiv im Monat', color: 'var(--chartFocus1)', values: m.map((x) => Number(x.active)) },
+          ],
+          fmt: (v) => formatNumber(Math.round(v)), evenTicks: true, endLabels: true,
+        }));
+    });
+    return details;
   }
 
   // ---------- Save ----------
@@ -426,6 +631,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     saving = false;
     if (error) { paintStatus(); toast(`Nicht gespeichert: ${errorText(error.message)}`); return; }
     savedJson = JSON.stringify(data);
+    baseline = structuredClone(data);
     savedAt = at ?? new Date().toISOString();
     paintStatus();
     toast('Gespeichert');
@@ -449,32 +655,32 @@ import AdminShell from '../../layouts/AdminShell.astro';
     }
     stats = stMissing ? null : (st.data as Stats);
     canSave = !plMissing;
+    confirmDiscard = false;
     const row = pl.data as { data: unknown; updated_at: string } | null;
     const saved = row ? normalizePlan(row.data) : null;
     plan = saved ?? defaultPlan();
+    baseline = structuredClone(plan);
     savedJson = saved ? JSON.stringify(saved) : '';
     savedAt = saved ? row?.updated_at ?? null : null;
     if (row && !saved) toast('Der gespeicherte Plan war nicht lesbar. Startwerte geladen.');
+    if (standEl) { standEl.textContent = `Stand ${dateText(new Date().toISOString())}`; standEl.hidden = false; }
 
     const warn = (stMissing || plMissing) && banner({ title: 'Migration 0226 fehlt auf dieser Datenbank', text: 'Rechnen geht, Zahlen von heute und Speichern erst danach.' });
-    const history = historyCard();
     paintPlan();
     root.replaceChildren(
       ...(warn ? [warn] : []),
-      card({ title: 'Umsatz, Kosten und was bleibt', sub: 'Pro Monat, in CHF. Bis heute echte Nutzer, danach gestrichelt der Plan. Der Abstand zwischen den Linien ist, was bleibt. Fahre über einen Monat für die Zahlen.' },
-        rangeBox, chartBox, summary,
-        el('p', { class: 'fi-hint' }, el('span', { class: 'fi-label' }, 'Jahres-Abos zählen mit einem Zwölftel pro Monat.', infoDot('Ein Jahres-Abo wird im Store auf einmal bezahlt. Damit die Monate vergleichbar sind, verteilt die Planung den Preis auf 12 Monate. Die Gewinnsteuer gibt es nur pro Jahr, in der Tabelle unten.')))),
+      card({ title: 'Auf einen Blick' }, glanceBox),
+      warnBox,
+      card({ title: 'Umsatz und Kosten pro Monat', sub: 'In CHF. Bis heute Ist, danach Plan (gestrichelt).', aside: rangeBox }, chartBox),
       todayCard(),
-      ...(history ? [history] : []),
-      card({ title: 'Planung', sub: 'Alle Felder lassen sich ändern. Rechnung und Grafik passen sich sofort an.' }, planBox),
-      globalsCard(),
-      card({ title: 'Ergebnis pro Jahr', sub: 'Grün bleibt etwas, rot ist ein Verlust.' }, resultBox),
-      saveBar({ status: statusText, actions: [saveBtn] }));
+      card({ title: 'Planung', sub: 'Ändere einen Wert, der Chart oben passt sich sofort an.' }, planBox),
+      bar);
+    paintWarn();
     paintResults();
     paintStatus();
   }
 
-  window.addEventListener('beforeunload', (e) => { if (canSave && dirty()) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (canSave && changes() > 0) e.preventDefault(); });
 
   // Local preview with fake numbers: `npm run dev`, then /admin/finance?demo.
   // import.meta.env.DEV is false in the build, so this never ships. Saving
@@ -482,7 +688,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   // History: January of this year up to this month, growing.
   function demo(): SupabaseClient {
     const months = Array.from({ length: today.getMonth() + 1 }, (_, i) => ({
-      month: `${NOW_YEAR}-${String(i + 1).padStart(2, '0')}`, registered: 40 + i * i * 3, active: 20 + i * 13,
+      month: `${NOW_YEAR}-${two(i + 1)}`, registered: 40 + i * i * 3, active: 20 + i * 13,
     }));
     const s: Stats = { registered: 412, active_90d: 168, paying_yearly: 9, paying_monthly: 4, granted: 12, early_bird_taken: 7, early_bird_left: 93, monthly: months };
     return demoClient({ rpc: { admin_finance_stats: () => s }, rows: { admin_finance_plan: [] } });
@@ -490,6 +696,6 @@ import AdminShell from '../../layouts/AdminShell.astro';
 
   // Env switch, Refresh and Sign out ask first while there are unsaved changes.
   initAdmin((client) => { sb = client; return load(); }, import.meta.env.DEV ? demo : undefined, {
-    canLeave: () => !(canSave && dirty()) || confirm('Ungespeicherte Änderungen verwerfen?'),
+    canLeave: () => !(canSave && changes() > 0) || confirm('Ungespeicherte Änderungen verwerfen?'),
   });
 </script>

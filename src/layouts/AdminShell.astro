@@ -17,10 +17,11 @@ type Page = 'moderation' | 'places' | 'facts' | 'import' | 'events' | 'event-imp
 // header={false}: the page builds its own header in the browser (an edit
 // view, with pageHeader() from lib/adminUi.ts). The static one stays in the
 // DOM, hidden, because initAdmin() wires its Refresh button.
+// liveNote: the line under the Live / Test switch on Live (Sidebar).
 // Slot "actions": buttons next to Refresh. Give them `hidden` and show them
 // in the page's initAdmin() callback, so they only appear once signed in.
-interface Props { title: string; sub: string; active: Page; back?: { href: string; label: string }; header?: boolean }
-const { title, sub, active, back, header = true } = Astro.props;
+interface Props { title: string; sub: string; active: Page; back?: { href: string; label: string }; header?: boolean; liveNote?: string }
+const { title, sub, active, back, header = true, liveNote } = Astro.props;
 
 // Pages without their own sidebar item light up their parent.
 const NAV: Record<Page, NavId> = {
@@ -50,10 +51,10 @@ const NAV: Record<Page, NavId> = {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
         </button>
         <span class="a-topbar-brand">Arc <span>ADMIN</span></span>
-        <span class="a-envtag" aria-hidden="true"><span class="dot"></span><span class="a-env-prod">PROD</span><span class="a-env-test">TEST</span></span>
+        <span class="a-envtag" aria-hidden="true"><span class="dot"></span><span class="a-env-prod">Live</span><span class="a-env-test">Test</span></span>
       </header>
 
-      <Sidebar active={NAV[active]} />
+      <Sidebar active={NAV[active]} liveNote={liveNote} />
       <div class="a-scrim" data-nav-scrim></div>
 
       <main id="main" class="a-main admin">
@@ -156,7 +157,7 @@ const NAV: Record<Page, NavId> = {
     .a-topbar-brand span { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: var(--fg3); margin-left: 4px; }
     .a-envtag {
       margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
-      border-radius: var(--radius-pill); background: var(--ink100); font-size: 12px; font-weight: 700; letter-spacing: .6px;
+      border-radius: var(--radius-pill); background: var(--ink100); font-size: 13px; font-weight: 700;
     }
     .a-envtag .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--action); }
     html[data-env="test"] .a-envtag .dot { background: var(--fg2); }
