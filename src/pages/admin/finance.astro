@@ -44,6 +44,8 @@ import AdminShell from '../../layouts/AdminShell.astro';
   .fi :global(.fi-plan tr.fi-computed td) { color: var(--fg2); font-weight: 500; }
   .fi :global(.fi-plan tr.fi-computed td:not(:first-child)) { padding-right: calc(var(--s3) + 14px); font-weight: 600; color: var(--fg); }
   .fi :global(.fi-plan tr.fi-total td) { border-top: 1.5px solid var(--border); font-weight: 700; color: var(--fg); }
+  .fi :global(.fi-plan td.fi-neg) { color: var(--dangerFg); }
+  .fi :global(.fi-plan td.fi-pos) { color: var(--green700); }
   .fi :global(.fi-plan tr.fi-total td:not(:first-child)) { padding-right: calc(var(--s3) + 10px); }
   .fi :global(.fi-unit-text) { margin-left: 4px; font-size: 11px; font-weight: 500; color: var(--fg3); }
   .fi :global(.fi-ist) { color: var(--fg3); font-weight: 600; padding-right: calc(var(--s3) + 14px) !important; }
@@ -119,7 +121,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   import { statTile, tileRow, card, button, banner, loadingState, errorState, fieldTile, infoDot, formatNumber, inlineEmpty, saveBar, segmented, badge } from '../../lib/adminUi';
   import { lineChart, hideTip } from '../../lib/charts';
   import { demoClient } from '../../lib/demoClient';
-  import { defaultPlan, normalizePlan, calculate, addYear, addEarlierYear, breakEvenIndex, monthIndex, lossBeforeBreakEven, costLinesOfYear, countChanges, type Plan, type Globals, type YearResult, type MonthResult, type Actuals } from '../../lib/finance';
+  import { defaultPlan, normalizePlan, calculate, addYear, addEarlierYear, breakEvenIndex, monthIndex, costLinesOfYear, countChanges, type Plan, type Globals, type YearResult, type MonthResult, type Actuals } from '../../lib/finance';
 
   type Stats = {
     registered: number; active_90d: number; paying_yearly: number; paying_monthly: number; granted: number;
@@ -250,22 +252,23 @@ import AdminShell from '../../layouts/AdminShell.astro';
   }
 
   // ---------- Auf einen Blick ----------
-  function paintGlance(all: MonthResult[]) {
+  // Break-even, then the whole plan's money side by side (Maik 2026-12-16):
+  // Einnahmen − Kosten = Gewinn, so the three tiles add up.
+  function paintGlance(all: MonthResult[], res: YearResult[]) {
     const be = breakEvenIndex(all);
     const bm = be >= 0 ? all[be] : null;
     const lastYear = plan.years[plan.years.length - 1]?.year ?? NOW_YEAR;
     const inMonths = bm ? monthIndex(bm.month) - NOW_IDX : 0;
     const beNote = !bm ? `Nicht bis Ende ${lastYear}, laut Plan` : inMonths > 1 ? `in ${inMonths} Monaten, laut Plan` : inMonths === 1 ? 'nächsten Monat, laut Plan' : inMonths === 0 ? 'diesen Monat, laut Plan' : 'erreicht';
-    const firstYear = plan.years[0]?.year ?? NOW_YEAR;
-    const costs = costLinesOfYear(plan, firstYear);
-    // Echte Nutzer: registered accounts without the team and testers (premium
-    // granted by hand or lifetime). Bot accounts are already left out.
-    const real = stats ? Math.max(0, stats.registered - stats.granted) : null;
+    const span = res.length ? (res.length === 1 ? `${res[0].year}` : `${res[0].year} bis ${res[res.length - 1].year}`) : '';
+    const income = res.reduce((a, r) => a + r.gross, 0);
+    const profit = res.reduce((a, r) => a + r.after, 0);
+    const costs = income - profit;
     glanceBox.replaceChildren(tileRow(
       statTile({ label: 'Break-even', value: bm ? monthMid(bm.month) : 'Noch keiner', note: beNote, tone: 'coral' }),
-      statTile({ label: bm ? 'Verlust bis dahin' : 'Verlust bis Planende', value: formatNumber(Math.round(lossBeforeBreakEven(all))), unit: 'CHF', note: 'Summe aller Monate im Minus' }),
-      statTile({ label: `Kosten ${firstYear}`, value: formatNumber(Math.round(costs)), unit: 'CHF', note: `ca. ${formatNumber(Math.round(costs / 12))} CHF pro Monat` }),
-      statTile({ label: 'Echte Nutzer heute', value: real === null ? '–' : real, note: real === null ? 'Zahlen kommen mit Migration 0226' : 'ohne Team und Tester' })));
+      statTile({ label: `Einnahmen ${span}`, value: formatNumber(Math.round(income)), unit: 'CHF', note: 'was die zahlenden Nutzer zahlen' }),
+      statTile({ label: `Kosten ${span}`, value: formatNumber(Math.round(costs)), unit: 'CHF', note: 'Mwst., Apple / Google, Kostenpunkte, Steuer' }),
+      statTile({ label: `Gewinn ${span}`, value: chf(profit), unit: 'CHF', note: profit < 0 ? 'Verlust über den ganzen Plan' : 'Reingewinn über den ganzen Plan' })));
   }
 
   // ---------- Warning: first real year not planned ----------
@@ -284,7 +287,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   function paintResults() {
     hideTip();
     const { months: all, years: res } = calculate(plan, actuals());
-    paintGlance(all);
+    paintGlance(all, res);
     const [wFrom, wTo] = rangeWindow();
     const offset = all.length ? monthIndex(all[0].month) : 0;
     const months = all.filter((m) => { const i = monthIndex(m.month); return i >= wFrom && i <= wTo; });
@@ -463,6 +466,10 @@ import AdminShell from '../../layouts/AdminShell.astro';
   function paintPlan() {
     closeMenu();
     livePaint = [];
+    // One calculation per repaint for the computed rows (Einnahmen, Reingewinn).
+    let yearRes: ReturnType<typeof calculate>['years'] = [];
+    livePaint.push(() => { yearRes = calculate(plan, actuals()).years; });
+    const resOf = (year: number) => yearRes.find((r) => r.year === year);
     const years = plan.years;
     const canEarlier = (years[0]?.year ?? NOW_YEAR) > firstDataYear();
 
@@ -476,13 +483,20 @@ import AdminShell from '../../layouts/AdminShell.astro';
       livePaint.push(() => { td.textContent = isIstYear(y.year) ? istText(y.year, 'paying') : formatNumber(Math.round(y.active * (y.payShare / 100))); });
       return td;
     });
+    // Gross revenue of the year: what the paying users pay, before VAT, store fee and costs.
+    const revenueCells = years.map((y) => {
+      const td = el('td', {});
+      livePaint.push(() => td.replaceChildren(formatNumber(Math.round(resOf(y.year)?.gross ?? 0)), el('span', { class: 'fi-unit-text', textContent: 'CHF' })));
+      return td;
+    });
     const users = el('table', { class: 'fi-table fi-plan' },
       el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'Annahme' }), ...years.map((y) => el('th', { scope: 'col' }, yearTitle(y.year))), el('th', { class: 'fi-del-col', 'aria-hidden': 'true' }))),
       el('tbody', {},
         userRow('Aktive Nutzer Ende Jahr', 'active', '', 0),
         userRow('Anteil zahlend', 'payShare', '%', 1),
         userRow('Anteil Monatsabos', 'monthlyShare', '%', 0),
-        el('tr', { class: 'fi-computed' }, el('td', { textContent: 'Ergibt zahlende Nutzer' }), ...payingCells, el('td', { class: 'fi-del-col' }))));
+        el('tr', { class: 'fi-computed' }, el('td', { textContent: 'Ergibt zahlende Nutzer' }), ...payingCells, el('td', { class: 'fi-del-col' })),
+        el('tr', { class: 'fi-total' }, el('td', { textContent: 'Einnahmen, bevor etwas abgezogen wird' }), ...revenueCells, el('td', { class: 'fi-del-col' }))));
 
     // Kosten pro Jahr
     const yearHead = (i: number) => {
@@ -516,11 +530,22 @@ import AdminShell from '../../layouts/AdminShell.astro';
       livePaint.push(() => td.replaceChildren(formatNumber(Math.round(costLinesOfYear(plan, y.year))), el('span', { class: 'fi-unit-text', textContent: 'CHF' })));
       return td;
     });
+    // What stays after everything: VAT, store fee, cost lines, RevenueCat and profit tax.
+    const profitCells = years.map((y) => {
+      const td = el('td', {});
+      livePaint.push(() => {
+        const v = resOf(y.year)?.after ?? 0;
+        td.className = signClass(v);
+        td.replaceChildren(chf(v), el('span', { class: 'fi-unit-text', textContent: 'CHF' }));
+      });
+      return td;
+    });
     const costs = el('table', { class: 'fi-table fi-plan' },
       el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'Kostenpunkt' }), ...years.map((_, i) => yearHead(i)), el('th', { class: 'fi-del-col', 'aria-label': 'Entfernen' }))),
       el('tbody', {},
         ...plan.costs.map((_, i) => costRow(i)),
-        el('tr', { class: 'fi-total' }, el('td', { textContent: 'Total' }), ...totalCells, el('td', { class: 'fi-del-col' }))));
+        el('tr', { class: 'fi-total' }, el('td', { textContent: 'Total' }), ...totalCells, el('td', { class: 'fi-del-col' })),
+        el('tr', { class: 'fi-total fi-profit' }, el('td', { textContent: 'Reingewinn, nach Abzügen, Kosten und Steuer' }), ...profitCells, el('td', { class: 'fi-del-col' }))));
 
     const addCost = button({ label: 'Kostenpunkt', kind: 'secondary', small: true, plus: true, onClick: () => {
       plan = { ...plan, costs: [...plan.costs, { name: '', amounts: Object.fromEntries(years.map((y) => [y.year, 0])) }] };

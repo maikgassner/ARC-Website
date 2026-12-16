@@ -249,18 +249,6 @@ export function addEarlierYear(plan: Plan): Plan {
   };
 }
 
-// What is lost before the break-even: the sum of (costs - revenue) over the
-// plan months before it that end in the minus. Without a break-even, every
-// plan month in the minus. Months outside the plan have no cost lines and
-// are left out (the page warns when the first real year is missing).
-export function lossBeforeBreakEven(months: MonthResult[]): number {
-  const be = breakEvenIndex(months);
-  const upTo = be < 0 ? months.length : be;
-  let loss = 0;
-  for (let i = 0; i < upTo; i++) if (months[i].inPlan && months[i].before < 0) loss -= months[i].before;
-  return loss;
-}
-
 // The cost lines of one plan year added up (without store fees and taxes).
 export const costLinesOfYear = (plan: Plan, year: number) => plan.costs.reduce((s, c) => s + (c.amounts[year] ?? 0), 0);
 
