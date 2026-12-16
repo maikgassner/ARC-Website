@@ -224,8 +224,13 @@ a.a-media-card:hover .a-media-title { text-decoration: underline; }
   background: var(--surface2); border: var(--focus-border) solid transparent; border-radius: var(--radius-sm);
 }
 .a-field:focus-within { border-color: var(--focus); background: var(--surface); }
-/* The tile's border shows focus, so the control inside needs no second ring. */
-.a-field input:focus-visible, .a-field textarea:focus-visible, .a-field select:focus-visible { outline: none; }
+/* The tile's border shows focus, so the control inside needs no second ring.
+   html.arc-admin in front: the shell's global :focus-visible ring
+   (AdminShell.astro) has the same weight and loaded later, so it won before.
+   Same for the search field and the filter pills, which show focus on their frame. */
+html.arc-admin .a-field :is(input, textarea, select):focus-visible,
+html.arc-admin .a-search input:focus-visible,
+html.arc-admin .a-pill select:focus-visible { outline: none; }
 .a-field-label { font: var(--text-tile-label); letter-spacing: .8px; text-transform: uppercase; color: var(--fg3); }
 .a-field input, .a-field textarea, .a-field select {
   all: unset; display: block; width: 100%; box-sizing: border-box; font: var(--text-tile-value); color: var(--fg);
