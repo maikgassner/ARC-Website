@@ -69,7 +69,9 @@ const niceMax = (v: number) => {
 // ── line chart (time series) ─────────────────────────────────────────
 type Series = { name: string; color: string; values: number[]; area?: boolean };
 type Marker = { at: string; label: string; kind?: string };
-export function lineChart(opts: { labels: string[]; iso?: string[]; series: Series[]; markers?: Marker[]; height?: number; width?: number; fmt?: (v: number) => string; tipLabel?: (i: number) => string }): SVGSVGElement {
+// crossing: where series 0 first rises above series 1 (revenue over costs),
+// marked with a dashed line, a dot and this label (the finance break-even).
+export function lineChart(opts: { labels: string[]; iso?: string[]; series: Series[]; markers?: Marker[]; height?: number; width?: number; fmt?: (v: number) => string; tipLabel?: (i: number) => string; crossing?: string }): SVGSVGElement {
   const W = opts.width ?? 760, H = opts.height ?? 220, L = 36, R = 16, T = 14, B = 26;
   const n = opts.labels.length;
   const all = opts.series.flatMap((x) => x.values);
@@ -101,6 +103,23 @@ export function lineChart(opts: { labels: string[]; iso?: string[]; series: Seri
     svg.append(s('polyline', { points: pts, fill: 'none', stroke: se.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
     const last = se.values.length - 1;
     if (last >= 0) svg.append(s('circle', { cx: x(last), cy: y(se.values[last]), r: 4, fill: se.color, stroke: 'var(--surface)', 'stroke-width': 2 }));
+  }
+  if (opts.crossing && opts.series.length >= 2) {
+    const [a, b] = [opts.series[0].values, opts.series[1].values];
+    for (let i = 0; i < n; i++) {
+      const d = (a[i] ?? 0) - (b[i] ?? 0);
+      if (d <= 0) continue;
+      // Already above at the first point: mark it there. Else between i-1 and i.
+      const prev = i === 0 ? d : (a[i - 1] ?? 0) - (b[i - 1] ?? 0);
+      const t = i === 0 || prev > 0 ? 0 : -prev / (d - prev);
+      const px = i === 0 ? x(0) : x(i - 1) + t * (x(i) - x(i - 1));
+      const pv = i === 0 ? a[0] : (a[i - 1] ?? 0) + t * ((a[i] ?? 0) - (a[i - 1] ?? 0));
+      svg.append(
+        s('line', { x1: px, x2: px, y1: T, y2: H - B, stroke: 'var(--fg2)', 'stroke-width': 1, 'stroke-dasharray': '4 4' }),
+        s('circle', { cx: px, cy: y(pv), r: 5, fill: 'var(--surface)', stroke: 'var(--fg)', 'stroke-width': 2 }),
+        s('text', { x: px + (px > W - 120 ? -8 : 8), y: T + 10, class: 'an-axis', 'text-anchor': px > W - 120 ? 'end' : 'start', 'font-weight': 700 }, opts.crossing));
+      break;
+    }
   }
   // Crosshair + tooltip over the whole plot.
   const cross = s('line', { y1: T, y2: H - B, class: 'an-cross', visibility: 'hidden' });
@@ -171,63 +190,6 @@ export function pairColumns(opts: { items: { label: string; sub?: string; a: num
     hover(g, () => [`${it.label}${it.sub ? ` ${it.sub}` : ''}`, [opts.names[0], nf(it.a)], [opts.names[1], nf(it.b)]]);
     svg.append(g);
   });
-  return svg;
-}
-
-// ── bars + line around zero (money per year, Finanzen) ───────────────
-// Per item: up to three bars side by side from zero (e.g. revenue, costs)
-// and one value on a line (what is left). Values may be negative: the axis
-// runs from the lowest to the highest value, and zero is drawn as a clear
-// dashed line with its own label (zeroLabel, e.g. "Break-even").
-// sub: a second line under the label ("Plan", "Ist").
-export function barsLine(opts: {
-  items: { label: string; sub?: string; bars: number[]; line: number }[];
-  barNames: string[]; barColors: string[]; lineName: string; lineColor: string; zeroLabel: string;
-  height?: number; width?: number; fmt?: (v: number) => string; tipFmt?: (v: number) => string;
-}): SVGSVGElement {
-  const W = opts.width ?? 760, H = opts.height ?? 260, L = 48, R = 12, T = 16, B = 38;
-  const n = Math.max(1, opts.items.length);
-  const all = opts.items.flatMap((i) => [...i.bars, i.line]);
-  const rawMax = Math.max(0, ...all), rawMin = Math.min(0, ...all);
-  const step = niceMax(Math.max(1, rawMax - rawMin) / 4);
-  const hi = Math.max(step, Math.ceil(rawMax / step) * step), lo = Math.floor(rawMin / step) * step;
-  const y = (v: number) => T + ((hi - v) / (hi - lo)) * (H - T - B);
-  const fmt = opts.fmt ?? ((v: number) => compact(v));
-  const tipFmt = opts.tipFmt ?? fmt;
-  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'an-chart', role: 'img' });
-  for (let v = lo; v <= hi + step / 2; v += step) {
-    if (Math.abs(v) < step / 1e6) continue;
-    svg.append(s('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'an-grid' }), s('text', { x: L - 6, y: y(v) + 4, class: 'an-axis', 'text-anchor': 'end' }, fmt(v)));
-  }
-  const band = (W - L - R) / n, k = Math.max(1, opts.barColors.length);
-  const bw = Math.min(28, (band * 0.62) / k);
-  const cx = (i: number) => L + band * i + band / 2;
-  opts.items.forEach((it, i) => {
-    const g = s('g', {});
-    it.bars.forEach((v, b) => {
-      const x = cx(i) - (k * bw + (k - 1) * 2) / 2 + b * (bw + 2);
-      const top = y(Math.max(0, v)), bottom = y(Math.min(0, v)), h = bottom - top, r = Math.min(4, h / 2);
-      if (h <= 0) return;
-      // Rounded at the end away from zero (top for positive, bottom for negative).
-      const d = v >= 0
-        ? `M${x},${bottom} V${top + r} q0,-${r} ${r},-${r} H${x + bw - r} q${r},0 ${r},${r} V${bottom} Z`
-        : `M${x},${top} V${bottom - r} q0,${r} ${r},${r} H${x + bw - r} q${r},0 ${r},-${r} V${top} Z`;
-      g.append(s('path', { d, fill: opts.barColors[b] }));
-    });
-    g.append(s('text', { x: cx(i), y: H - 20, class: 'an-axis', 'text-anchor': 'middle' }, it.label));
-    if (it.sub) g.append(s('text', { x: cx(i), y: H - 6, class: 'an-axis', 'text-anchor': 'middle' }, it.sub));
-    g.append(s('rect', { x: cx(i) - band / 2, y: T, width: band, height: H - T - B, fill: 'transparent' }));
-    hover(g, () => [`${it.label}${it.sub ? ` · ${it.sub}` : ''}`, ...it.bars.map((v, b): [string, string] => [opts.barNames[b], tipFmt(v)]), [opts.lineName, tipFmt(it.line)]]);
-    svg.append(g);
-  });
-  // Zero: the break-even line, above the bars so it stays visible.
-  svg.append(
-    s('line', { x1: L, x2: W - R, y1: y(0), y2: y(0), class: 'an-zero' }),
-    s('text', { x: W - R, y: y(0) - 6, class: 'an-zero-label', 'text-anchor': 'end' }, opts.zeroLabel),
-    s('text', { x: L - 6, y: y(0) + 4, class: 'an-axis', 'text-anchor': 'end' }, fmt(0)));
-  const pts = opts.items.map((it, i) => `${cx(i)},${y(it.line)}`).join(' ');
-  if (opts.items.length > 1) svg.append(s('polyline', { points: pts, fill: 'none', stroke: opts.lineColor, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'pointer-events': 'none' }));
-  opts.items.forEach((it, i) => svg.append(s('circle', { cx: cx(i), cy: y(it.line), r: 4, fill: opts.lineColor, stroke: 'var(--surface)', 'stroke-width': 2, 'pointer-events': 'none' })));
   return svg;
 }
 

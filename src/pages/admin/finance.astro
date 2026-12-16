@@ -51,7 +51,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   import type { SupabaseClient } from '@supabase/supabase-js';
   import { el, initAdmin, errorText, toast, isMissingFunction } from '../../lib/admin';
   import { statTile, tileRow, card, button, banner, loadingState, errorState, fieldTile, infoDot, formatNumber, inlineEmpty, saveBar } from '../../lib/adminUi';
-  import { barsLine, lineChart, hideTip } from '../../lib/charts';
+  import { lineChart, hideTip } from '../../lib/charts';
   import { demoClient } from '../../lib/demoClient';
   import { defaultPlan, normalizePlan, calculate, addYear, type Plan, type Globals, type YearResult } from '../../lib/finance';
 
@@ -120,18 +120,23 @@ import AdminShell from '../../layouts/AdminShell.astro';
     const res = calculate(plan, takenToday());
     const width = Math.max(320, chartBox.clientWidth || root.clientWidth - 40);
     chartBox.replaceChildren(
-      barsLine({
+      // Two lines: revenue and everything that goes off it. Where revenue
+      // first passes the costs is the break-even (Maik 2026-12-16).
+      lineChart({
         width, height: 280,
-        items: res.map((r) => ({ label: String(r.year), sub: 'Plan', bars: [r.gross, r.gross - r.before], line: r.before })),
-        barNames: ['Umsatz', 'Kosten'], barColors: ['var(--chartFocus2)', 'var(--chartFocus4)'],
-        lineName: 'Bleibt vor Steuer', lineColor: 'var(--chartFocus1)', zeroLabel: 'Break-even',
-        fmt: axisChf, tipFmt: chfLong,
+        labels: res.map((r) => String(r.year)),
+        series: [
+          { name: 'Umsatz', color: 'var(--chartFocus1)', values: res.map((r) => r.gross), area: true },
+          { name: 'Kosten', color: 'var(--chartFocus2)', values: res.map((r) => r.gross - r.before) },
+        ],
+        fmt: axisChf,
+        tipLabel: (i) => `${res[i].year} · bleibt ${chfLong(res[i].before)}`,
+        crossing: 'Break-even',
       }),
       el('div', { class: 'an-legend' },
-        el('span', {}, el('i', { class: 'sq', style: 'background:var(--chartFocus2)' }), 'Umsatz (brutto)'),
-        el('span', {}, el('i', { class: 'sq', style: 'background:var(--chartFocus4)' }), 'Kosten (Abzüge und Kostenpunkte)'),
-        el('span', {}, el('i', { style: 'background:var(--chartFocus1)' }), 'Bleibt vor Steuer'),
-        el('span', {}, el('i', { style: 'background:var(--fg2)' }), 'Break-even (0)')));
+        el('span', {}, el('i', { style: 'background:var(--chartFocus1)' }), 'Umsatz (brutto)'),
+        el('span', {}, el('i', { style: 'background:var(--chartFocus2)' }), 'Kosten (Abzüge und Kostenpunkte)'),
+        el('span', {}, el('i', { style: 'background:var(--fg2)' }), 'Break-even, wo der Umsatz die Kosten überholt')));
     const first = res.find((r) => Math.round(r.before) > 0);
     summary.textContent = first
       ? `Break-even ${first.year}: in diesem Jahr bleiben vor Steuer erstmals ${chfLong(first.before)}.`
@@ -331,7 +336,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
     paintPlan();
     root.replaceChildren(
       ...(warn ? [warn] : []),
-      card({ title: 'Umsatz, Kosten und was bleibt', sub: 'Pro Planjahr, in CHF. Fahre über ein Jahr für die Zahlen.' }, chartBox, summary),
+      card({ title: 'Umsatz, Kosten und was bleibt', sub: 'Pro Planjahr, in CHF. Der Abstand zwischen den Linien ist, was bleibt. Fahre über ein Jahr für die Zahlen.' }, chartBox, summary),
       todayCard(),
       ...(history ? [history] : []),
       card({ title: 'Planung', sub: 'Alle Felder lassen sich ändern. Rechnung und Grafik passen sich sofort an.' }, planBox),
