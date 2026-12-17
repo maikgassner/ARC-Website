@@ -8,7 +8,7 @@ import { type Num, type Onboarding } from './types';
 export const TABS = [
   { value: 'overview', label: 'Overview' }, { value: 'onboarding', label: 'Onboarding' }, { value: 'flows', label: 'Flows' },
   { value: 'screens', label: 'Screens' }, { value: 'friction', label: 'Friction' }, { value: 'compare', label: 'Releases & notes' },
-  { value: 'content', label: 'Users & content' },
+  { value: 'content', label: 'Users & content' }, { value: 'profiles', label: 'Profiles & skills' },
 ] as const;
 export type Tab = typeof TABS[number]['value'];
 export const isTab = (v: string): v is Tab => TABS.some((t) => t.value === v);
@@ -66,6 +66,16 @@ export const DEF = {
   pages: 'Screen views in the period, the typical (median) time on the screen, and its share of all views.',
   hist: 'Sessions by time on screen. The typical one is in the middle, not the average.',
   actions: 'What people did in the app in this period, from the usage events, against the same number of days before. Bots left out.',
+  // Profiles & skills (admin_an_profiles, 0228). "People" there: every account, bots and the Arc team left out, testers in.
+  p_avg: 'The average share of fields each person has filled in, of the fields that fit them. Ten fields, all weighted the same: photo, licence, home dropzone, disciplines, skill radar, jump count, rig, repack date, insurance and documents. Licence only for people who jump in the sky, rig and repack only for sky jumpers who are not students. Bots and the Arc team left out. Today\'s state: there is no history of profile fields, so no comparison with the period before.',
+  p_complete: 'People with every field that fits them filled in (100 %).',
+  p_radar: 'People with a saved skill radar (at least one rating). Simpler than the app\'s check, which also wants every picked discipline rated.',
+  p_reassess: 'Saves of the skill radar in this period that were not someone\'s first radar, against the same number of days before. Several saves on one day count once.',
+  p_gap: 'The typical (median) number of days between a radar and the next one by the same person, for the reassessments in this period.',
+  p_buckets: 'People by the share of fields they have filled in, of the fields that fit them (see the average tile). Today\'s state, the period does not apply.',
+  p_fields: 'Share of people who have filled in each field. Only people the field fits count: licence for people who jump in the sky, rig and repack for sky jumpers who are not students. Photo: a profile picture. Licence: a licence with a member number, issue date or class, or student. Home dropzone and disciplines: set in the profile. Skill radar: at least one rating. Jump count: a total, "start fresh", a logged jump, or tunnel only. Rig: a rig in use with AAD details. Repack date: a repack for a rig in use. Insurance: liability or medical with details. Documents: at least one photo or scan (licence, rating, document or repack card).',
+  p_weeks: 'Reassessments per week (Monday to Sunday) in this period. A reassessment is a radar save on a day after the person\'s first radar. "Radars per person" and "Out of date" count all time.',
+  p_active: 'People by how complete their profile is. Active: opened Arc in the last 30 days. Jumps: jumps saved to the logbook in this period, on average per person. Reassessed: updated the skill radar at least once, ever.',
 } as const;
 export type DefKey = keyof typeof DEF;
 
@@ -85,7 +95,7 @@ export function filterJson() {
 }
 export const filtered = () => Object.values(filter).some(Boolean);
 
-export const MIGRATION: Record<string, string> = { admin_report: '0101', admin_ux_report: '0121', admin_flow_report: '0158', admin_an_usage: '0211' };
+export const MIGRATION: Record<string, string> = { admin_report: '0101', admin_ux_report: '0121', admin_flow_report: '0158', admin_an_usage: '0211', admin_an_profiles: '0228' };
 // The function is not on this database: cards built on a newer migration
 // (admin_an_usage, 0211) hide or fall back instead of failing.
 export class MissingFunction extends Error {}

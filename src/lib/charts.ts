@@ -250,8 +250,9 @@ export function lineChart(opts: { labels: string[]; iso?: string[]; series: Seri
 // tip: the tooltip lines of a column (defaults to label + value + note).
 // values: false leaves the number above each column out (many narrow
 // columns, e.g. 30 days). labelEvery: only every n-th label under the axis
-// (the last one always).
-export function columns(opts: { items: { label: string; value: number; note?: string; tip?: (string | [string, string])[] }[]; color?: string; height?: number; width?: number; fmt?: (v: number) => string; highlight?: (i: number) => boolean; values?: boolean; labelEvery?: number }): SVGSVGElement {
+// (the last one always). An item's color overrides the chart's (one bar
+// emphasised, e.g. the current week).
+export function columns(opts: { items: { label: string; value: number; note?: string; tip?: (string | [string, string])[]; color?: string }[]; color?: string; height?: number; width?: number; fmt?: (v: number) => string; highlight?: (i: number) => boolean; values?: boolean; labelEvery?: number }): SVGSVGElement {
   const W = opts.width ?? 760, H = opts.height ?? 200, L = 8, R = 8, T = 22, B = 26;
   const n = Math.max(1, opts.items.length);
   const max = niceMax(Math.max(1, ...opts.items.map((i) => i.value)));
@@ -261,7 +262,7 @@ export function columns(opts: { items: { label: string; value: number; note?: st
   svg.append(s('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'an-base' }));
   opts.items.forEach((it, i) => {
     const h = (it.value / max) * (H - T - B), cx = L + band * i + band / 2, top = H - B - h;
-    const color = opts.highlight && !opts.highlight(i) ? 'var(--chartNone)' : (opts.color ?? 'var(--chartSingle)');
+    const color = opts.highlight && !opts.highlight(i) ? 'var(--chartNone)' : (it.color ?? opts.color ?? 'var(--chartSingle)');
     const r = Math.min(4, h / 2);
     const g = s('g', {},
       s('path', { d: `M${cx - bw / 2},${H - B} V${top + r} q0,-${r} ${r},-${r} H${cx + bw / 2 - r} q${r},0 ${r},${r} V${H - B} Z`, fill: color }),
@@ -302,13 +303,14 @@ export function pairColumns(opts: { items: { label: string; sub?: string; a: num
 }
 
 // ── horizontal bars (ranked list) ────────────────────────────────────
-export function hbars(items: { label: string; value: number; of?: number; sub?: string; color?: string; tip?: (string | [string, string])[]; onClick?: () => void }[], opts: { fmt?: (v: number) => string; pct?: boolean } = {}): HTMLDivElement {
+// flag: the row gets a coral tint (a value that needs attention).
+export function hbars(items: { label: string; value: number; of?: number; sub?: string; color?: string; flag?: boolean; tip?: (string | [string, string])[]; onClick?: () => void }[], opts: { fmt?: (v: number) => string; pct?: boolean } = {}): HTMLDivElement {
   const box = document.createElement('div'); box.className = 'an-hbars';
   const max = Math.max(1, ...items.map((i) => i.of ?? i.value));
   const fmt = opts.fmt ?? ((v: number) => nf(v));
   for (const it of items) {
     const row = document.createElement(it.onClick ? 'button' : 'div');
-    row.className = 'an-hrow';
+    row.className = it.flag ? 'an-hrow flag' : 'an-hrow';
     if (it.onClick) { (row as HTMLButtonElement).type = 'button'; row.addEventListener('click', it.onClick); }
     const lab = document.createElement('span'); lab.className = 'an-hlabel'; lab.textContent = it.label;
     if (it.sub) { const sub = document.createElement('small'); sub.textContent = it.sub; lab.append(sub); }

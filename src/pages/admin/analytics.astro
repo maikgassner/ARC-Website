@@ -3,7 +3,8 @@
 // definitions behind (i), n on everything, honest empty states.
 // Data: the admin_an_* RPCs (ARC migration 0160) over app_events (0121 /
 // 0159), and for "Users & content" admin_report (0101), admin_ux_report
-// (0121) and admin_flow_report (0158). All of them leave the bot accounts
+// (0121) and admin_flow_report (0158), for "Profiles & skills"
+// admin_an_profiles (0228). All of them leave the bot accounts
 // (…@arc-bots.dev) out. The old Reports page lives here now (stage 8).
 import AdminShell from '../../layouts/AdminShell.astro';
 ---
@@ -30,6 +31,9 @@ import AdminShell from '../../layouts/AdminShell.astro';
   @media (max-width: 1400px) { .an :global(.an-cards) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .an :global(.an-cards > .a-wide) { grid-column: 1 / -1; }
   @media (max-width: 1000px) { .an :global(.an-cards) { grid-template-columns: minmax(0, 1fr); } }
+  /* Two cards side by side on every wide screen (Profiles & skills), same height. */
+  .an :global(.an-cards.two) { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  @media (max-width: 1000px) { .an :global(.an-cards.two) { grid-template-columns: minmax(0, 1fr); } }
 
   /* Grey tiles inside a card (Actions made, aha numbers, import) */
   .an :global(.an-minis) { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s2); }
@@ -63,6 +67,11 @@ import AdminShell from '../../layouts/AdminShell.astro';
   .an :global(.an-issue small) { font-size: 12px; color: var(--fg3); }
   .an :global(.an-parts) { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; margin-top: 6px; max-width: 420px; }
   .an :global(.an-parts span) { display: block; height: 100%; }
+
+  /* Radars per person (Profiles & skills): a full-width stacked bar and the out-of-date tile beside it */
+  .an :global(.an-parts-wide) { height: 16px; max-width: none; margin: var(--s2) 0; }
+  .an :global(.an-radars) { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--s4); align-items: center; margin-top: var(--s4); }
+  @media (max-width: 700px) { .an :global(.an-radars) { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 700px) { .an :global(.an-issue) { grid-template-columns: 44px minmax(0, 1fr); } .an :global(.an-issue > small) { grid-column: 2; } }
 
   /* Year switch (month by month) */
@@ -107,6 +116,7 @@ import AdminShell from '../../layouts/AdminShell.astro';
   import { friction } from '../../lib/analytics/friction';
   import { compare } from '../../lib/analytics/compare';
   import { content } from '../../lib/analytics/content';
+  import { profiles } from '../../lib/analytics/profiles';
   import '../../lib/analytics/drawer';
 
   let versions: string[] = [];
@@ -136,8 +146,9 @@ import AdminShell from '../../layouts/AdminShell.astro';
     friction: 'Score per screen. The bar shows its parts. Reliable from 20 views.',
     compare: 'Release markers come from app_releases (builds and updates). Notes are yours.',
     content: 'From the server tables (accounts, jumps, messages) and the usage events. Platform, version, people and plan filters do not apply here. The period applies to the premium funnel, skill assessment and import.',
+    profiles: 'Profiles as they are today, from the server tables. Bots and the Arc team left out. The period applies to reassessments and jumps logged, the plan filter to everything. Platform, version and people filters do not apply here.',
   };
-  const BUILD: Record<Tab, () => Node[]> = { overview, onboarding, flows, screens, friction, compare, content };
+  const BUILD: Record<Tab, () => Node[]> = { overview, onboarding, flows, screens, friction, compare, content, profiles };
   const fmtDay = (d: Date, year: boolean) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
 
   const tabBar = tabs({ label: 'Analytics views', value: A.tab, options: TABS.map((t) => ({ value: t.value, label: t.label })), onChange: (v) => {

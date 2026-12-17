@@ -173,6 +173,26 @@ export function analyticsDemoClient(): SupabaseClient {
     },
   };
 
+  // admin_an_profiles (0228): ~240 people, weeks over the period (Monday weeks).
+  const profiles = (fromIso: string, toIso: string): Json => {
+    const monday = (d: Date) => { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x; };
+    const weeks: Json[] = [];
+    for (let w = monday(new Date(fromIso)); w <= new Date(toIso); w = new Date(w.getTime() + 7 * 86400000)) weeks.push({ week: w.toISOString().slice(0, 10), reassessments: int(3, 14) });
+    const current = weeks.reduce((a, w) => a + Number(w.reassessments), 0);
+    return {
+      people: 240, avg_pct: 61.4, complete: 38, radar: 171,
+      buckets: { 0: 22, 25: 41, 50: 63, 75: 76, 100: 38 },
+      fields: [['photo', 158, 240], ['licence', 171, 214], ['home_dz', 204, 240], ['disciplines', 219, 240], ['radar', 171, 240], ['jumps', 196, 240],
+        ['rig', 61, 182], ['repack', 52, 182], ['insurance', 74, 240], ['documents', 88, 240]].map(([field, filled, applies]) => ({ field, filled, applies })),
+      reassess: { current, previous: Math.round(current * 0.8), people: Math.round(current * 0.7), median_gap_days: 46, gaps: current },
+      weeks,
+      radars_per_person: { first_only: 98, once: 44, twice: 18, three_plus: 11 },
+      out_of_date: 37,
+      groups: [{ grp: 'under_50', people: 63, active_30d: 21, jumps_avg: 2.1, reassessed: 6 }, { grp: '50_99', people: 139, active_30d: 82, jumps_avg: 6.8, reassessed: 41 },
+        { grp: '100', people: 38, active_30d: 31, jumps_avg: 11.4, reassessed: 26 }],
+    };
+  };
+
   const sessions = Array.from({ length: 6 }, (_, i) => ({
     session_id: `s${i}`, who: `a${i}f3c9`, started: `${dayIso(i + 1)}T18:${String(10 + i).padStart(2, '0')}:00Z`, ms: int(30000, 400000), events: int(8, 60), friction: int(0, 3), version: '1.0.0+28', platform: 'ios',
   }));
@@ -201,6 +221,7 @@ export function analyticsDemoClient(): SupabaseClient {
       admin_ux_report: () => ux,
       admin_flow_report: () => flowReport,
       admin_an_usage: () => usage,
+      admin_an_profiles: (args) => profiles(from(args), to(args)),
     },
   });
 }

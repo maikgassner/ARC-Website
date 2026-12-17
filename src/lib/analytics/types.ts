@@ -84,3 +84,16 @@ export type FlowReport = {
     misc: { photos_camera: number; photos_album: number; drafts_opened: number; drafts_joined: number; imports_per_session: Num };
   };
 };
+// admin_an_profiles (0228): profile completeness and skill radar updates.
+// Aggregates only. Bots and the Arc team left out.
+export type ProfileField = 'photo' | 'licence' | 'home_dz' | 'disciplines' | 'radar' | 'jumps' | 'rig' | 'repack' | 'insurance' | 'documents';
+export type Profiles = {
+  people: number; avg_pct: Num; complete: number; radar: number;
+  buckets: Record<'0' | '25' | '50' | '75' | '100', number>;
+  fields: { field: ProfileField; filled: number; applies: number }[];
+  reassess: { current: number; previous: number; people: number; median_gap_days: Num; gaps: number };
+  weeks: { week: string; reassessments: number }[];
+  radars_per_person: { first_only: number; once: number; twice: number; three_plus: number };
+  out_of_date: number;
+  groups: { grp: 'under_50' | '50_99' | '100'; people: number; active_30d: number; jumps_avg: Num; reassessed: number }[];
+};

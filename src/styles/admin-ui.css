@@ -469,6 +469,8 @@ a.a-tr:hover, .a-tr[role="button"]:hover { background: var(--bg); }
   padding: 5px var(--s1); border: 0; border-radius: var(--radius-xs); background: none; text-align: left; font: inherit; font-size: 13px; color: var(--fg);
 }
 button.an-hrow { cursor: pointer; }
+.an-hrow.flag { background: var(--coral50); }
+.an-hrow.flag .an-hlabel { color: var(--accentText); }
 button.an-hrow:hover { background: var(--surface2); }
 button.an-hrow:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .an-hlabel { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
