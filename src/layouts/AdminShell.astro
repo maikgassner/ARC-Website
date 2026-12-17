@@ -39,7 +39,9 @@ const NAV: Record<Page, NavId> = {
     <title>{`${title} · Arc admin`}</title>
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#c64e2c" />
-    <link rel="icon" type="image/png" sizes="48x48" href="/favicon.png" />
+    {/* Admin tab icon: the original arc (ARC/assets/Arc_Icon.svg) alone, in coral600, no tile (Maik 2026-12-17). PNG for browsers without SVG icons. */}
+    <link rel="icon" type="image/svg+xml" href="/admin-favicon.svg" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/admin-favicon.png" />
     {/* Paint the stored database before first render, so the PROD/TEST label never flashes the wrong one. A blocking file: the CSP allows no inline scripts. */}
     <script is:inline src="/admin-env.js"></script>
   </head>
