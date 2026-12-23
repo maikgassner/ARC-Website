@@ -19,7 +19,7 @@ export const PRIVACY: LegalSection[] = [
       'Profile: name, legal name, photo, weight, home dropzone, jump and tunnel totals, skill self-assessment, social links and app settings.',
       'Logbook: your jumps and tunnel sessions, including signatures (the signer\'s name, role and licence number) and pages you import by scan or file.',
       'Documents: licence, ratings, AAD, reserve repacks and insurance details, including the photos and PDFs you add.',
-      'Emergency & medical: your emergency contact, and, only with your explicit consent, blood type, allergies, medication and conditions.',
+      'Emergency and medical: your emergency contact, and, only with your explicit consent, blood type, allergies, medication and conditions.',
       'Social: friends, posts, comments, likes, chat messages, events, reviews, and dropzone / tunnel suggestions and photos.',
       'Reports and feedback: reports you send about people or content, bug reports (with screenshots) and feedback.',
       'Edit logbook (Premium): what you write to Arc, what it looked up for you (the filters and how many jumps they found, not the jumps themselves), its answer and whether you applied or undid a change. Used only to test and improve Edit logbook. Deleted after 90 days, and right away with your account.',
@@ -34,7 +34,7 @@ export const PRIVACY: LegalSection[] = [
   {
     heading: 'Health data',
     paragraphs: [
-      'Blood type, allergies, medication and conditions are health data. Arc only stores them after you agree, and you choose whether your friends can see them, so a friend at the DZ can help in an emergency. You can change that choice or withdraw your consent anytime in Emergency & medical. Your medical info is then deleted.',
+      'Blood type, allergies, medication and conditions are health data. Arc only stores them after you agree, and you choose whether your friends can see them, so a friend at the DZ can help in an emergency. You can change that choice or withdraw your consent anytime in Emergency and medical. Your medical info is then deleted.',
     ],
   },
   {
